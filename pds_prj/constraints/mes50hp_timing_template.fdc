@@ -1,0 +1,40 @@
+#==============================================================================
+# File       : mes50hp_timing_template.fdc
+# Target     : Pango Logos PGL50H-6FBG484 (MES50HP / 盘古50)
+# Display    : CLB7INH 7寸 1024x600@60.1Hz HDMI屏 + 板载千兆以太网 RGMII
+# Note       : 时钟与跨时钟域约束模板。物理引脚 LOC 请按手头盘古50板卡版本原理图
+#              与官方例程核对后填入，切勿盲目套用不同批次硬件管脚！
+#==============================================================================
+
+# 1. 主晶振输入时钟 (50 MHz, 周期 20.0 ns)
+create_clock -name {clk_50m} [get_ports {clk_50m}] -period {20.000} -waveform {0.000 10.000}
+
+# 2. 双目 OV5640 随路像素时钟 (VGA@60fps 约 48 MHz -> 按 50 MHz 留余量约束)
+create_clock -name {cam_l_pclk} [get_ports {cam_l_pclk}] -period {20.000} -waveform {0.000 10.000}
+create_clock -name {cam_r_pclk} [get_ports {cam_r_pclk}] -period {20.000} -waveform {0.000 10.000}
+
+# 3. 衍生时钟占位 (接入 PDS PLL / HMSS DDR3 IP / RGMII PHY 后按实际网名核对)
+# create_generated_clock -name {clk_vout}    ... (49.20 MHz, period 20.325 ns, 驱动 1024x600@60.1Hz)
+# create_generated_clock -name {clk_ddr_ui}  ... (100.00 MHz, period 10.000 ns)
+# create_generated_clock -name {eth_tx_clk}  ... (125.00 MHz, period 8.000 ns, 驱动千兆 RGMII)
+
+# 4. 显式异步时钟域分组 (所有跨时钟域数据均已走 AFIFO / 2-FF / VSYNC 影子寄存器)
+set_clock_groups -asynchronous \
+    -group [get_clocks {clk_50m}] \
+    -group [get_clocks {cam_l_pclk}] \
+    -group [get_clocks {cam_r_pclk}]
+
+# 5. 低速人机交互与复位伪路径
+set_false_path -from [get_ports {sys_rst_n}]
+set_false_path -from [get_ports {key_n[*]}]
+set_false_path -from [get_ports {sw[*]}]
+set_false_path -to   [get_ports {led[*]}]
+set_false_path -to   [get_ports {seg_sel[*] seg_data[*]}]
+set_false_path -to   [get_ports {eth_rst_n}]
+
+# 6. TODO [成员 A]: 按盘古50官方原理图补全以下物理引脚约束 (PAP_IO_LOC / PAP_IO_VCCIO)
+# - clk_50m, sys_rst_n, uart_rx, uart_tx, key_n[3:0], sw[3:0], led[7:0], seg_*
+# - cam_l_* (40-pin J1 扩展口), cam_r_* (40-pin J2 扩展口)
+# - hdmi_* (板载 MS7210 / Sil9134 HDMI TX 接口 + I2C)
+# - eth_rst_n, eth_txc, eth_tx_ctl, eth_txd[3:0] (板载 RGMII 千兆以太网 PHY)
+# - DDR3 管脚由 PDS HMSS IP 自动生成约束文件引入

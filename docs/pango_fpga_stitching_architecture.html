@@ -1,0 +1,1546 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>纯 FPGA 双目图像实时拼接与融合系统 — 工程架构 (盘古50 · 方案2定稿)</title>
+  <style>
+    :root {
+      --background: #f5f6f8;
+      --content: #f8fafc;
+      --card: #ffffff;
+      --border: #d8dee6;
+      --foreground: #18202c;
+      --muted-foreground: #5a6678;
+      --primary: #2563eb;
+      --primary-foreground: #ffffff;
+      --secondary: #eef2f7;
+      --secondary-foreground: #1e293b;
+      --success: #15803d;
+      --warning: #b45309;
+      --error: #dc2626;
+      --chart-1: #2563eb;
+      --chart-2: #0f766e;
+      --chart-3: #7c3aed;
+    }
+
+    html[data-theme="dark"] {
+      --background: #0f141c;
+      --content: #161d27;
+      --card: #1c2431;
+      --border: #2e3a4d;
+      --foreground: #e6edf5;
+      --muted-foreground: #94a3b8;
+      --primary: #3b82f6;
+      --primary-foreground: #ffffff;
+      --secondary: #253041;
+      --secondary-foreground: #e2e8f0;
+      --success: #22c55e;
+      --warning: #f59e0b;
+      --error: #ef4444;
+      --chart-1: #60a5fa;
+      --chart-2: #2dd4bf;
+      --chart-3: #a78bfa;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      padding: 20px;
+      background: var(--background);
+      color: var(--foreground);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      font-size: 14px;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .container {
+      max-width: 1480px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px 18px;
+    }
+
+    .mono {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Cascadia Mono", monospace;
+    }
+
+    /* Header */
+    .header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+
+    .badges {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 6px;
+    }
+
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 5px;
+      font-size: 12px;
+      font-weight: 500;
+      border: 1px solid var(--border);
+      color: var(--muted-foreground);
+      background: var(--content);
+    }
+
+    .badge-accent {
+      background: var(--secondary);
+      color: var(--secondary-foreground);
+      font-weight: 600;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: 22px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+    }
+
+    .subtitle {
+      margin: 4px 0 0;
+      font-size: 13px;
+      color: var(--muted-foreground);
+    }
+
+    .header-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .btn {
+      padding: 8px 13px;
+      border-radius: 8px;
+      font-size: 12.5px;
+      font-weight: 500;
+      border: 1px solid var(--border);
+      background: var(--content);
+      color: var(--foreground);
+      cursor: pointer;
+      transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+    }
+
+    .btn:hover {
+      border-color: var(--primary);
+    }
+
+    .btn.active {
+      background: var(--primary);
+      color: var(--primary-foreground);
+      border-color: var(--primary);
+    }
+
+    .btn-sm {
+      padding: 5px 10px;
+      border-radius: 6px;
+      font-size: 12px;
+    }
+
+    /* Toolbar */
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px 16px;
+    }
+
+    .filter-group {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .muted {
+      color: var(--muted-foreground);
+      font-size: 12px;
+    }
+
+    /* Split layout */
+    .arch-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 2.05fr) minmax(330px, 1fr);
+      gap: 16px;
+      align-items: start;
+    }
+
+    @media (max-width: 1120px) {
+      .arch-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .svg-wrap {
+      overflow-x: auto;
+      padding: 12px;
+    }
+
+    #arch-svg {
+      width: 100%;
+      min-width: 900px;
+      height: auto;
+      display: block;
+      user-select: none;
+    }
+
+    .svg-node {
+      cursor: pointer;
+      transition: opacity 0.18s ease;
+    }
+
+    .svg-node:hover .node-box {
+      stroke-width: 2.2;
+    }
+
+    .svg-node.is-selected .node-box {
+      stroke: var(--primary);
+      stroke-width: 2.6;
+    }
+
+    .svg-node.is-dimmed,
+    .svg-edge.is-dimmed,
+    .cdc-badge.is-dimmed {
+      opacity: 0.18;
+    }
+
+    .svg-edge, .cdc-badge {
+      transition: opacity 0.18s ease;
+    }
+
+    /* Inspector */
+    .insp-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 10px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 14px;
+    }
+
+    .insp-title {
+      margin: 4px 0 2px;
+      font-size: 16px;
+      font-weight: 700;
+    }
+
+    .clock-pill {
+      padding: 4px 8px;
+      border-radius: 6px;
+      font-size: 11.5px;
+      border: 1px solid var(--border);
+      background: var(--content);
+      white-space: nowrap;
+    }
+
+    .section-label {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--muted-foreground);
+      margin-bottom: 6px;
+    }
+
+    .code-box {
+      background: var(--content);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-size: 12px;
+      line-height: 1.55;
+      white-space: pre-line;
+      margin-bottom: 14px;
+    }
+
+    .points-list {
+      margin: 0 0 14px;
+      padding-left: 18px;
+      font-size: 12.5px;
+      line-height: 1.6;
+    }
+
+    .points-list li {
+      margin-bottom: 6px;
+    }
+
+    .pitfall-box {
+      background: var(--content);
+      border-left: 4px solid var(--warning);
+      border-radius: 0 8px 8px 0;
+      padding: 10px 12px;
+      font-size: 12.5px;
+      line-height: 1.6;
+    }
+
+    .pitfall-title {
+      font-weight: 700;
+      color: var(--warning);
+      margin-bottom: 4px;
+    }
+
+    /* Tab 2: Budget Calculator */
+    .hidden { display: none !important; }
+
+    .controls-grid {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 14px;
+      font-size: 12.5px;
+    }
+
+    @media (max-width: 1180px) {
+      .controls-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+
+    @media (max-width: 640px) {
+      .controls-grid { grid-template-columns: 1fr; }
+    }
+
+    select {
+      width: 100%;
+      padding: 8px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--content);
+      color: var(--foreground);
+      font-size: 12.5px;
+    }
+
+    .check-col {
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 6px;
+    }
+
+    .check-label {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      cursor: pointer;
+      font-weight: 600;
+    }
+
+    .check-label input {
+      width: 16px;
+      height: 16px;
+      accent-color: var(--primary);
+    }
+
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 14px;
+    }
+
+    @media (max-width: 1024px) {
+      .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+
+    .kpi-value {
+      font-size: 24px;
+      font-weight: 700;
+      margin: 4px 0;
+    }
+
+    .two-col {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
+    }
+
+    @media (max-width: 960px) {
+      .two-col { grid-template-columns: 1fr; }
+    }
+
+    .bar-block {
+      margin-bottom: 14px;
+      font-size: 12.5px;
+    }
+
+    .bar-head {
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 5px;
+    }
+
+    .bar-track {
+      width: 100%;
+      height: 10px;
+      border-radius: 999px;
+      background: var(--content);
+      border: 1px solid var(--border);
+      overflow: hidden;
+    }
+
+    .bar-fill {
+      height: 100%;
+      border-radius: 999px;
+      transition: width 0.25s ease;
+    }
+
+    .advice-box {
+      background: var(--content);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px;
+      font-size: 12.5px;
+      line-height: 1.65;
+    }
+
+    .lat-row {
+      display: flex;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 4px 0;
+      font-size: 12.5px;
+    }
+
+    /* Tab 3: Roadmap */
+    .roadmap-grid {
+      display: grid;
+      grid-template-columns: minmax(340px, 5fr) minmax(0, 7fr);
+      gap: 16px;
+      align-items: start;
+    }
+
+    @media (max-width: 1024px) {
+      .roadmap-grid { grid-template-columns: 1fr; }
+    }
+
+    pre.tree {
+      margin: 0;
+      padding: 14px;
+      background: var(--content);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-size: 12px;
+      line-height: 1.62;
+      overflow-x: auto;
+    }
+
+    .milestone {
+      background: var(--content);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px 14px;
+      margin-bottom: 12px;
+    }
+
+    .milestone:last-child { margin-bottom: 0; }
+
+    .milestone-head {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 6px;
+    }
+
+    .milestone-title {
+      font-weight: 700;
+      font-size: 13.5px;
+    }
+
+    .milestone p {
+      margin: 0 0 6px;
+      font-size: 12.5px;
+      color: var(--muted-foreground);
+      line-height: 1.6;
+    }
+
+    .milestone-gate {
+      font-size: 12px;
+      color: var(--success);
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12px;
+    }
+
+    th, td {
+      text-align: left;
+      padding: 7px 10px 7px 0;
+      border-bottom: 1px solid var(--border);
+    }
+
+    th {
+      color: var(--muted-foreground);
+      font-weight: 600;
+    }
+
+    .card-title-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      padding-bottom: 10px;
+      margin-bottom: 12px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .card-title-row h3 {
+      margin: 0;
+      font-size: 14.5px;
+      font-weight: 700;
+    }
+
+    code {
+      padding: 1px 5px;
+      border-radius: 4px;
+      background: var(--secondary);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 11.5px;
+    }
+
+    .stack {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+
+    <!-- Header -->
+    <header class="card header">
+      <div>
+        <div class="badges">
+          <span class="badge badge-accent">2026 华南理工 · 紫光同创杯</span>
+          <span class="badge">盘古50 (PGL50H) · 路线 A · 方案 2 定稿</span>
+          <span class="badge">7寸 CLB7INH 1024×600@60.096Hz (49.20MHz) + 千兆网 UDP</span>
+          <span class="badge">三人并行 · 17 类纯空壳已冻结</span>
+        </div>
+        <h1>双目图像实时拼接与融合系统 · 可视化工程架构</h1>
+        <p class="subtitle">
+          1:1 满宽直显 7 寸横屏 + 车载盲区/安防场景 OSD + RGMII 千兆网旁路上传上位机，理论覆盖全 100 分（基础45 + 性能25 + 提高2/3/4/5共20 + 文档答辩10）。
+        </p>
+      </div>
+
+      <div class="header-actions" role="tablist">
+        <button data-tab="arch" class="btn tab-btn active">1. 系统架构与 CDC 图</button>
+        <button data-tab="budget" class="btn tab-btn">2. 带宽 / 延迟 / 资源核算</button>
+        <button data-tab="roadmap" class="btn tab-btn">3. 工程目录与 S0–S4 路线</button>
+        <button id="theme-toggle" class="btn" title="切换浅色/深色主题">切换深色</button>
+      </div>
+    </header>
+
+    <!-- ========================================================= -->
+    <!-- TAB 1: INTERACTIVE ARCHITECTURE & CDC DIAGRAM              -->
+    <!-- ========================================================= -->
+    <section id="tab-arch" class="stack">
+      <div class="card toolbar">
+        <div class="filter-group">
+          <span class="muted" style="font-weight:600;">视角高亮：</span>
+          <button data-filter="all" class="btn btn-sm filter-pill active">全链路总览 (15节点)</button>
+          <button data-filter="cdc" class="btn btn-sm filter-pill">CDC 跨时钟域边界</button>
+          <button data-filter="base" class="btn btn-sm filter-pill">基础必做 (45+25分)</button>
+          <button data-filter="bonus" class="btn btn-sm filter-pill">提高冲分项 (20分)</button>
+          <button data-filter="ddr" class="btn btn-sm filter-pill">DDR3 访存与行缓存路径</button>
+          <button data-filter="teamA" class="btn btn-sm filter-pill">成员 A</button>
+          <button data-filter="teamB" class="btn btn-sm filter-pill">成员 B</button>
+          <button data-filter="teamC" class="btn btn-sm filter-pill">成员 C</button>
+        </div>
+        <div class="muted">点击图中任意模块查看冻结端口契约、算法公式与 PGL50H 避坑要点</div>
+      </div>
+
+      <div class="arch-grid">
+        <div class="card svg-wrap">
+          <svg id="arch-svg" viewBox="0 0 1160 660" role="img" aria-label="纯FPGA双目实时拼接系统架构图">
+            <defs>
+              <marker id="arr-main" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+                <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="var(--chart-1)" />
+              </marker>
+              <marker id="arr-muted" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="var(--muted-foreground)" />
+              </marker>
+              <marker id="arr-warn" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+                <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="var(--warning)" />
+              </marker>
+              <marker id="arr-ctrl" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="var(--chart-3)" />
+              </marker>
+            </defs>
+
+            <!-- Clock Domain Zones -->
+            <rect x="16" y="16" width="232" height="392" rx="10" fill="var(--content)" stroke="var(--chart-1)" stroke-opacity="0.45" stroke-dasharray="6,4" stroke-width="1.2" />
+            <text x="28" y="36" fill="var(--chart-1)" font-size="12" font-weight="700">时钟域 A · 双目采集域</text>
+            <text x="28" y="52" fill="var(--muted-foreground)" font-size="11" class="mono">pclk_L / pclk_R (共源 XCLK=24MHz)</text>
+
+            <rect x="268" y="16" width="224" height="392" rx="10" fill="var(--content)" stroke="var(--warning)" stroke-opacity="0.5" stroke-dasharray="6,4" stroke-width="1.2" />
+            <text x="280" y="36" fill="var(--warning)" font-size="12" font-weight="700">时钟域 B · DDR3 帧存域</text>
+            <text x="280" y="52" fill="var(--muted-foreground)" font-size="11" class="mono">clk_ddr_ui = 100MHz (HMSS 32b)</text>
+
+            <rect x="512" y="16" width="632" height="392" rx="10" fill="var(--content)" stroke="var(--success)" stroke-opacity="0.5" stroke-dasharray="6,4" stroke-width="1.2" />
+            <text x="524" y="36" fill="var(--success)" font-size="12" font-weight="700">时钟域 C · 几何映射、融合与显示主域 (成员 B / C 单一时钟域)</text>
+            <text x="524" y="52" fill="var(--muted-foreground)" font-size="11" class="mono">clk_vout = 49.20MHz (CLB7INH 1024×600@60.096Hz, 1:1 满宽)</text>
+
+            <rect x="16" y="432" width="1128" height="176" rx="10" fill="var(--content)" stroke="var(--chart-3)" stroke-opacity="0.45" stroke-dasharray="6,4" stroke-width="1.2" />
+            <text x="28" y="452" fill="var(--chart-3)" font-size="12" font-weight="700">时钟域 D · 系统控制、离线标定参数与同步诊断域</text>
+            <text x="28" y="468" fill="var(--muted-foreground)" font-size="11" class="mono">clk_ctrl = 50.00MHz (PLL 源钟 · 2-FF 复位管理 · UART 115200bps)</text>
+
+            <!-- Orthogonal Edges -->
+            <path class="svg-edge" data-tags="base ddr cdc teamA" d="M 232 116 L 284 116" fill="none" stroke="var(--chart-1)" stroke-width="2" marker-end="url(#arr-main)" />
+            <path class="svg-edge" data-tags="base ddr cdc teamA" d="M 232 232 L 284 232" fill="none" stroke="var(--chart-1)" stroke-width="2" marker-end="url(#arr-main)" />
+            <path class="svg-edge" data-tags="base ddr teamA" d="M 380 264 L 380 310" fill="none" stroke="var(--warning)" stroke-width="2.2" marker-start="url(#arr-warn)" marker-end="url(#arr-warn)" />
+            <path class="svg-edge" data-tags="base ddr cdc teamA teamB" d="M 476 150 L 532 150" fill="none" stroke="var(--warning)" stroke-width="2.2" marker-end="url(#arr-warn)" />
+            <path class="svg-edge" data-tags="base ddr teamB" d="M 622 274 L 622 202" fill="none" stroke="var(--chart-1)" stroke-width="1.8" marker-end="url(#arr-main)" />
+            <path class="svg-edge" data-tags="base bonus teamB teamC" d="M 712 146 L 758 146" fill="none" stroke="var(--chart-1)" stroke-width="2" marker-end="url(#arr-main)" />
+            <path class="svg-edge" data-tags="base bonus teamC" d="M 822 192 L 822 232" fill="none" stroke="var(--chart-1)" stroke-width="2" marker-end="url(#arr-main)" />
+            <path class="svg-edge" data-tags="base teamB teamC" d="M 712 328 L 736 328 L 736 296 L 758 296" fill="none" stroke="var(--muted-foreground)" stroke-width="1.5" stroke-dasharray="4,3" marker-end="url(#arr-muted)" />
+            <path class="svg-edge" data-tags="base bonus teamC" d="M 886 310 L 908 310" fill="none" stroke="var(--chart-1)" stroke-width="2" marker-end="url(#arr-main)" />
+            <!-- OSD/Display -> Eth UDP Bypass -->
+            <path class="svg-edge" data-tags="bonus cdc teamA teamC" d="M 966 232 L 966 178" fill="none" stroke="var(--chart-2)" stroke-width="1.9" stroke-dasharray="5,3" marker-end="url(#arr-main)" />
+
+            <!-- Control domain upward connections (zero crossing) -->
+            <path class="svg-edge" data-tags="base teamA" d="M 76 492 L 76 380" fill="none" stroke="var(--chart-3)" stroke-width="1.6" marker-end="url(#arr-ctrl)" />
+            <path class="svg-edge" data-tags="base cdc teamA" d="M 136 492 L 136 380" fill="none" stroke="var(--chart-3)" stroke-width="1.6" stroke-dasharray="5,3" marker-end="url(#arr-ctrl)" />
+            <path class="svg-edge" data-tags="base cdc teamA" d="M 196 380 L 196 420 L 352 420 L 352 492" fill="none" stroke="var(--chart-3)" stroke-width="1.6" stroke-dasharray="4,3" marker-end="url(#arr-ctrl)" />
+            <path class="svg-edge" data-tags="base cdc teamB" d="M 622 492 L 622 388" fill="none" stroke="var(--chart-3)" stroke-width="1.6" stroke-dasharray="4,3" marker-end="url(#arr-ctrl)" />
+            <path class="svg-edge" data-tags="base bonus cdc teamC" d="M 822 492 L 822 388" fill="none" stroke="var(--chart-3)" stroke-width="1.6" stroke-dasharray="4,3" marker-end="url(#arr-ctrl)" />
+            <path class="svg-edge" data-tags="base bonus cdc teamC" d="M 966 492 L 966 388" fill="none" stroke="var(--chart-3)" stroke-width="1.6" stroke-dasharray="4,3" marker-end="url(#arr-ctrl)" />
+
+            <!-- Nodes -->
+            <g class="svg-node" data-id="cam_l" data-tags="base ddr teamA">
+              <rect class="node-box" x="32" y="74" width="200" height="86" rx="8" fill="var(--card)" stroke="var(--border)" stroke-width="1.5" />
+              <rect x="42" y="84" width="104" height="18" rx="3" fill="var(--secondary)" />
+              <text x="48" y="96" fill="var(--secondary-foreground)" font-size="10" font-weight="600">成员A · 基础10分</text>
+              <text x="42" y="118" fill="var(--foreground)" font-size="13" font-weight="700">左目 OV5640 + DVP 采集</text>
+              <text x="42" y="136" fill="var(--muted-foreground)" font-size="11" class="mono">dvp_rx_channel (u_dvp_l)</text>
+              <text x="42" y="151" fill="var(--muted-foreground)" font-size="11">RGB565 · 跳8帧 · 像素计数校验</text>
+            </g>
+
+            <g class="svg-node" data-id="cam_r" data-tags="base ddr teamA">
+              <rect class="node-box" x="32" y="188" width="200" height="86" rx="8" fill="var(--card)" stroke="var(--border)" stroke-width="1.5" />
+              <rect x="42" y="198" width="104" height="18" rx="3" fill="var(--secondary)" />
+              <text x="48" y="210" fill="var(--secondary-foreground)" font-size="10" font-weight="600">成员A · 基础10分</text>
+              <text x="42" y="232" fill="var(--foreground)" font-size="13" font-weight="700">右目 OV5640 + DVP 采集</text>
+              <text x="42" y="250" fill="var(--muted-foreground)" font-size="11" class="mono">dvp_rx_channel (u_dvp_r)</text>
+              <text x="42" y="265" fill="var(--muted-foreground)" font-size="11">同 XCLK / 同复位 / 锁定手动曝光</text>
+            </g>
+
+            <g class="svg-node" data-id="cam_sync" data-tags="base cdc teamA">
+              <rect class="node-box" x="32" y="298" width="200" height="82" rx="8" fill="var(--card)" stroke="var(--chart-1)" stroke-width="1.5" />
+              <text x="42" y="319" fill="var(--chart-1)" font-size="11" font-weight="700">成员A · 硬件同步硬约束</text>
+              <text x="42" y="338" fill="var(--foreground)" font-size="13" font-weight="700">双目共源时钟与复位扇出</text>
+              <text x="42" y="355" fill="var(--muted-foreground)" font-size="11" class="mono">sys_clk_rst (ODDR 24MHz)</text>
+              <text x="42" y="370" fill="var(--muted-foreground)" font-size="11">拆板载晶振 · 行差 |Δline| &lt;= 1</text>
+            </g>
+
+            <g class="svg-node" data-id="ddr_hub" data-tags="base ddr cdc bonus teamA">
+              <rect class="node-box" x="284" y="74" width="192" height="190" rx="8" fill="var(--card)" stroke="var(--warning)" stroke-width="1.6" />
+              <rect x="294" y="84" width="120" height="18" rx="3" fill="var(--secondary)" />
+              <text x="300" y="96" fill="var(--warning)" font-size="10" font-weight="700">成员A · 防撕裂枢纽</text>
+              <text x="294" y="118" fill="var(--foreground)" font-size="13" font-weight="700">4-Port AXI 读写仲裁</text>
+              <text x="294" y="135" fill="var(--foreground)" font-size="13" font-weight="700">&amp; 双目三缓冲原子切页</text>
+              <text x="294" y="156" fill="var(--muted-foreground)" font-size="11" class="mono">ddr3_frame_hub</text>
+              <text x="294" y="176" fill="var(--muted-foreground)" font-size="11">· W_L / W_R 绑定同 Bank</text>
+              <text x="294" y="193" fill="var(--muted-foreground)" font-size="11">· 封装全部读写 AFIFO</text>
+              <text x="294" y="210" fill="var(--muted-foreground)" font-size="11">· 响应 pf_*_req 顺序吐行</text>
+              <text x="294" y="227" fill="var(--muted-foreground)" font-size="11">· 端到端延迟稳控 ~27ms</text>
+              <text x="294" y="248" fill="var(--warning)" font-size="11" font-weight="600">Burst=64 · 带宽仅占 7.5%</text>
+            </g>
+
+            <g class="svg-node" data-id="ddr_phy" data-tags="base ddr bonus teamA">
+              <rect class="node-box" x="284" y="310" width="192" height="72" rx="8" fill="var(--card)" stroke="var(--border)" stroke-width="1.5" />
+              <text x="294" y="332" fill="var(--foreground)" font-size="13" font-weight="700">板载双片 DDR3 (32-bit)</text>
+              <text x="294" y="350" fill="var(--muted-foreground)" font-size="11" class="mono">HMSS IP · 800Mbps · 峰值3.2GB/s</text>
+              <text x="294" y="368" fill="var(--muted-foreground)" font-size="11">6 帧槽 × 4MB · row&lt;&lt;11 零乘寻址</text>
+            </g>
+
+            <g class="svg-node" data-id="linebuf_interp" data-tags="base ddr bonus teamB">
+              <rect class="node-box" x="532" y="74" width="180" height="128" rx="8" fill="var(--card)" stroke="var(--primary)" stroke-width="1.8" />
+              <rect x="542" y="84" width="132" height="18" rx="3" fill="var(--primary)" />
+              <text x="548" y="96" fill="var(--primary-foreground)" font-size="10" font-weight="700">成员B · 性能生死线</text>
+              <text x="542" y="118" fill="var(--foreground)" font-size="13" font-weight="700">4-Bank 滑动行缓存</text>
+              <text x="542" y="135" fill="var(--foreground)" font-size="13" font-weight="700">&amp; 3级双线性插值 (×2)</text>
+              <text x="542" y="155" fill="var(--muted-foreground)" font-size="11" class="mono">strip_cache_4b + bilinear</text>
+              <text x="542" y="172" fill="var(--muted-foreground)" font-size="11">32行 BRAM (~40块) · 1拍读2×2</text>
+              <text x="542" y="188" fill="var(--muted-foreground)" font-size="11">RGB565→RGB888 + 随路同步</text>
+            </g>
+
+            <g class="svg-node" data-id="warp_gen" data-tags="base teamB">
+              <rect class="node-box" x="532" y="274" width="180" height="114" rx="8" fill="var(--card)" stroke="var(--border)" stroke-width="1.5" />
+              <rect x="542" y="284" width="106" height="18" rx="3" fill="var(--secondary)" />
+              <text x="548" y="296" fill="var(--secondary-foreground)" font-size="10" font-weight="600">成员B · 基础12+8分</text>
+              <text x="542" y="318" fill="var(--foreground)" font-size="13" font-weight="700">反向映射坐标引擎</text>
+              <text x="542" y="336" fill="var(--muted-foreground)" font-size="11" class="mono">warp_coord_gen</text>
+              <text x="542" y="354" fill="var(--muted-foreground)" font-size="11">增量 H⁻¹ + 牛顿1/w · Q12.4</text>
+              <text x="542" y="371" fill="var(--muted-foreground)" font-size="11">支持 view_mode 真原图旁路</text>
+            </g>
+
+            <g class="svg-node" data-id="color_comp" data-tags="bonus teamC">
+              <rect class="node-box" x="758" y="74" width="184" height="118" rx="8" fill="var(--card)" stroke="var(--chart-2)" stroke-width="1.6" />
+              <rect x="766" y="84" width="112" height="18" rx="3" fill="var(--secondary)" />
+              <text x="772" y="96" fill="var(--chart-2)" font-size="10" font-weight="700">成员C · 提高2 (5分)</text>
+              <text x="766" y="118" fill="var(--foreground)" font-size="12.5" font-weight="700">亮色一致性自动补偿</text>
+              <text x="766" y="136" fill="var(--muted-foreground)" font-size="11" class="mono">color_equalizer</text>
+              <text x="766" y="154" fill="var(--muted-foreground)" font-size="10.5">重叠区 RGB 均值统计 (Q3.9)</text>
+              <text x="766" y="172" fill="var(--muted-foreground)" font-size="10.5">VBLANK 算增益±2EV + IIR平滑</text>
+            </g>
+
+            <g class="svg-node" data-id="eth_udp" data-tags="bonus cdc teamA">
+              <rect class="node-box" x="960" y="74" width="168" height="118" rx="8" fill="var(--card)" stroke="var(--chart-2)" stroke-width="1.6" />
+              <rect x="968" y="84" width="132" height="18" rx="3" fill="var(--secondary)" />
+              <text x="974" y="96" fill="var(--chart-2)" font-size="10" font-weight="700">成员A · 上传 + 提高5</text>
+              <text x="968" y="118" fill="var(--foreground)" font-size="12.5" font-weight="700">千兆网 UDP 推流</text>
+              <text x="968" y="136" fill="var(--muted-foreground)" font-size="11" class="mono">eth_udp_tx (RGMII)</text>
+              <text x="968" y="154" fill="var(--muted-foreground)" font-size="10.5">旁路只读抓帧 · 零反压</text>
+              <text x="968" y="172" fill="var(--muted-foreground)" font-size="10.5">半行分片→Python上位机</text>
+            </g>
+
+            <g class="svg-node" data-id="blend_seam" data-tags="base bonus teamC">
+              <rect class="node-box" x="758" y="232" width="128" height="156" rx="8" fill="var(--card)" stroke="var(--success)" stroke-width="1.8" />
+              <rect x="766" y="242" width="112" height="18" rx="3" fill="var(--secondary)" />
+              <text x="771" y="254" fill="var(--success)" font-size="10" font-weight="700">成员C · 基础13+提高3</text>
+              <text x="766" y="276" fill="var(--foreground)" font-size="12.5" font-weight="700">DP 缝合线 &amp;</text>
+              <text x="766" y="293" fill="var(--foreground)" font-size="12.5" font-weight="700">Alpha 融合引擎</text>
+              <text x="766" y="312" fill="var(--muted-foreground)" font-size="10.5" class="mono">dp_seam + alpha</text>
+              <text x="766" y="330" fill="var(--muted-foreground)" font-size="10.5">· 2×2降采样DP (~6块)</text>
+              <text x="766" y="346" fill="var(--muted-foreground)" font-size="10.5">· 模式0/1/2 可切换</text>
+              <text x="766" y="362" fill="var(--muted-foreground)" font-size="10.5">· ±16px 窄带羽化</text>
+              <text x="766" y="378" fill="var(--success)" font-size="10.5" font-weight="600">Δ亮 &lt;= 5阶 · 消鬼影</text>
+            </g>
+
+            <g class="svg-node" data-id="display_tx" data-tags="base bonus teamC">
+              <rect class="node-box" x="908" y="232" width="220" height="156" rx="8" fill="var(--card)" stroke="var(--border)" stroke-width="1.5" />
+              <rect x="916" y="242" width="144" height="18" rx="3" fill="var(--secondary)" />
+              <text x="922" y="254" fill="var(--secondary-foreground)" font-size="10" font-weight="600">成员C · 提高4(60fps)+提高5</text>
+              <text x="916" y="276" fill="var(--foreground)" font-size="12.5" font-weight="700">时序基准 / 车载 OSD / HDMI 输出</text>
+              <text x="916" y="295" fill="var(--muted-foreground)" font-size="10.5" class="mono">vout_timing_gen + osd_overlay + hdmi_tx</text>
+              <text x="916" y="315" fill="var(--muted-foreground)" font-size="10.5">· 1024×600@60.1Hz 3分区 1:1 满宽直显</text>
+              <text x="916" y="332" fill="var(--muted-foreground)" font-size="10.5">· 顶栏状态 + 全景车载盲区标尺 + 底栏徽章</text>
+              <text x="916" y="349" fill="var(--muted-foreground)" font-size="10.5">· 4视图切换: 全景 / 真左原 / 真右原 / 调试</text>
+              <text x="916" y="366" fill="var(--muted-foreground)" font-size="10.5">· CLB7INH 实屏极性适配: HS低 / VS高</text>
+            </g>
+
+            <!-- Control Domain Nodes -->
+            <g class="svg-node" data-id="ctrl_i2c" data-tags="base teamA">
+              <rect class="node-box" x="32" y="492" width="224" height="96" rx="8" fill="var(--card)" stroke="var(--border)" stroke-width="1.5" />
+              <text x="42" y="514" fill="var(--foreground)" font-size="13" font-weight="700">成员A · 并行 I2C SCCB 主机</text>
+              <text x="42" y="532" fill="var(--muted-foreground)" font-size="11" class="mono">sccb_dual_master (50MHz)</text>
+              <text x="42" y="550" fill="var(--muted-foreground)" font-size="11">同时配双 OV5640 (640×480@60, 关AEC/AWB)</text>
+              <text x="42" y="568" fill="var(--muted-foreground)" font-size="11">兼管 HDMI TX 芯片初始化 · 同拍启动流</text>
+            </g>
+
+            <g class="svg-node" data-id="sync_mon" data-tags="base cdc teamA">
+              <rect class="node-box" x="276" y="492" width="212" height="96" rx="8" fill="var(--card)" stroke="var(--border)" stroke-width="1.5" />
+              <text x="286" y="514" fill="var(--foreground)" font-size="13" font-weight="700">成员A · 同步与丢帧诊断</text>
+              <text x="286" y="532" fill="var(--muted-foreground)" font-size="11" class="mono">cam_sync_mon</text>
+              <text x="286" y="550" fill="var(--muted-foreground)" font-size="11">2-FF 监测 VSYNC/HREF 相位行差</text>
+              <text x="286" y="568" fill="var(--muted-foreground)" font-size="11">实测真 60FPS、左右帧号一致与丢帧锁存</text>
+            </g>
+
+            <g class="svg-node" data-id="param_loader" data-tags="base cdc teamB">
+              <rect class="node-box" x="508" y="492" width="262" height="96" rx="8" fill="var(--card)" stroke="var(--border)" stroke-width="1.5" />
+              <text x="518" y="514" fill="var(--foreground)" font-size="13" font-weight="700">成员B · 参数 ROM + UART 热更新</text>
+              <text x="518" y="532" fill="var(--muted-foreground)" font-size="11" class="mono">calib_param_reg (signed Q12.16)</text>
+              <text x="518" y="550" fill="var(--muted-foreground)" font-size="11">上电读 ROM 默认 H⁻¹ 矩阵即可离线演示</text>
+              <text x="518" y="568" fill="var(--muted-foreground)" font-size="11">现场重标定经 UART 8B帧 1秒无撕裂热刷</text>
+            </g>
+
+            <g class="svg-node" data-id="board_hmi" data-tags="base bonus cdc teamC">
+              <rect class="node-box" x="790" y="492" width="338" height="96" rx="8" fill="var(--card)" stroke="var(--border)" stroke-width="1.5" />
+              <text x="800" y="514" fill="var(--foreground)" font-size="13" font-weight="700">成员C · 板载按键 / 拨码 / LED / 数码管交互</text>
+              <text x="800" y="532" fill="var(--muted-foreground)" font-size="11" class="mono">board_hmi_ctrl</text>
+              <text x="800" y="550" fill="var(--muted-foreground)" font-size="11">key[0..2] 切视图/融合/清告警 · sw[0..3] 控亮补/DP/OSD/UDP</text>
+              <text x="800" y="568" fill="var(--muted-foreground)" font-size="11">2-FF 同步到 clk_vout · 数码管显 FPS 与同步行差</text>
+            </g>
+
+            <!-- CDC Badges & Wire Labels -->
+            <g class="cdc-badge" data-tags="cdc">
+              <rect x="239" y="103" width="38" height="24" rx="4" fill="var(--error)" />
+              <text x="258" y="119" text-anchor="middle" fill="#ffffff" font-size="10" font-weight="700" class="mono">AFIFO</text>
+            </g>
+            <g class="cdc-badge" data-tags="cdc">
+              <rect x="239" y="219" width="38" height="24" rx="4" fill="var(--error)" />
+              <text x="258" y="235" text-anchor="middle" fill="#ffffff" font-size="10" font-weight="700" class="mono">AFIFO</text>
+            </g>
+            <g class="cdc-badge" data-tags="cdc">
+              <rect x="482" y="137" width="42" height="24" rx="4" fill="var(--error)" />
+              <text x="503" y="153" text-anchor="middle" fill="#ffffff" font-size="10" font-weight="700" class="mono">AFIFO</text>
+            </g>
+            <g class="cdc-badge" data-tags="cdc">
+              <rect x="945" y="198" width="42" height="22" rx="4" fill="var(--error)" />
+              <text x="966" y="213" text-anchor="middle" fill="#ffffff" font-size="10" font-weight="700" class="mono">AFIFO</text>
+            </g>
+            <g class="cdc-badge" data-tags="cdc">
+              <rect x="596" y="421" width="52" height="20" rx="4" fill="var(--error)" />
+              <text x="622" y="434" text-anchor="middle" fill="#ffffff" font-size="9.5" font-weight="700" class="mono">VSYNC锁存</text>
+            </g>
+            <g class="cdc-badge" data-tags="cdc">
+              <rect x="332" y="410" width="40" height="20" rx="4" fill="var(--error)" />
+              <text x="352" y="423" text-anchor="middle" fill="#ffffff" font-size="9.5" font-weight="700" class="mono">2-FF</text>
+            </g>
+            <g class="cdc-badge" data-tags="cdc">
+              <rect x="802" y="421" width="40" height="20" rx="4" fill="var(--error)" />
+              <text x="822" y="434" text-anchor="middle" fill="#ffffff" font-size="9.5" font-weight="700" class="mono">2-FF</text>
+            </g>
+
+            <text x="630" y="242" fill="var(--muted-foreground)" font-size="10.5" class="mono">(u,v) Q12.4</text>
+            <text x="630" y="256" fill="var(--muted-foreground)" font-size="10">行预取地址</text>
+            <text x="480" y="128" fill="var(--warning)" font-size="10" font-weight="600">pf_* 顺序吐行</text>
+            <text x="82" y="418" fill="var(--muted-foreground)" font-size="10" class="mono">I2C</text>
+            <text x="142" y="418" fill="var(--muted-foreground)" font-size="10" class="mono">XCLK</text>
+            <text x="388" y="292" fill="var(--warning)" font-size="10" class="mono">AXI Burst</text>
+            <text x="716" y="138" fill="var(--muted-foreground)" font-size="10" class="mono">RGB888</text>
+            <text x="992" y="213" fill="var(--chart-2)" font-size="10">旁路不反压</text>
+
+            <!-- Bottom Legend -->
+            <g transform="translate(16, 622)">
+              <rect x="0" y="0" width="1128" height="30" rx="6" fill="var(--content)" stroke="var(--border)" stroke-width="1" />
+              <circle cx="18" cy="15" r="5" fill="var(--chart-1)" />
+              <text x="28" y="19" fill="var(--muted-foreground)" font-size="11">主像素流水线 (49.20MHz)</text>
+
+              <circle cx="192" cy="15" r="5" fill="var(--warning)" />
+              <text x="202" y="19" fill="var(--muted-foreground)" font-size="11">DDR3 突发通道 (AXI Burst=64)</text>
+
+              <circle cx="394" cy="15" r="5" fill="var(--chart-2)" />
+              <text x="404" y="19" fill="var(--muted-foreground)" font-size="11">千兆网 UDP 旁路推流 (125MHz RGMII)</text>
+
+              <circle cx="634" cy="15" r="5" fill="var(--chart-3)" />
+              <text x="644" y="19" fill="var(--muted-foreground)" font-size="11">控制 / 标定 / 诊断通路 (50MHz)</text>
+
+              <rect x="836" y="7" width="38" height="16" rx="3" fill="var(--error)" />
+              <text x="855" y="18" text-anchor="middle" fill="#ffffff" font-size="9.5" font-weight="700" class="mono">CDC</text>
+              <text x="880" y="19" fill="var(--muted-foreground)" font-size="11">显式跨时钟域隔离 (AFIFO / 2-FF / VSYNC锁存)</text>
+            </g>
+          </svg>
+        </div>
+
+        <!-- Inspector -->
+        <aside class="card">
+          <div class="insp-head">
+            <div>
+              <span id="insp-badge" class="badge badge-accent"></span>
+              <h2 id="insp-title" class="insp-title"></h2>
+              <div id="insp-module" class="muted mono"></div>
+            </div>
+            <span id="insp-clock" class="clock-pill mono"></span>
+          </div>
+
+          <div class="section-label">冻结端口契约（rtl/top_dual_stitch.v）</div>
+          <div id="insp-iface" class="code-box mono"></div>
+
+          <div class="section-label">核心硬件设计要点</div>
+          <ul id="insp-points" class="points-list"></ul>
+
+          <div class="pitfall-box">
+            <div class="pitfall-title">盘古50 / PDS 实战避坑提醒</div>
+            <div id="insp-pitfall"></div>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- ========================================================= -->
+    <!-- TAB 2: DDR3 BANDWIDTH, LATENCY & RESOURCE CALCULATOR       -->
+    <!-- ========================================================= -->
+    <section id="tab-budget" class="stack hidden">
+      <div class="card controls-grid">
+        <div>
+          <label class="section-label" style="display:block;">目标紫光同创 FPGA 平台</label>
+          <select id="cfg-chip">
+            <option value="pgl50h" selected>盘古50 · PGL50H (51.2K LUT / 134 BRAM / 84 DSP)</option>
+            <option value="pg2l100h">盘古676 · PG2L100H (100K LUT / 270 BRAM / 160 DSP)</option>
+          </select>
+        </div>
+
+        <div>
+          <label class="section-label" style="display:block;">输入 / 屏幕输出方案档位</label>
+          <select id="cfg-res">
+            <option value="plan2" selected>★ 方案2定稿(提高4-60fps)：双路 640×480@60 → 1024×600@60.1Hz (49.2MHz)</option>
+            <option value="vga30">基线保底：双路 640×480@30 → 1024×480 (1024×600@60Hz)</option>
+            <option value="hd30_opt">紧凑720p(备用)：双路 1280×720@30 → 1920×720 (20行窗+2×DP)</option>
+            <option value="hd60">极限挑战：双路 1280×720@60 → 1920×720@60 (148.5MHz)</option>
+          </select>
+        </div>
+
+        <div class="check-col">
+          <label class="check-label">
+            <input id="cfg-linebuf" type="checkbox" checked />
+            <span>启用 32行 4-Bank 滑动行缓存</span>
+          </label>
+          <span class="muted">关闭可对比直接随机读 DDR3 的带宽塌陷</span>
+        </div>
+
+        <div class="check-col">
+          <label class="check-label">
+            <input id="cfg-dp" type="checkbox" checked />
+            <span>启用提高2(亮补) + 提高3(2×2 DP)</span>
+          </label>
+          <span class="muted">含 128×240×2b 回溯表与均值均衡</span>
+        </div>
+
+        <div class="check-col">
+          <label class="check-label">
+            <input id="cfg-eth" type="checkbox" checked />
+            <span>启用千兆网 UDP 上传 (eth_udp_tx)</span>
+          </label>
+          <span class="muted">旁路 1 行 AFIFO (~6 BRAM / ~3K LUT)</span>
+        </div>
+      </div>
+
+      <div class="kpi-grid">
+        <div class="card">
+          <div class="muted">DDR3 总有效需求带宽</div>
+          <div id="kpi-bw" class="kpi-value mono">--</div>
+          <div id="kpi-bw-sub" class="muted"></div>
+        </div>
+        <div class="card">
+          <div class="muted">估算端到端延迟 (采集→显示)</div>
+          <div id="kpi-lat" class="kpi-value mono">--</div>
+          <div id="kpi-lat-sub" class="muted"></div>
+        </div>
+        <div class="card">
+          <div class="muted">像素主频 / 时序余量评估</div>
+          <div id="kpi-clk" class="kpi-value mono" style="font-size:18px; line-height:1.35;">--</div>
+          <div id="kpi-clk-sub" class="muted"></div>
+        </div>
+        <div class="card">
+          <div class="muted">当前配置工程可行性评估</div>
+          <div id="kpi-status" class="kpi-value" style="font-size:21px;">--</div>
+          <div id="kpi-status-sub" class="muted"></div>
+        </div>
+      </div>
+
+      <div class="two-col">
+        <div class="card">
+          <div class="card-title-row">
+            <h3>FPGA 片上资源估算（工程预算，非综合报告）</h3>
+            <span class="muted">PDS 推荐红线 &lt; 75%</span>
+          </div>
+          <div id="res-bars"></div>
+          <div id="res-advice" class="advice-box"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-title-row">
+            <h3>DDR3 带宽拆解 &amp; 端到端延迟链路</h3>
+            <span class="muted">赛题红线 &lt;= 100 ms</span>
+          </div>
+          <div id="bw-breakdown"></div>
+          <div style="border-top:1px solid var(--border); padding-top:12px; margin-top:12px;">
+            <div class="section-label">端到端延迟构成</div>
+            <div id="lat-breakdown"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========================================================= -->
+    <!-- TAB 3: REPOSITORY STRUCTURE & BRING-UP ROADMAP             -->
+    <!-- ========================================================= -->
+    <section id="tab-roadmap" class="roadmap-grid hidden">
+      <div class="card">
+        <div class="card-title-row">
+          <h3>当前磁盘真实工程结构（17 类空壳已就位）</h3>
+          <span class="muted mono">紫光同创/</span>
+        </div>
+        <pre class="tree mono">紫光同创/
+├── README.md
+├── 赛题要求.md
+├── docs/
+│   ├── IMPLEMENTATION_GUIDE.md          # astra6.2/团队核心交接规范
+│   ├── INTERFACE_CONTRACT.md            # 冻结5大跨模块边界与UART协议
+│   └── pango_fpga_stitching_architecture.html
+├── pds_prj/
+│   └── constraints/
+│       └── mes50hp_timing_template.fdc  # 50M/49.2M/125M 时钟与CDC约束模板
+├── rtl/
+│   ├── include/stitch_params.vh         # [冻结] 1024x600@49.2MHz / Q12.16 契约
+│   ├── top_dual_stitch.v                # [冻结] 17 类子模块顶层全互连
+│   ├── clk_rst/   [成员A]
+│   │   └── sys_clk_rst.v                # PLL(50/49.2/24MHz) + ODDR XCLK + 复位桥
+│   ├── capture/   [成员A]
+│   │   ├── sccb_dual_master.v           # 双路并行SCCB(关AEC/AWB) + HDMI I2C
+│   │   ├── dvp_rx_channel.v             # (×2) 8→16b拼包 + 跳8帧 + 像素数校验
+│   │   └── cam_sync_mon.v               # 2-FF行偏测量 + 帧号校验 + 真60FPS统计
+│   ├── ddr3_hub/  [成员A]
+│   │   └── ddr3_frame_hub.v             # 4-Port AXI + 绑定三缓冲 + pf_*行预取
+│   ├── net/       [成员A]
+│   │   └── eth_udp_tx.v                 # 旁路只读抓帧 → RGMII UDP 6102推流
+│   ├── stitch/    [成员B]
+│   │   ├── calib_param_reg.v            # Q12.16 ROM + UART热更新 + VSYNC锁存
+│   │   ├── warp_coord_gen.v             # 增量H⁻¹ + 牛顿1/w + 真原图旁路
+│   │   ├── strip_cache_4b.v             # (×2) 32行 4-Bank 奇偶BRAM滑动窗
+│   │   └── bilinear_interp.v            # (×2) RGB565→RGB888 3级双线性插值
+│   ├── blend/     [成员C]
+│   │   ├── color_equalizer.v            # [提高2] 重叠区均值±2EV与IIR平滑
+│   │   ├── dp_seam_finder.v             # [提高3] 2×2降采样流式DP + VBLANK回溯
+│   │   └── alpha_blender.v              # 硬拼 / 全羽化 / DP±16px窄带羽化
+│   └── display/   [成员C]
+│       ├── vout_timing_gen.v            # 1024×600 CVT (1312×624 @ 49.20MHz)
+│       ├── osd_overlay.v                # [提高5] 顶栏状态 + 车载盲区标尺 + 底栏
+│       ├── hdmi_tx_packer.v             # 4视图切换 + HS低/VS高极性适配
+│       └── board_hmi_ctrl.v             # 20ms消抖 / 2-FF模式同步 / 数码管LED
+├── sim/
+│   ├── filelist.f
+│   ├── tb_top_skeleton.v                # ModelSim 0 Error 联编验证通过
+│   └── run_compile_check.ps1
+└── scripts/                             # [成员B+系统上位机]
+    └── README.md                        # calib_stereo_h / fixed_golden / uart / pc_host</pre>
+      </div>
+
+      <div class="stack">
+        <div class="card">
+          <div class="card-title-row">
+            <h3>S0–S4 分阶段 Bring-up 与得分锁定计划</h3>
+            <span class="muted">先稳拿基线，再逐项叠加提高分</span>
+          </div>
+
+          <div class="milestone">
+            <div class="milestone-head">
+              <span class="milestone-title">S0（已完成）· 纯空壳冻结框架与 ModelSim 0 Error 联编</span>
+              <span class="badge badge-accent">当前检查点</span>
+            </div>
+            <p>17 类子模块端口、位宽、时钟域与顶层连线全冻结；<code>run_compile_check.ps1</code> 严格 Verilog-2001 编译与例化 0 Error 0 Warning。</p>
+            <div class="milestone-gate mono">交付交接：把 docs/IMPLEMENTATION_GUIDE.md + INTERFACE_CONTRACT.md + stitch_params.vh 交给 astra6.2 分工填肉。</div>
+          </div>
+
+          <div class="milestone">
+            <div class="milestone-head">
+              <span class="milestone-title">S1 · 双目硬件同步 + 7寸 1024×600 直显 + UDP 通路打通</span>
+              <span class="badge badge-accent">锁定采集显示 20 分</span>
+            </div>
+            <p>双 OV5640 去板载晶振改共源 24MHz XCLK、并行 I2C 关独立 AEC/AWB；成员 C 点亮 CLB7INH (HS低/VS高, 49.20MHz = 60.096Hz)；成员 A 调通 DDR3 三缓冲双屏直显与千兆网 UDP 6102 发包。</p>
+            <div class="milestone-gate mono">验收门槛：cam_sync_line_err &lt;= 1 且帧计数一致，手摇物体无撕裂，Python pc_host_terminal.py 收到完整帧。</div>
+          </div>
+
+          <div class="milestone">
+            <div class="milestone-head">
+              <span class="milestone-title">S2 · 离线标定 + 4-Bank 行缓存反向映射 + Alpha 羽化 + 真原图切换</span>
+              <span class="badge badge-accent">累计锁定 70 分基本盘</span>
+            </div>
+            <p>先用 <code>fixed_golden_model.py</code> 在实拍图上核对 Q12.16/Q12.4 定点误差，再上板闭环 <code>warp_coord_gen + strip_cache_4b + bilinear + alpha_blender</code>，接通 UART 1 秒热更新与 <code>VIEW_LEFT/RIGHT</code> 真原图旁路。</p>
+            <div class="milestone-gate mono">验收门槛：测试墙直线无折断，行对齐 &lt;= 2px，Alpha 灰阶跳变 &lt;= 5，端到端实测延迟 &lt;= 40ms。</div>
+          </div>
+
+          <div class="milestone">
+            <div class="milestone-head">
+              <span class="milestone-title">S3–S4 · 提高 2/3/4/5 全满配与赛场答辩铁证包</span>
+              <span class="badge" style="color:var(--primary); font-weight:700;">冲刺 95–100 分</span>
+            </div>
+            <p>上线 <code>color_equalizer</code>（±2EV 亮色平衡）、<code>dp_seam_finder</code>（2×2 降采样去鬼影）、车载盲区 <code>osd_overlay</code>；上位机现场抓拍“接缝局部放大 + 横截面灰阶跳变曲线”，结合 7 寸便携双目小基线支架完成 3 分钟演示。</p>
+            <div class="milestone-gate mono">验收门槛：49.20MHz Slack &gt; 0，BRAM ~52%，烤机 1h 零丢帧，备齐 5 组实测图入报告。</div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title-row">
+            <h3>冻结定点化位宽表（与 stitch_params.vh 严格一致）</h3>
+          </div>
+          <div style="overflow-x:auto;">
+            <table>
+              <thead>
+                <tr>
+                  <th>计算环节</th>
+                  <th>冻结定点格式</th>
+                  <th>位宽说明</th>
+                  <th>量化精度与用途</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>单应逆矩阵 H⁻¹ (h00..h22)</td>
+                  <td class="mono">signed 28-bit Q12.16</td>
+                  <td class="mono">1 符号 + 11 整数 + 16 小数 (1.0 = 65536)</td>
+                  <td>覆盖 -2048..+2047 平移，精度 1/65536</td>
+                </tr>
+                <tr>
+                  <td>映射后源坐标 (u, v)</td>
+                  <td class="mono">signed 16-bit Q12.4</td>
+                  <td class="mono">12 位有符号整数 + 4 位小数</td>
+                  <td>1/16 px 亚像素插值，适配 2×2 邻域</td>
+                </tr>
+                <tr>
+                  <td>亮色补偿增益 (g_R/G/B)</td>
+                  <td class="mono">unsigned 12-bit Q3.9</td>
+                  <td class="mono">1.0 = 512，限幅 [128, 2048]</td>
+                  <td>覆盖 [0.25, 4.0] (±2EV)，步进 ~0.002</td>
+                </tr>
+                <tr>
+                  <td>Alpha 羽化权重 α</td>
+                  <td class="mono">unsigned 9-bit Q0.8</td>
+                  <td class="mono">0..256 (0.0~1.0)，右移 8 位归一</td>
+                  <td>8-bit 亮度过渡误差 &lt; 1 灰阶</td>
+                </tr>
+                <tr>
+                  <td>DP 累计代价 M(x,y)</td>
+                  <td class="mono">unsigned 18-bit</td>
+                  <td class="mono">2×2 降采样 128×240，回溯仅 2-bit/px</td>
+                  <td>绝不溢出，约占 6 块 18Kb BRAM</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </div>
+
+  <script>
+    const rootEl = document.documentElement;
+    const themeBtn = document.getElementById('theme-toggle');
+    function applyTheme(mode) {
+      rootEl.setAttribute('data-theme', mode);
+      themeBtn.textContent = mode === 'dark' ? '切换浅色' : '切换深色';
+    }
+    const initDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+    applyTheme(initDark ? 'dark' : 'light');
+    themeBtn.addEventListener('click', () => {
+      applyTheme(rootEl.getAttribute('data-theme') === 'dark' ? 'light' : 'dark');
+    });
+
+    const MODULES = {
+      cam_l: {
+        badge: '成员 A · 基础采集 (10分)',
+        title: '左目 OV5640 与 DVP 前端采集',
+        mod: 'rtl/capture/dvp_rx_channel.v (u_dvp_l)',
+        clk: 'cam_l_pclk (~48MHz)',
+        iface: 'IN : cam_pclk, rst_cam_n, cam_init_done, cam_vsync, cam_href, cam_data[7:0]\nOUT: rx_pix_valid, rx_pix_rgb565[15:0], rx_pix_col[9:0], rx_pix_row[9:0], rx_frame_sof/eof, rx_drop_err',
+        points: [
+          '8-bit DVP 连续 2 拍拼装为 16-bit RGB565，输出严格从 0 计数的列/行坐标。',
+          '上电/配置完成后强制丢弃前 SKIP_FRAMES (8 帧) 不稳定图像。',
+          '每帧结束校验有效像素数 == CAM_W × CAM_H，不符立即发出并展宽 rx_drop_err 告警脉冲。'
+        ],
+        pitfall: '必须拆除 OV5640 模组板载 24MHz 晶振，统一吃 FPGA ODDR 输出的同源 XCLK；48MHz DVP 排线务必做短并带地线隔离。'
+      },
+      cam_r: {
+        badge: '成员 A · 基础采集 (10分)',
+        title: '右目 OV5640 与 DVP 前端采集',
+        mod: 'rtl/capture/dvp_rx_channel.v (u_dvp_r)',
+        clk: 'cam_r_pclk (~48MHz)',
+        iface: 'IN : cam_pclk, rst_cam_n, cam_init_done, cam_vsync, cam_href, cam_data[7:0]\nOUT: rx_pix_valid, rx_pix_rgb565[15:0], rx_pix_col[9:0], rx_pix_row[9:0], rx_frame_sof/eof, rx_drop_err',
+        points: [
+          '与左目完全对称例化，确保硬件采集延迟一拍不差。',
+          '双目支架光心距（基线）建议压在 <= 35~45mm，搭配无畸变 60°~70° 镜头，保证测试墙行对齐误差 <= 2px。',
+          '独立工作在 cam_r_pclk 域，不与左目共享任何组合逻辑。'
+        ],
+        pitfall: '默认出厂寄存器会各自跑自动曝光 AEC 和白平衡 AWB，必须通过 SCCB 关闭并锁成同一手动基准，再交由提高 2 自动追平。'
+      },
+      cam_sync: {
+        badge: '成员 A · 赛题第一红线',
+        title: '双目共源时钟树与同步复位管理',
+        mod: 'rtl/clk_rst/sys_clk_rst.v (u_sys_clk_rst)',
+        clk: '50M / 49.2M / 24MHz',
+        iface: 'IN : clk_50m, sys_rst_n, cam_l_pclk, cam_r_pclk, clk_ddr_ui_in, ddr_init_done\nOUT: clk_ctrl, clk_vout(49.2M), clk_ddr_ui, cam_l/r_xclk(24M), pll_locked, rst_*_n, cam_rst_n_sync, cam_pwdn_sync',
+        points: [
+          '例化盘古50 GTP_PLL 生成 50.00MHz 控制钟、49.20MHz 像素钟与 24.00MHz 摄像头主钟。',
+          '用两路 ODDR 原语同相扇出 cam_l_xclk / cam_r_xclk，彻底消除晶振频偏。',
+          '5 个时钟域全部采用 2-FF 异步断言、同步释放复位桥；等 PLL 锁定且 DDR3 校准完成后统一释放双目传感器复位。'
+        ],
+        pitfall: '不要使用 49.00MHz 搭配 1312×624 时序，否则实测只有 59.85Hz (< 60fps)；拉到 49.20MHz (60.096Hz) 即可稳过提高 4 的 60fps 红线。'
+      },
+      ddr_hub: {
+        badge: '成员 A · 冻结边界 1 枢纽',
+        title: '4-Port AXI 读写仲裁与双目三缓冲',
+        mod: 'rtl/ddr3_hub/ddr3_frame_hub.v (u_ddr3_frame_hub)',
+        clk: 'cam_* → 100M → 49.2M',
+        iface: 'IN : rx_l/r_pix_*, scan_frame_sof, pf_l/r_req, pf_l/r_row_idx[9:0]\nOUT: pf_l/r_ack, pf_l/r_pix_valid, pf_l/r_pix_rgb565[15:0], pf_l/r_pix_col/row[9:0], pf_l/r_row_done, ddr_init_done',
+        points: [
+          '内部封装全部写/读异步 FIFO（16b↔64b），对成员 B 统一暴露 clk_vout 单时钟域顺序行预取接口。',
+          '左右写入绑定同一 wr_bank，仅当 W_L 与 W_R 双双写完当前帧才原子推进 latest_bank，然后在 scan_frame_sof 处切换读端 rd_bank。',
+          '写优先于读、Burst Len=64，顺序预取下 DDR3 带宽仅占 ~7.5%，端到端延迟稳控 ~27ms。'
+        ],
+        pitfall: '严禁左右目独立切页！否则运动物体横跨接缝时左半边是第 N 帧、右半边是第 N-1 帧，会直接撕裂成鬼影。'
+      },
+      ddr_phy: {
+        badge: '成员 A · 外部帧存储',
+        title: '盘古50 板载双片 DDR3 (32-bit)',
+        mod: 'IP Core: Pango HMSS DDR3 Controller',
+        clk: '400MHz DDR (800Mbps)',
+        iface: '物理位宽: 32-bit DQ | 安全突发可用带宽: ~2.1 GB/s | 实需: ~158.5 MB/s (7.5%)',
+        points: [
+          'stitch_params.vh 冻结了 6 个 4MB 对齐帧槽（L0..L2 + R0..R2）。',
+          '640×2B=1280B 按 2048B 行对齐，物理字节地址直接用 {bank_base, row[9:0], col[9:0], 1\'b0} 位拼接，零乘法消耗。',
+          '保留 ddr_init_done 接入系统复位门控与板载 LED 指示灯。'
+        ],
+        pitfall: 'PDS 生成 HMSS IP 后记得把生成的管脚与时序约束并入工程，并核对上板校准状态信号。'
+      },
+      linebuf_interp: {
+        badge: '成员 B · 核心性能架构',
+        title: '4-Bank 滑动行缓存与 3 级双线性插值',
+        mod: 'rtl/stitch/strip_cache_4b.v + bilinear_interp.v (×2)',
+        clk: 'clk_vout (49.20MHz)',
+        iface: 'IN : pf_ack/pix_valid/rgb565/col/row/done, coord_u/v[15:0](Q12.4), coord_valid\nOUT: out_rgb888[23:0], out_valid, 随路对齐 out_vsync..out_pano_y',
+        points: [
+          '利用 1024×600 顶栏 48px + 垂直消隐 21 行共计 69 行的前置窗口预先填充首段缓存，始终超前当前行 12 行预取。',
+          '按 {row[0], col[0]} 切分 4 个独立双口 BRAM（双路共 ~40 块），单周期无冲突读取 2×2 邻域后交叉重排。',
+          'RGB565 高位复制扩展为 RGB888，3 级全定点插值（+128 四舍五入，右移 8 位饱和截断）。'
+        ],
+        pitfall: '4 个奇偶 Bank 的行列地址切勿算错奇偶翻转（v_int[0]=1 时偶行取 v_p1[4:1]，奇行取 v_int[4:1]），先用单元 TB 对齐 Python 模型。'
+      },
+      warp_gen: {
+        badge: '成员 B · 几何拼接与真原图旁路',
+        title: '在线反向映射坐标发生器 (H⁻¹)',
+        mod: 'rtl/stitch/warp_coord_gen.v',
+        clk: 'clk_vout (49.20MHz)',
+        iface: 'IN : view_mode[1:0], scan_*, h_l_00..22[27:0], h_r_00..22[27:0] (Q12.16)\nOUT: coord_u/v_l/r[15:0](Q12.4), coord_valid_l/r, 随路对齐 coord_vsync..coord_pano_y',
+        points: [
+          '真原图切换：当 view_mode 为 VIEW_LEFT 或 VIEW_RIGHT 时，绕过单应矩阵走恒等居中映射 u=(pano_x-192)<<4, v=pano_y<<4，在屏中央显示无畸变原生 640×480 图。',
+          '拼接模式下行首算 1 次 h01*y+h02，行内每拍增量加 h00，彻底省去逐像素乘法器。',
+          '共享 1 路流水线倒数器（LUT 初值 + 1 次牛顿迭代求 1/w），支持完整 3×3 透视变换并判界 [0, CAM_W-2]×[0, CAM_H-2]。'
+        ],
+        pitfall: '一定要把 view_mode 原图旁路做进去！否则评委看“左右原图对比”时看到的是已经被单应拉伸切黑边的图，很容易扣分。'
+      },
+      color_comp: {
+        badge: '成员 C · 提高 2 (5分)',
+        title: '重叠区亮度与白平衡自动补偿',
+        mod: 'rtl/blend/color_equalizer.v',
+        clk: 'clk_vout (49.20MHz)',
+        iface: 'IN : en_color_comp, warp_*, warp_l/r_rgb[23:0], warp_valid_l/r, warp_in_ov\nOUT: eq_*, eq_l/r_rgb[23:0], eq_valid_l/r, eq_in_ov, stat_luma_diff[7:0]',
+        points: [
+          '在 warp_in_ov 有效区内剔除 >245 过曝和 <10 死黑像素，累加左右 R/G/B 均值与点数。',
+          'VBLANK 期间用共享除法算对齐到中间目标均值 T 的 6 路 Q3.9 增益（限幅 [128, 2048] 覆盖 ±2EV）。',
+          '经过 α=1/8 一阶 IIR 平滑更新增益消除闪烁，en_color_comp=0 时旁路置 512，实时输出 stat_luma_diff。'
+        ],
+        pitfall: '不要把统计结果直接无平滑套给下一帧，灯光轻微晃动会让画面呼吸闪烁；答辩用手电照单侧可拨码对比补偿前后效果。'
+      },
+      eth_udp: {
+        badge: '成员 A · 上传 + 提高 5 核心',
+        title: '旁路只读千兆网 UDP 图像上传',
+        mod: 'rtl/net/eth_udp_tx.v (u_eth_udp_tx)',
+        clk: '49.2M → RGMII 125MHz',
+        iface: 'IN : en_eth_tx, osd_vsync, osd_hsync, osd_de, osd_rgb[23:0]\nOUT: eth_rst_n, eth_txc, eth_tx_ctl, eth_txd[3:0], eth_link_up',
+        points: [
+          '严格旁路只读抓帧（仅需 ~6 块 BRAM 做 1 行 AFIFO），FIFO 满则丢弃该帧绝不反压主屏显示。',
+          '按半行 512px = 1032B 定长载荷经 UDP 6102 发包（小于 1500B MTU 零 IP 分片），支持 20~30fps 抽帧推流。',
+          '配合 Python pc_host_terminal.py 实现车载/安防远程监控、接缝局部放大与灰阶曲线质检。'
+        ],
+        pitfall: '盘古50 上板时注意 RGMII PHY (如 RTL8211F) 需正确约束 125MHz 中心/边沿对齐延时及复位保持时间。'
+      },
+      blend_seam: {
+        badge: '成员 C · 基础 13分 + 提高 3',
+        title: '2×2 降采样 DP 缝合线 & Alpha 融合',
+        mod: 'rtl/blend/dp_seam_finder.v + alpha_blender.v',
+        clk: 'clk_vout (49.20MHz)',
+        iface: 'IN : blend_mode[1:0], en_dp_seam, ov_x_start/end, eq_*, eq_l/r_rgb, eq_in_ov\nOUT: blend_*, blend_rgb[23:0], blend_l/r_rgb, blend_valid_mask, blend_on_seam',
+        points: [
+          'dp_seam_finder 在 2×2 降采样网格 (128×240) 跑流式 DP：仅 1 行 18b 累计代价 + 2b 三向回溯指针，仅占约 6 块 BRAM！',
+          'VBLANK 期间花 240 拍回溯生成整帧 seam_lut[y] 并做帧间滞回平滑防抖动。',
+          'alpha_blender 支持 模式0-硬拼 / 模式1-全重叠羽化 / 模式2-DP 缝合线 ±16px 窄带羽化，无效边填 BG_FILL_RGB。'
+        ],
+        pitfall: '仅做多频段融合消不掉大视差重影，先用 DP 绕开运动目标差异区再用 ±16px 窄带抹平亮差，效果最稳且最省 BRAM。'
+      },
+      display_tx: {
+        badge: '成员 C · CLB7INH 1024×600 直显 + 提高 5',
+        title: '1024×600 时序、车载 OSD 与 HDMI 输出',
+        mod: 'rtl/display/vout_timing_gen.v + osd_overlay.v + hdmi_tx_packer.v',
+        clk: 'clk_vout (49.20MHz)',
+        iface: 'IN : view_mode, blend_*, en_osd, cam_fps_val, cam_sync_line_err, stat_luma_diff, eth_link_up\nOUT: hdmi_pclk, hdmi_vsync(高), hdmi_hsync(低), hdmi_de, hdmi_rgb[23:0], scan_*',
+        points: [
+          '采用集创实屏验证的 CLB7INH CVT 时序 (1312×624 @ 49.20MHz = 60.096Hz)，全景区 1024×480 1:1 满宽居中 (y=48..527)。',
+          '顶栏 (y=0..47) 用轻量 8×16 ASCII 显 FPS/SYNC/DIFF/ETH；全景区按 en_osd 叠车载距离标尺与盲区警示框；底栏 (y=528..599) 显模式徽章。',
+          'hdmi_tx_packer 始终保留顶/底栏可见，切到 VIEW_LEFT/RIGHT 时无缝展示真实原生单目画面。'
+        ],
+        pitfall: 'CLB7INH 实屏极性要求 HS 低有效 (~osd_hsync)、VS 高有效 (osd_vsync)，极性反了会显示偏移或黑屏。'
+      },
+      ctrl_i2c: {
+        badge: '成员 A · 初始化核心',
+        title: '双路并行 I2C/SCCB 与 HDMI TX 配置',
+        mod: 'rtl/capture/sccb_dual_master.v',
+        clk: 'clk_ctrl (50.00MHz)',
+        iface: 'IN : clk_ctrl, rst_ctrl_n, cam_rst_n_sync\nOUT: cam_l_scl/sda, cam_r_scl/sda, cam_init_done',
+        points: [
+          '同时例化两路独立 I2C 状态机并行向左右 OV5640 写 640×480@60fps RGB565 配置表。',
+          '最后一条启动出流指令（0x3008=0x02）双路同拍触发，把初始行差压在 1 行以内。',
+          '盘古50 板载 HDMI TX 芯片 (MS7210/Sil9134) 也需经 I2C 初始化后方可正常输出。'
+        ],
+        pitfall: '绝对禁止复用一套 I2C 先配左再配右！几十毫秒的先后差会直接让左右 VSYNC 错开半帧。'
+      },
+      sync_mon: {
+        badge: '成员 A · 赛场验收集成',
+        title: '双目行偏测量、帧一致性与真 FPS 诊断',
+        mod: 'rtl/capture/cam_sync_mon.v',
+        clk: 'clk_ctrl (50.00MHz)',
+        iface: 'IN : cam_l/r_vsync, cam_l/r_href, rx_drop_err_l/r, clr_err_pulse\nOUT: cam_sync_ok, cam_sync_line_err[7:0], cam_fps_val[7:0], cam_drop_err_l/r',
+        points: [
+          '对左右 VSYNC/HREF/DROP 做 2-FF 同步进入 50MHz 控制域。',
+          '记录先到 VSYNC 到后到 VSYNC 之间经过的 HREF 行数得 cam_sync_line_err。',
+          '在成对空闲期比对 frame_cnt_l == frame_cnt_r 判定 cam_sync_ok，并每秒输出真实采集帧率 cam_fps_val (=60)。'
+        ],
+        pitfall: '如果 rx_drop_err 在 48MHz PCLK 域只拉高 1 拍，50MHz 域极易漏采！源端务必展宽 4~8 拍或改握手信号。'
+      },
+      param_loader: {
+        badge: '成员 B · 标定参数接口',
+        title: '离线标定 ROM + UART 1秒热更新',
+        mod: 'rtl/stitch/calib_param_reg.v',
+        clk: '50MHz → 49.2MHz (VSYNC锁存)',
+        iface: 'IN : clk_ctrl, clk_vout, uart_rx, scan_frame_sof\nOUT: h_l_00..22[27:0], h_r_00..22[27:0] (signed Q12.16), ov_x_start/end[10:0], param_updated_led',
+        points: [
+          '全 9 项 H⁻¹ 统一采用 signed 28-bit Q12.16，上电即输出 ROM 默认矩阵（支持无电脑断电重启演示）。',
+          '解析 115200bps 8 字节帧 [AA][55][ID][D3..D0][XOR]，写入后台影子寄存器。',
+          '收到 0xFF 提交指令后仅在 scan_frame_sof 边界一次性切换工作参数组，零撕裂热刷。'
+        ],
+        pitfall: '全局参数统一冻结为 Q12.16（1.0=65536），写 Python 标定脚本时请勿再混用 Q4.20！'
+      },
+      board_hmi: {
+        badge: '成员 C · 硬件交互控制',
+        title: '板载按键 / 拨码 / LED / 数码管控制',
+        mod: 'rtl/display/board_hmi_ctrl.v',
+        clk: '50MHz → 49.2MHz (2-FF)',
+        iface: 'IN : key_n[3:0], sw[3:0], pll/ddr/cam_init_done, cam_sync_ok, drop_err, param_led, eth_link_up, fps, line_err\nOUT: view_mode_vout, blend_mode_vout, en_color/dp/osd/eth_vout, clr_err_pulse_ctrl, led[7:0], seg_*',
+        points: [
+          'key_n[0..2] 经 20ms 消抖控制视图、融合模式与丢帧清零；sw[0..3] 控制亮色均衡、DP 缝合、场景 OSD 与千兆网上传。',
+          '全部输出控制量经 2-FF 同步进入 clk_vout 域，保证无亚稳态。',
+          '8 颗 LED 一一对应硬件状态，6 位数码管实时轮显 FPS 与行同步误差（如 60--00）。'
+        ],
+        pitfall: '方案 2 已移除 USB 触摸主机，确保板载按键响应清脆无连跳，答辩现场一按即切模式。'
+      }
+    };
+
+    const tabBtns = document.querySelectorAll('.tab-btn');
+    const tabSections = {
+      arch: document.getElementById('tab-arch'),
+      budget: document.getElementById('tab-budget'),
+      roadmap: document.getElementById('tab-roadmap')
+    };
+
+    tabBtns.forEach(btn => {
+      btn.addEventListener('click', () => {
+        const target = btn.dataset.tab;
+        tabBtns.forEach(b => b.classList.toggle('active', b === btn));
+        Object.entries(tabSections).forEach(([key, sec]) => {
+          sec.classList.toggle('hidden', key !== target);
+        });
+      });
+    });
+
+    const svgNodes = document.querySelectorAll('.svg-node');
+    const svgEdges = document.querySelectorAll('.svg-edge');
+    const cdcBadges = document.querySelectorAll('.cdc-badge');
+    const filterBtns = document.querySelectorAll('.filter-pill');
+
+    function selectModule(id) {
+      const m = MODULES[id];
+      if (!m) return;
+      svgNodes.forEach(n => n.classList.toggle('is-selected', n.dataset.id === id));
+      document.getElementById('insp-badge').textContent = m.badge;
+      document.getElementById('insp-title').textContent = m.title;
+      document.getElementById('insp-module').textContent = m.mod;
+      document.getElementById('insp-clock').textContent = m.clk;
+      document.getElementById('insp-iface').textContent = m.iface;
+      document.getElementById('insp-points').innerHTML = m.points.map(p => `<li>${p}</li>`).join('');
+      document.getElementById('insp-pitfall').textContent = m.pitfall;
+    }
+
+    svgNodes.forEach(node => node.addEventListener('click', () => selectModule(node.dataset.id)));
+
+    filterBtns.forEach(btn => {
+      btn.addEventListener('click', () => {
+        const f = btn.dataset.filter;
+        filterBtns.forEach(b => b.classList.toggle('active', b === btn));
+        svgNodes.forEach(n => {
+          const tags = (n.dataset.tags || '').split(' ');
+          n.classList.toggle('is-dimmed', f !== 'all' && !tags.includes(f));
+        });
+        svgEdges.forEach(e => {
+          const tags = (e.dataset.tags || '').split(' ');
+          e.classList.toggle('is-dimmed', f !== 'all' && !tags.includes(f));
+        });
+        cdcBadges.forEach(b => {
+          b.classList.toggle('is-dimmed', f !== 'all' && f !== 'cdc');
+        });
+      });
+    });
+
+    selectModule('display_tx');
+
+    const CHIPS = {
+      pgl50h: { name: 'PGL50H (盘古50)', lut: 51200, bram: 134, dsp: 84, ddrSafe: 2100 },
+      pg2l100h: { name: 'PG2L100H (盘古676)', lut: 100000, bram: 270, dsp: 160, ddrSafe: 2400 }
+    };
+
+    const RES_PROFILES = {
+      plan2: {
+        label: '★ 方案2定稿：双路 640×480@60 → CLB7INH 1024×600@60.1Hz',
+        w: 640, h: 480, fps: 60, outFps: 60.096, winRows: 32, pclk: '49.20 MHz (60.096 Hz)',
+        lineBufBram: 40, fifoBram: 16, dpBram: 6,
+        baseLut: 14500, baseDsp: 18,
+        highFreqWarn: false
+      },
+      vga30: {
+        label: '基线保底：双路 640×480@30 → 1024×480',
+        w: 640, h: 480, fps: 30, outFps: 60.096, winRows: 32, pclk: '49.20 MHz (60.096 Hz)',
+        lineBufBram: 40, fifoBram: 14, dpBram: 6,
+        baseLut: 13800, baseDsp: 18,
+        highFreqWarn: false
+      },
+      hd30_opt: {
+        label: '紧凑720p(备用)：双路 1280×720@30 (20行窗+2×DP)',
+        w: 1280, h: 720, fps: 30, outFps: 60, winRows: 20, pclk: '74.25 MHz (720p60窗口)',
+        lineBufBram: 52, fifoBram: 18, dpBram: 8,
+        baseLut: 16500, baseDsp: 22,
+        highFreqWarn: false
+      },
+      hd60: {
+        label: '极限挑战：双路 1280×720@60 → 1920×720@60',
+        w: 1280, h: 720, fps: 60, outFps: 60, winRows: 32, pclk: '148.5 MHz (1080p60时序)',
+        lineBufBram: 74, fifoBram: 18, dpBram: 22,
+        baseLut: 19200, baseDsp: 24,
+        highFreqWarn: true
+      }
+    };
+
+    function updateBudget() {
+      const chip = CHIPS[document.getElementById('cfg-chip').value];
+      const resKey = document.getElementById('cfg-res').value;
+      const prof = RES_PROFILES[resKey];
+      const useLineBuf = document.getElementById('cfg-linebuf').checked;
+      const useDp = document.getElementById('cfg-dp').checked;
+      const useEth = document.getElementById('cfg-eth').checked;
+
+      const wrBw = (2 * prof.w * prof.h * prof.fps * 2) / 1e6;
+      const rdNominal = (2 * prof.w * prof.h * prof.outFps * 2) / 1e6;
+      const rdBw = useLineBuf ? rdNominal * 1.15 : rdNominal * 4.0;
+      const effAvailable = useLineBuf ? chip.ddrSafe : 380;
+      const totalBw = wrBw + rdBw;
+      const bwPct = (totalBw / effAvailable) * 100;
+
+      const frameMs = 1000 / prof.fps;
+      const latCap = frameMs;
+      const latSync = frameMs * 0.55;
+      const latBuf = useLineBuf ? (prof.winRows / prof.h) * (1000 / prof.outFps) : 0.2;
+      const latPipe = 0.05;
+      const latAvg = latCap + latSync + latBuf + latPipe;
+      const latMax = frameMs * 2 + latBuf + latPipe;
+
+      const lutUsed = prof.baseLut + (useLineBuf ? 3200 : 1200) + (useDp ? 4000 : 0) + (useEth ? 3000 : 0);
+      const bramUsed = prof.fifoBram + (useLineBuf ? prof.lineBufBram : 6) + (useDp ? prof.dpBram : 0) + (useEth ? 6 : 0) + 2;
+      const dspUsed = prof.baseDsp + (useDp ? 12 : 0);
+
+      const lutPct = (lutUsed / chip.lut) * 100;
+      const bramPct = (bramUsed / chip.bram) * 100;
+      const dspPct = (dspUsed / chip.dsp) * 100;
+
+      document.getElementById('kpi-bw').textContent = `${totalBw.toFixed(1)} MB/s`;
+      document.getElementById('kpi-bw-sub').innerHTML = useLineBuf
+        ? `<span style="color:var(--success)">突发可用上限 ~${effAvailable} MB/s (仅占 ${bwPct.toFixed(1)}%)</span>`
+        : `<span style="color:var(--error)">无行缓存随机读，DDR3 有效上限跌至 ~${effAvailable} MB/s (严重超载 ${bwPct.toFixed(0)}%!)</span>`;
+
+      document.getElementById('kpi-lat').textContent = `~${latAvg.toFixed(1)} ms`;
+      document.getElementById('kpi-lat-sub').innerHTML = latMax <= 100
+        ? `<span style="color:var(--success)">最坏 ~${latMax.toFixed(1)} ms · 稳过赛题 &lt;=100ms 红线</span>`
+        : `<span style="color:var(--warning)">最坏 ~${latMax.toFixed(1)} ms · 接近阈值</span>`;
+
+      document.getElementById('kpi-clk').textContent = prof.pclk;
+      document.getElementById('kpi-clk-sub').innerHTML = prof.highFreqWarn && chip === CHIPS.pgl50h
+        ? `<span style="color:var(--warning)">148.5MHz 在 PGL50H 上需充分流水打拍收敛时序</span>`
+        : `<span style="color:var(--success)">49.20/74.25MHz 在 PDS 下时序收敛非常轻松</span>`;
+
+      let statusTxt = '推荐可行', statusColor = 'var(--success)', statusSub = '带宽、延迟与芯片资源均衡，可直接立项实施';
+      if (!useLineBuf) {
+        statusTxt = 'DDR3 带宽崩塌'; statusColor = 'var(--error)';
+        statusSub = '反向映射直接随机读 DDR3 会导致严重掉帧花屏，必须启用 BRAM 滑动行缓存！';
+      } else if (bramPct > 80) {
+        statusTxt = 'BRAM 偏紧 (需裁剪)'; statusColor = 'var(--warning)';
+        statusSub = `BRAM 达 ${bramPct.toFixed(0)}%，建议改用“方案2定稿 (VGA@60.1Hz)”或“紧凑720p”。`;
+      } else if (prof.highFreqWarn && chip === CHIPS.pgl50h) {
+        statusTxt = '高难挑战'; statusColor = 'var(--warning)';
+        statusSub = 'PGL50H 跑 720p60 需严格控制组合逻辑级数（每级 <= 3 层 LUT）。';
+      } else if (resKey === 'plan2' && chip === CHIPS.pgl50h) {
+        statusTxt = '★ 方案2 黄金配置'; statusColor = 'var(--success)';
+        statusSub = 'LUT ~48%、BRAM ~52%、DSP ~36%、49.20MHz 极稳收敛，7寸屏 1:1 直显 + UDP 上传满配！';
+      }
+      const stEl = document.getElementById('kpi-status');
+      stEl.textContent = statusTxt;
+      stEl.style.color = statusColor;
+      document.getElementById('kpi-status-sub').textContent = statusSub;
+
+      const bars = [
+        { name: 'LUT4 逻辑单元', used: lutUsed, max: chip.lut, pct: lutPct, unit: '' },
+        { name: '18Kb BRAM (DRM)', used: bramUsed, max: chip.bram, pct: bramPct, unit: ' 块' },
+        { name: 'APM / DSP 乘法器', used: dspUsed, max: chip.dsp, pct: dspPct, unit: ' 个' }
+      ];
+      document.getElementById('res-bars').innerHTML = bars.map(b => {
+        const col = b.pct > 80 ? 'var(--error)' : (b.pct > 68 ? 'var(--warning)' : 'var(--chart-1)');
+        const w = Math.min(100, b.pct).toFixed(1);
+        return `
+          <div class="bar-block">
+            <div class="bar-head">
+              <span style="font-weight:600;">${b.name}</span>
+              <span class="mono" style="color:${col}">${b.used.toLocaleString()}${b.unit} / ${b.max.toLocaleString()}${b.unit} (${b.pct.toFixed(1)}%)</span>
+            </div>
+            <div class="bar-track">
+              <div class="bar-fill" style="width:${w}%; background:${col};"></div>
+            </div>
+          </div>`;
+      }).join('');
+
+      let advice = '';
+      if (chip === CHIPS.pgl50h && resKey === 'plan2') {
+        advice = '<strong>★ 盘古50 方案 2 黄金平衡点（已定稿）：</strong>砍掉不稳定的纯 FPGA USB 触摸主机后，整机 LUT 从 65% 降回 <strong>~48%</strong>、BRAM 稳控 <strong>~52%</strong>（含 6 块 UDP 行缓存与 6 块 2×2 DP 回溯表），留出 60+ 块 BRAM 供在线抓波，49.20MHz 下 PDS 一次过约束、时序零压力。';
+      } else if (chip === CHIPS.pgl50h && resKey === 'hd30_opt') {
+        advice = '<strong>盘古50 紧凑 720p 备用路线：</strong>将装调倾角压在 ±1.5° 内（20 行滑动窗省 22 块 BRAM）+ DP 2×2 降采样，总 BRAM 控在 ~65%，可输出 1920×720。';
+      } else if (chip === CHIPS.pg2l100h) {
+        advice = '<strong>盘古676 (PG2L100H) 裕量极大：</strong>所有资源低于 45%，适合 1080p 或更多路拓展。';
+      } else {
+        advice = '<strong>当前配置资源健康：</strong>所有资源均低于 PDS 75% 推荐红线，非常适合三人并行开发与调试收敛。';
+      }
+      document.getElementById('res-advice').innerHTML = advice;
+
+      const bwItems = [
+        { name: '双路 OV5640 实时写 DDR3 (W_L + W_R)', val: wrBw, pct: Math.min(100, (wrBw / effAvailable) * 100), color: 'var(--chart-1)' },
+        { name: useLineBuf ? '双路顺序突发预取读 DDR3 (R_L + R_R, ×1.15)' : '双路 2×2 随机单点读 DDR3 (无行缓存惩罚)', val: rdBw, pct: Math.min(100, (rdBw / effAvailable) * 100), color: useLineBuf ? 'var(--warning)' : 'var(--error)' }
+      ];
+      document.getElementById('bw-breakdown').innerHTML = bwItems.map(item => `
+        <div class="bar-block">
+          <div class="bar-head">
+            <span>${item.name}</span>
+            <span class="mono" style="font-weight:700;">${item.val.toFixed(1)} MB/s</span>
+          </div>
+          <div class="bar-track" style="height:8px;">
+            <div class="bar-fill" style="width:${item.pct.toFixed(1)}%; background:${item.color};"></div>
+          </div>
+        </div>
+      `).join('');
+
+      const latItems = [
+        { name: '① 摄像头曝光与整帧写入三缓冲', ms: latCap },
+        { name: '② 异步帧切换平均等待', ms: latSync },
+        { name: `③ ${prof.winRows} 行滑动窗预填充延迟`, ms: latBuf },
+        { name: '④ 映射+插值+亮补+融合+OSD 流水线 (~40clk)', ms: latPipe }
+      ];
+      document.getElementById('lat-breakdown').innerHTML = latItems.map(item => `
+        <div class="lat-row">
+          <span class="muted">${item.name}</span>
+          <span class="mono" style="font-weight:700;">${item.ms.toFixed(2)} ms</span>
+        </div>
+      `).join('');
+    }
+
+    ['cfg-chip', 'cfg-res', 'cfg-linebuf', 'cfg-dp', 'cfg-eth'].forEach(id => {
+      document.getElementById(id).addEventListener('change', updateBudget);
+    });
+    updateBudget();
+  </script>
+</body>
+</html>

@@ -1,0 +1,781 @@
+//==============================================================================
+// Module     : top_dual_stitch
+// Project    : 2026 SCUT Pango Cup - Dual-Camera Real-Time Stitching (Pure FPGA)
+// Target     : Pango Logos PGL50H-6FBG484 (MES50HP / 盘古50) - Route A (VGA@60fps)
+// Display    : CLB7INH 7寸 1024x600@60.1Hz HDMI屏 + 板载千兆网 UDP 图像上传
+// Status     : FROZEN TOP-LEVEL INTERCONNECT (冻结顶层互连 - 方案 2 定稿)
+// Description: 纯结构化顶层模块，完整例化成员 A / B / C 全部 17 类子模块并固定
+//              所有跨模块信号命名与位宽。上板接入 HMSS DDR3 时按注释扩展物理管脚。
+//==============================================================================
+`timescale 1ns / 1ps
+`include "stitch_params.vh"
+
+module top_dual_stitch #(
+    parameter [9:0]   CAM_W       = `DEF_CAM_W,
+    parameter [9:0]   CAM_H       = `DEF_CAM_H,
+    parameter [10:0]  PANO_W      = `DEF_PANO_W,
+    parameter [9:0]   PANO_H      = `DEF_PANO_H,
+    parameter [3:0]   SKIP_FRAMES = 4'd8,
+    parameter integer ONE_SEC_CYC = 50_000_000
+) (
+    // 板载系统时钟、复位与串口
+    input  wire        clk_50m,
+    input  wire        sys_rst_n,
+    input  wire        uart_rx,
+    output wire        uart_tx,
+
+    // 板载人机交互外设 (按键、拨码、LED、数码管)
+    input  wire [3:0]  key_n,
+    input  wire [3:0]  sw,
+    output wire [7:0]  led,
+    output wire [5:0]  seg_sel,
+    output wire [7:0]  seg_data,
+
+    // 双目 OV5640 共用硬件复位与电源控制
+    output wire        cam_rst_n,
+    output wire        cam_pwdn,
+
+    // 左目 OV5640 DVP & SCCB 接口
+    output wire        cam_l_xclk,
+    input  wire        cam_l_pclk,
+    input  wire        cam_l_vsync,
+    input  wire        cam_l_href,
+    input  wire [7:0]  cam_l_data,
+    output wire        cam_l_scl,
+    inout  wire        cam_l_sda,
+
+    // 右目 OV5640 DVP & SCCB 接口
+    output wire        cam_r_xclk,
+    input  wire        cam_r_pclk,
+    input  wire        cam_r_vsync,
+    input  wire        cam_r_href,
+    input  wire [7:0]  cam_r_data,
+    output wire        cam_r_scl,
+    inout  wire        cam_r_sda,
+
+    // 板载 HDMI TX 输出接口 (MS7210 / Sil9134 RGB24 -> CLB7INH 1024x600)
+    output wire        hdmi_pclk,
+    output wire        hdmi_vsync,
+    output wire        hdmi_hsync,
+    output wire        hdmi_de,
+    output wire [23:0] hdmi_rgb,
+
+    // 板载千兆以太网 RGMII 发送接口 (UDP 图像上传至上位机)
+    output wire        eth_rst_n,
+    output wire        eth_txc,
+    output wire        eth_tx_ctl,
+    output wire [3:0]  eth_txd
+);
+
+    assign uart_tx = 1'b1;
+
+    //--------------------------------------------------------------------------
+    // 1. 全局时钟、复位与同步状态总线
+    //--------------------------------------------------------------------------
+    wire        clk_ctrl;
+    wire        clk_vout;
+    wire        clk_ddr_ui;
+    wire        pll_locked;
+    wire        rst_ctrl_n;
+    wire        rst_vout_n;
+    wire        rst_ddr_n;
+    wire        rst_caml_n;
+    wire        rst_camr_n;
+    wire        ddr_init_done;
+    wire        cam_init_done;
+
+    wire        cam_sync_ok;
+    wire [7:0]  cam_sync_line_err;
+    wire [7:0]  cam_fps_val;
+    wire        cam_drop_err_l;
+    wire        cam_drop_err_r;
+    wire        clr_err_pulse_ctrl;
+
+    //--------------------------------------------------------------------------
+    // 2. 成员 A: 采集通道与 DDR3 三缓冲 <-> 成员 B 行预取总线
+    //--------------------------------------------------------------------------
+    wire        rx_l_pix_valid;
+    wire [15:0] rx_l_pix_rgb565;
+    wire [9:0]  rx_l_pix_col;
+    wire [9:0]  rx_l_pix_row;
+    wire        rx_l_frame_sof;
+    wire        rx_l_frame_eof;
+    wire        rx_l_drop_err;
+
+    wire        rx_r_pix_valid;
+    wire [15:0] rx_r_pix_rgb565;
+    wire [9:0]  rx_r_pix_col;
+    wire [9:0]  rx_r_pix_row;
+    wire        rx_r_frame_sof;
+    wire        rx_r_frame_eof;
+    wire        rx_r_drop_err;
+
+    // 冻结边界 1: 顺序行预取总线 (clk_vout 域)
+    wire        pf_l_req;
+    wire [9:0]  pf_l_row_idx;
+    wire        pf_l_ack;
+    wire        pf_l_pix_valid;
+    wire [15:0] pf_l_pix_rgb565;
+    wire [9:0]  pf_l_pix_col;
+    wire [9:0]  pf_l_pix_row;
+    wire        pf_l_row_done;
+
+    wire        pf_r_req;
+    wire [9:0]  pf_r_row_idx;
+    wire        pf_r_ack;
+    wire        pf_r_pix_valid;
+    wire [15:0] pf_r_pix_rgb565;
+    wire [9:0]  pf_r_pix_col;
+    wire [9:0]  pf_r_pix_row;
+    wire        pf_r_row_done;
+
+    //--------------------------------------------------------------------------
+    // 3. 成员 C 扫描时序基准 (冻结边界 2) 与控制模式信号
+    //--------------------------------------------------------------------------
+    wire        scan_frame_sof;
+    wire        scan_vsync;
+    wire        scan_hsync;
+    wire        scan_de;
+    wire [11:0] scan_x;
+    wire [11:0] scan_y;
+    wire        scan_in_pano;
+    wire [10:0] scan_pano_x;
+    wire [9:0]  scan_pano_y;
+
+    wire [1:0]  view_mode_vout;
+    wire [1:0]  blend_mode_vout;
+    wire        en_color_comp_vout;
+    wire        en_dp_seam_vout;
+    wire        en_osd_vout;
+    wire        en_eth_tx_vout;
+    wire        eth_link_up;
+
+    //--------------------------------------------------------------------------
+    // 4. 成员 B: 标定参数、反向映射坐标、4-Bank 邻域与对齐像素对 (冻结边界 3)
+    //--------------------------------------------------------------------------
+    wire signed [`H_COEFF_W-1:0] h_l_00, h_l_01, h_l_02;
+    wire signed [`H_COEFF_W-1:0] h_l_10, h_l_11, h_l_12;
+    wire signed [`H_COEFF_W-1:0] h_l_20, h_l_21, h_l_22;
+    wire signed [`H_COEFF_W-1:0] h_r_00, h_r_01, h_r_02;
+    wire signed [`H_COEFF_W-1:0] h_r_10, h_r_11, h_r_12;
+    wire signed [`H_COEFF_W-1:0] h_r_20, h_r_21, h_r_22;
+    wire [10:0] ov_x_start;
+    wire [10:0] ov_x_end;
+    wire        param_updated_led;
+
+    wire signed [`COORD_W-1:0] coord_u_l, coord_v_l;
+    wire signed [`COORD_W-1:0] coord_u_r, coord_v_r;
+    wire        coord_valid_l, coord_valid_r;
+    wire        coord_vsync, coord_hsync, coord_de;
+    wire [11:0] coord_x, coord_y;
+    wire        coord_in_pano;
+    wire [10:0] coord_pano_x;
+    wire [9:0]  coord_pano_y;
+
+    wire [15:0] nbr_l_p00, nbr_l_p10, nbr_l_p01, nbr_l_p11;
+    wire [3:0]  nbr_l_u_frac, nbr_l_v_frac;
+    wire        nbr_l_valid;
+    wire        nbr_vsync, nbr_hsync, nbr_de;
+    wire [11:0] nbr_x, nbr_y;
+    wire        nbr_in_pano;
+    wire [10:0] nbr_pano_x;
+    wire [9:0]  nbr_pano_y;
+
+    wire [15:0] nbr_r_p00, nbr_r_p10, nbr_r_p01, nbr_r_p11;
+    wire [3:0]  nbr_r_u_frac, nbr_r_v_frac;
+    wire        nbr_r_valid;
+
+    wire        warp_vsync, warp_hsync, warp_de;
+    wire [11:0] warp_x, warp_y;
+    wire        warp_in_pano;
+    wire [10:0] warp_pano_x;
+    wire [9:0]  warp_pano_y;
+    wire [23:0] warp_l_rgb, warp_r_rgb;
+    wire        warp_valid_l, warp_valid_r;
+    wire        warp_in_ov = warp_in_pano & warp_valid_l & warp_valid_r;
+
+    //--------------------------------------------------------------------------
+    // 5. 成员 C: 亮色均衡 -> DP 缝合线 & Alpha 融合 -> OSD -> HDMI TX / UDP上传
+    //--------------------------------------------------------------------------
+    wire        eq_vsync, eq_hsync, eq_de;
+    wire [11:0] eq_x, eq_y;
+    wire        eq_in_pano;
+    wire [10:0] eq_pano_x;
+    wire [9:0]  eq_pano_y;
+    wire [23:0] eq_l_rgb, eq_r_rgb;
+    wire        eq_valid_l, eq_valid_r, eq_in_ov;
+    wire [7:0]  stat_luma_diff;
+
+    wire [9:0]  seam_rd_y;
+    wire [10:0] seam_x_cur;
+    wire        seam_ready;
+
+    wire        blend_vsync, blend_hsync, blend_de;
+    wire [11:0] blend_x, blend_y;
+    wire        blend_in_pano;
+    wire [10:0] blend_pano_x;
+    wire [9:0]  blend_pano_y;
+    wire [23:0] blend_rgb, blend_l_rgb, blend_r_rgb;
+    wire        blend_valid_mask, blend_on_seam;
+
+    wire        osd_vsync, osd_hsync, osd_de;
+    wire [23:0] osd_rgb, osd_l_rgb, osd_r_rgb;
+    wire        osd_valid_mask, osd_on_seam;
+
+    //==========================================================================
+    // 例化区 1: 成员 A (时钟复位、并行SCCB、双目采集、同步监测、DDR3枢纽、UDP上传)
+    //==========================================================================
+    sys_clk_rst u_sys_clk_rst (
+        .clk_50m        (clk_50m),
+        .sys_rst_n      (sys_rst_n),
+        .cam_l_pclk     (cam_l_pclk),
+        .cam_r_pclk     (cam_r_pclk),
+        .clk_ddr_ui_in  (clk_50m),       // TODO [成员 A]: 上板接 HMSS DDR3 UI 时钟
+        .ddr_init_done  (ddr_init_done),
+        .clk_ctrl       (clk_ctrl),
+        .clk_vout       (clk_vout),
+        .clk_ddr_ui     (clk_ddr_ui),
+        .cam_l_xclk     (cam_l_xclk),
+        .cam_r_xclk     (cam_r_xclk),
+        .pll_locked     (pll_locked),
+        .rst_ctrl_n     (rst_ctrl_n),
+        .rst_vout_n     (rst_vout_n),
+        .rst_ddr_n      (rst_ddr_n),
+        .rst_caml_n     (rst_caml_n),
+        .rst_camr_n     (rst_camr_n),
+        .cam_rst_n_sync (cam_rst_n),
+        .cam_pwdn_sync  (cam_pwdn)
+    );
+
+    sccb_dual_master u_sccb_dual (
+        .clk_ctrl       (clk_ctrl),
+        .rst_ctrl_n     (rst_ctrl_n),
+        .cam_rst_n_sync (cam_rst_n),
+        .cam_l_scl      (cam_l_scl),
+        .cam_l_sda      (cam_l_sda),
+        .cam_r_scl      (cam_r_scl),
+        .cam_r_sda      (cam_r_sda),
+        .cam_init_done  (cam_init_done)
+    );
+
+    dvp_rx_channel #(
+        .CAM_W          (CAM_W),
+        .CAM_H          (CAM_H),
+        .SKIP_FRAMES    (SKIP_FRAMES)
+    ) u_dvp_l (
+        .cam_pclk       (cam_l_pclk),
+        .rst_cam_n      (rst_caml_n),
+        .cam_init_done  (cam_init_done),
+        .cam_vsync      (cam_l_vsync),
+        .cam_href       (cam_l_href),
+        .cam_data       (cam_l_data),
+        .rx_pix_valid   (rx_l_pix_valid),
+        .rx_pix_rgb565  (rx_l_pix_rgb565),
+        .rx_pix_col     (rx_l_pix_col),
+        .rx_pix_row     (rx_l_pix_row),
+        .rx_frame_sof   (rx_l_frame_sof),
+        .rx_frame_eof   (rx_l_frame_eof),
+        .rx_drop_err    (rx_l_drop_err)
+    );
+
+    dvp_rx_channel #(
+        .CAM_W          (CAM_W),
+        .CAM_H          (CAM_H),
+        .SKIP_FRAMES    (SKIP_FRAMES)
+    ) u_dvp_r (
+        .cam_pclk       (cam_r_pclk),
+        .rst_cam_n      (rst_camr_n),
+        .cam_init_done  (cam_init_done),
+        .cam_vsync      (cam_r_vsync),
+        .cam_href       (cam_r_href),
+        .cam_data       (cam_r_data),
+        .rx_pix_valid   (rx_r_pix_valid),
+        .rx_pix_rgb565  (rx_r_pix_rgb565),
+        .rx_pix_col     (rx_r_pix_col),
+        .rx_pix_row     (rx_r_pix_row),
+        .rx_frame_sof   (rx_r_frame_sof),
+        .rx_frame_eof   (rx_r_frame_eof),
+        .rx_drop_err    (rx_r_drop_err)
+    );
+
+    cam_sync_mon #(
+        .ONE_SEC_CYC    (ONE_SEC_CYC)
+    ) u_cam_sync_mon (
+        .clk_ctrl          (clk_ctrl),
+        .rst_ctrl_n        (rst_ctrl_n),
+        .clr_err_pulse     (clr_err_pulse_ctrl),
+        .cam_l_vsync       (cam_l_vsync),
+        .cam_l_href        (cam_l_href),
+        .cam_r_vsync       (cam_r_vsync),
+        .cam_r_href        (cam_r_href),
+        .rx_drop_err_l     (rx_l_drop_err),
+        .rx_drop_err_r     (rx_r_drop_err),
+        .cam_sync_ok       (cam_sync_ok),
+        .cam_sync_line_err (cam_sync_line_err),
+        .cam_fps_val       (cam_fps_val),
+        .cam_drop_err_l    (cam_drop_err_l),
+        .cam_drop_err_r    (cam_drop_err_r)
+    );
+
+    ddr3_frame_hub #(
+        .CAM_W          (CAM_W),
+        .CAM_H          (CAM_H)
+    ) u_ddr3_frame_hub (
+        .clk_ddr_ui      (clk_ddr_ui),
+        .rst_ddr_n       (rst_ddr_n),
+        .clk_vout        (clk_vout),
+        .rst_vout_n      (rst_vout_n),
+        .cam_l_pclk      (cam_l_pclk),
+        .rst_caml_n      (rst_caml_n),
+        .cam_r_pclk      (cam_r_pclk),
+        .rst_camr_n      (rst_camr_n),
+        .rx_l_pix_valid  (rx_l_pix_valid),
+        .rx_l_pix_rgb565 (rx_l_pix_rgb565),
+        .rx_l_pix_col    (rx_l_pix_col),
+        .rx_l_pix_row    (rx_l_pix_row),
+        .rx_l_frame_sof  (rx_l_frame_sof),
+        .rx_l_frame_eof  (rx_l_frame_eof),
+        .rx_r_pix_valid  (rx_r_pix_valid),
+        .rx_r_pix_rgb565 (rx_r_pix_rgb565),
+        .rx_r_pix_col    (rx_r_pix_col),
+        .rx_r_pix_row    (rx_r_pix_row),
+        .rx_r_frame_sof  (rx_r_frame_sof),
+        .rx_r_frame_eof  (rx_r_frame_eof),
+        .scan_frame_sof  (scan_frame_sof),
+        .pf_l_req        (pf_l_req),
+        .pf_l_row_idx    (pf_l_row_idx),
+        .pf_l_ack        (pf_l_ack),
+        .pf_l_pix_valid  (pf_l_pix_valid),
+        .pf_l_pix_rgb565 (pf_l_pix_rgb565),
+        .pf_l_pix_col    (pf_l_pix_col),
+        .pf_l_pix_row    (pf_l_pix_row),
+        .pf_l_row_done   (pf_l_row_done),
+        .pf_r_req        (pf_r_req),
+        .pf_r_row_idx    (pf_r_row_idx),
+        .pf_r_ack        (pf_r_ack),
+        .pf_r_pix_valid  (pf_r_pix_valid),
+        .pf_r_pix_rgb565 (pf_r_pix_rgb565),
+        .pf_r_pix_col    (pf_r_pix_col),
+        .pf_r_pix_row    (pf_r_pix_row),
+        .pf_r_row_done   (pf_r_row_done),
+        .ddr_init_done   (ddr_init_done)
+    );
+
+    eth_udp_tx u_eth_udp_tx (
+        .clk_vout    (clk_vout),
+        .rst_vout_n  (rst_vout_n),
+        .en_eth_tx   (en_eth_tx_vout),
+        .osd_vsync   (osd_vsync),
+        .osd_hsync   (osd_hsync),
+        .osd_de      (osd_de),
+        .osd_rgb     (osd_rgb),
+        .eth_rst_n   (eth_rst_n),
+        .eth_txc     (eth_txc),
+        .eth_tx_ctl  (eth_tx_ctl),
+        .eth_txd     (eth_txd),
+        .eth_link_up (eth_link_up)
+    );
+
+    //==========================================================================
+    // 例化区 2: 成员 B (参数寄存器、反向映射、双路 4-Bank 滑动缓存、双线性插值)
+    //==========================================================================
+    calib_param_reg #(
+        .CAM_W             (CAM_W),
+        .PANO_W            (PANO_W)
+    ) u_calib_param_reg (
+        .clk_ctrl          (clk_ctrl),
+        .rst_ctrl_n        (rst_ctrl_n),
+        .clk_vout          (clk_vout),
+        .rst_vout_n        (rst_vout_n),
+        .uart_rx           (uart_rx),
+        .scan_frame_sof    (scan_frame_sof),
+        .h_l_00 (h_l_00), .h_l_01 (h_l_01), .h_l_02 (h_l_02),
+        .h_l_10 (h_l_10), .h_l_11 (h_l_11), .h_l_12 (h_l_12),
+        .h_l_20 (h_l_20), .h_l_21 (h_l_21), .h_l_22 (h_l_22),
+        .h_r_00 (h_r_00), .h_r_01 (h_r_01), .h_r_02 (h_r_02),
+        .h_r_10 (h_r_10), .h_r_11 (h_r_11), .h_r_12 (h_r_12),
+        .h_r_20 (h_r_20), .h_r_21 (h_r_21), .h_r_22 (h_r_22),
+        .ov_x_start        (ov_x_start),
+        .ov_x_end          (ov_x_end),
+        .param_updated_led (param_updated_led)
+    );
+
+    warp_coord_gen #(
+        .CAM_W         (CAM_W),
+        .CAM_H         (CAM_H)
+    ) u_warp_coord_gen (
+        .clk_vout      (clk_vout),
+        .rst_vout_n    (rst_vout_n),
+        .view_mode     (view_mode_vout),
+        .scan_vsync    (scan_vsync),
+        .scan_hsync    (scan_hsync),
+        .scan_de       (scan_de),
+        .scan_x        (scan_x),
+        .scan_y        (scan_y),
+        .scan_in_pano  (scan_in_pano),
+        .scan_pano_x   (scan_pano_x),
+        .scan_pano_y   (scan_pano_y),
+        .h_l_00 (h_l_00), .h_l_01 (h_l_01), .h_l_02 (h_l_02),
+        .h_l_10 (h_l_10), .h_l_11 (h_l_11), .h_l_12 (h_l_12),
+        .h_l_20 (h_l_20), .h_l_21 (h_l_21), .h_l_22 (h_l_22),
+        .h_r_00 (h_r_00), .h_r_01 (h_r_01), .h_r_02 (h_r_02),
+        .h_r_10 (h_r_10), .h_r_11 (h_r_11), .h_r_12 (h_r_12),
+        .h_r_20 (h_r_20), .h_r_21 (h_r_21), .h_r_22 (h_r_22),
+        .coord_u_l     (coord_u_l),
+        .coord_v_l     (coord_v_l),
+        .coord_valid_l (coord_valid_l),
+        .coord_u_r     (coord_u_r),
+        .coord_v_r     (coord_v_r),
+        .coord_valid_r (coord_valid_r),
+        .coord_vsync   (coord_vsync),
+        .coord_hsync   (coord_hsync),
+        .coord_de      (coord_de),
+        .coord_x       (coord_x),
+        .coord_y       (coord_y),
+        .coord_in_pano (coord_in_pano),
+        .coord_pano_x  (coord_pano_x),
+        .coord_pano_y  (coord_pano_y)
+    );
+
+    strip_cache_4b #(
+        .CAM_W          (CAM_W),
+        .CAM_H          (CAM_H)
+    ) u_strip_cache_l (
+        .clk_vout       (clk_vout),
+        .rst_vout_n     (rst_vout_n),
+        .scan_frame_sof (scan_frame_sof),
+        .pf_req         (pf_l_req),
+        .pf_row_idx     (pf_l_row_idx),
+        .pf_ack         (pf_l_ack),
+        .pf_pix_valid   (pf_l_pix_valid),
+        .pf_pix_rgb565  (pf_l_pix_rgb565),
+        .pf_pix_col     (pf_l_pix_col),
+        .pf_pix_row     (pf_l_pix_row),
+        .pf_row_done    (pf_l_row_done),
+        .coord_u        (coord_u_l),
+        .coord_v        (coord_v_l),
+        .coord_valid    (coord_valid_l),
+        .coord_vsync    (coord_vsync),
+        .coord_hsync    (coord_hsync),
+        .coord_de       (coord_de),
+        .coord_x        (coord_x),
+        .coord_y        (coord_y),
+        .coord_in_pano  (coord_in_pano),
+        .coord_pano_x   (coord_pano_x),
+        .coord_pano_y   (coord_pano_y),
+        .nbr_p00        (nbr_l_p00),
+        .nbr_p10        (nbr_l_p10),
+        .nbr_p01        (nbr_l_p01),
+        .nbr_p11        (nbr_l_p11),
+        .nbr_u_frac     (nbr_l_u_frac),
+        .nbr_v_frac     (nbr_l_v_frac),
+        .nbr_valid      (nbr_l_valid),
+        .nbr_vsync      (nbr_vsync),
+        .nbr_hsync      (nbr_hsync),
+        .nbr_de         (nbr_de),
+        .nbr_x          (nbr_x),
+        .nbr_y          (nbr_y),
+        .nbr_in_pano    (nbr_in_pano),
+        .nbr_pano_x     (nbr_pano_x),
+        .nbr_pano_y     (nbr_pano_y)
+    );
+
+    strip_cache_4b #(
+        .CAM_W          (CAM_W),
+        .CAM_H          (CAM_H)
+    ) u_strip_cache_r (
+        .clk_vout       (clk_vout),
+        .rst_vout_n     (rst_vout_n),
+        .scan_frame_sof (scan_frame_sof),
+        .pf_req         (pf_r_req),
+        .pf_row_idx     (pf_r_row_idx),
+        .pf_ack         (pf_r_ack),
+        .pf_pix_valid   (pf_r_pix_valid),
+        .pf_pix_rgb565  (pf_r_pix_rgb565),
+        .pf_pix_col     (pf_r_pix_col),
+        .pf_pix_row     (pf_r_pix_row),
+        .pf_row_done    (pf_r_row_done),
+        .coord_u        (coord_u_r),
+        .coord_v        (coord_v_r),
+        .coord_valid    (coord_valid_r),
+        .coord_vsync    (coord_vsync),
+        .coord_hsync    (coord_hsync),
+        .coord_de       (coord_de),
+        .coord_x        (coord_x),
+        .coord_y        (coord_y),
+        .coord_in_pano  (coord_in_pano),
+        .coord_pano_x   (coord_pano_x),
+        .coord_pano_y   (coord_pano_y),
+        .nbr_p00        (nbr_r_p00),
+        .nbr_p10        (nbr_r_p10),
+        .nbr_p01        (nbr_r_p01),
+        .nbr_p11        (nbr_r_p11),
+        .nbr_u_frac     (nbr_r_u_frac),
+        .nbr_v_frac     (nbr_r_v_frac),
+        .nbr_valid      (nbr_r_valid),
+        .nbr_vsync      (),               // 左右等延迟，随路时序由左路统一驱动
+        .nbr_hsync      (),
+        .nbr_de         (),
+        .nbr_x          (),
+        .nbr_y          (),
+        .nbr_in_pano    (),
+        .nbr_pano_x     (),
+        .nbr_pano_y     ()
+    );
+
+    bilinear_interp u_bilinear_l (
+        .clk_vout    (clk_vout),
+        .rst_vout_n  (rst_vout_n),
+        .nbr_p00     (nbr_l_p00),
+        .nbr_p10     (nbr_l_p10),
+        .nbr_p01     (nbr_l_p01),
+        .nbr_p11     (nbr_l_p11),
+        .nbr_u_frac  (nbr_l_u_frac),
+        .nbr_v_frac  (nbr_l_v_frac),
+        .nbr_valid   (nbr_l_valid),
+        .nbr_vsync   (nbr_vsync),
+        .nbr_hsync   (nbr_hsync),
+        .nbr_de      (nbr_de),
+        .nbr_x       (nbr_x),
+        .nbr_y       (nbr_y),
+        .nbr_in_pano (nbr_in_pano),
+        .nbr_pano_x  (nbr_pano_x),
+        .nbr_pano_y  (nbr_pano_y),
+        .out_rgb888  (warp_l_rgb),
+        .out_valid   (warp_valid_l),
+        .out_vsync   (warp_vsync),
+        .out_hsync   (warp_hsync),
+        .out_de      (warp_de),
+        .out_x       (warp_x),
+        .out_y       (warp_y),
+        .out_in_pano (warp_in_pano),
+        .out_pano_x  (warp_pano_x),
+        .out_pano_y  (warp_pano_y)
+    );
+
+    bilinear_interp u_bilinear_r (
+        .clk_vout    (clk_vout),
+        .rst_vout_n  (rst_vout_n),
+        .nbr_p00     (nbr_r_p00),
+        .nbr_p10     (nbr_r_p10),
+        .nbr_p01     (nbr_r_p01),
+        .nbr_p11     (nbr_r_p11),
+        .nbr_u_frac  (nbr_r_u_frac),
+        .nbr_v_frac  (nbr_r_v_frac),
+        .nbr_valid   (nbr_r_valid),
+        .nbr_vsync   (nbr_vsync),
+        .nbr_hsync   (nbr_hsync),
+        .nbr_de      (nbr_de),
+        .nbr_x       (nbr_x),
+        .nbr_y       (nbr_y),
+        .nbr_in_pano (nbr_in_pano),
+        .nbr_pano_x  (nbr_pano_x),
+        .nbr_pano_y  (nbr_pano_y),
+        .out_rgb888  (warp_r_rgb),
+        .out_valid   (warp_valid_r),
+        .out_vsync   (),                 // 避免多驱动, 时序由左路 u_bilinear_l 输出
+        .out_hsync   (),
+        .out_de      (),
+        .out_x       (),
+        .out_y       (),
+        .out_in_pano (),
+        .out_pano_x  (),
+        .out_pano_y  ()
+    );
+
+    //==========================================================================
+    // 例化区 3: 成员 C (1024x600时序、亮色均衡、DP缝合、Alpha、OSD、HDMI、HMI)
+    //==========================================================================
+    vout_timing_gen #(
+        .PANO_W         (PANO_W),
+        .PANO_H         (PANO_H)
+    ) u_vout_timing_gen (
+        .clk_vout       (clk_vout),
+        .rst_vout_n     (rst_vout_n),
+        .scan_frame_sof (scan_frame_sof),
+        .scan_vsync     (scan_vsync),
+        .scan_hsync     (scan_hsync),
+        .scan_de        (scan_de),
+        .scan_x         (scan_x),
+        .scan_y         (scan_y),
+        .scan_in_pano   (scan_in_pano),
+        .scan_pano_x    (scan_pano_x),
+        .scan_pano_y    (scan_pano_y)
+    );
+
+    color_equalizer u_color_equalizer (
+        .clk_vout       (clk_vout),
+        .rst_vout_n     (rst_vout_n),
+        .en_color_comp  (en_color_comp_vout),
+        .warp_vsync     (warp_vsync),
+        .warp_hsync     (warp_hsync),
+        .warp_de        (warp_de),
+        .warp_x         (warp_x),
+        .warp_y         (warp_y),
+        .warp_in_pano   (warp_in_pano),
+        .warp_pano_x    (warp_pano_x),
+        .warp_pano_y    (warp_pano_y),
+        .warp_l_rgb     (warp_l_rgb),
+        .warp_r_rgb     (warp_r_rgb),
+        .warp_valid_l   (warp_valid_l),
+        .warp_valid_r   (warp_valid_r),
+        .warp_in_ov     (warp_in_ov),
+        .eq_vsync       (eq_vsync),
+        .eq_hsync       (eq_hsync),
+        .eq_de          (eq_de),
+        .eq_x           (eq_x),
+        .eq_y           (eq_y),
+        .eq_in_pano     (eq_in_pano),
+        .eq_pano_x      (eq_pano_x),
+        .eq_pano_y      (eq_pano_y),
+        .eq_l_rgb       (eq_l_rgb),
+        .eq_r_rgb       (eq_r_rgb),
+        .eq_valid_l     (eq_valid_l),
+        .eq_valid_r     (eq_valid_r),
+        .eq_in_ov       (eq_in_ov),
+        .stat_luma_diff (stat_luma_diff)
+    );
+
+    dp_seam_finder #(
+        .PANO_H      (PANO_H)
+    ) u_dp_seam_finder (
+        .clk_vout    (clk_vout),
+        .rst_vout_n  (rst_vout_n),
+        .en_dp_seam  (en_dp_seam_vout),
+        .ov_x_start  (ov_x_start),
+        .ov_x_end    (ov_x_end),
+        .eq_vsync    (eq_vsync),
+        .eq_de       (eq_de),
+        .eq_in_ov    (eq_in_ov),
+        .eq_pano_x   (eq_pano_x),
+        .eq_pano_y   (eq_pano_y),
+        .eq_l_rgb    (eq_l_rgb),
+        .eq_r_rgb    (eq_r_rgb),
+        .seam_rd_y   (seam_rd_y),
+        .seam_x_cur  (seam_x_cur),
+        .seam_ready  (seam_ready)
+    );
+
+    alpha_blender u_alpha_blender (
+        .clk_vout         (clk_vout),
+        .rst_vout_n       (rst_vout_n),
+        .blend_mode       (blend_mode_vout),
+        .ov_x_start       (ov_x_start),
+        .ov_x_end         (ov_x_end),
+        .seam_x_cur       (seam_x_cur),
+        .seam_ready       (seam_ready),
+        .eq_vsync         (eq_vsync),
+        .eq_hsync         (eq_hsync),
+        .eq_de            (eq_de),
+        .eq_x             (eq_x),
+        .eq_y             (eq_y),
+        .eq_in_pano       (eq_in_pano),
+        .eq_pano_x        (eq_pano_x),
+        .eq_pano_y        (eq_pano_y),
+        .eq_l_rgb         (eq_l_rgb),
+        .eq_r_rgb         (eq_r_rgb),
+        .eq_valid_l       (eq_valid_l),
+        .eq_valid_r       (eq_valid_r),
+        .eq_in_ov         (eq_in_ov),
+        .seam_rd_y        (seam_rd_y),
+        .blend_vsync      (blend_vsync),
+        .blend_hsync      (blend_hsync),
+        .blend_de         (blend_de),
+        .blend_x          (blend_x),
+        .blend_y          (blend_y),
+        .blend_in_pano    (blend_in_pano),
+        .blend_pano_x     (blend_pano_x),
+        .blend_pano_y     (blend_pano_y),
+        .blend_rgb        (blend_rgb),
+        .blend_l_rgb      (blend_l_rgb),
+        .blend_r_rgb      (blend_r_rgb),
+        .blend_valid_mask (blend_valid_mask),
+        .blend_on_seam    (blend_on_seam)
+    );
+
+    osd_overlay u_osd_overlay (
+        .clk_vout          (clk_vout),
+        .rst_vout_n        (rst_vout_n),
+        .en_osd            (en_osd_vout),
+        .view_mode         (view_mode_vout),
+        .blend_mode        (blend_mode_vout),
+        .en_color_comp     (en_color_comp_vout),
+        .eth_link_up       (eth_link_up),
+        .cam_fps_val       (cam_fps_val),
+        .cam_sync_line_err (cam_sync_line_err),
+        .cam_sync_ok       (cam_sync_ok),
+        .stat_luma_diff    (stat_luma_diff),
+        .blend_vsync       (blend_vsync),
+        .blend_hsync       (blend_hsync),
+        .blend_de          (blend_de),
+        .blend_x           (blend_x),
+        .blend_y           (blend_y),
+        .blend_in_pano     (blend_in_pano),
+        .blend_pano_x      (blend_pano_x),
+        .blend_pano_y      (blend_pano_y),
+        .blend_rgb         (blend_rgb),
+        .blend_l_rgb       (blend_l_rgb),
+        .blend_r_rgb       (blend_r_rgb),
+        .blend_valid_mask  (blend_valid_mask),
+        .blend_on_seam     (blend_on_seam),
+        .osd_vsync         (osd_vsync),
+        .osd_hsync         (osd_hsync),
+        .osd_de            (osd_de),
+        .osd_rgb           (osd_rgb),
+        .osd_l_rgb         (osd_l_rgb),
+        .osd_r_rgb         (osd_r_rgb),
+        .osd_valid_mask    (osd_valid_mask),
+        .osd_on_seam       (osd_on_seam)
+    );
+
+    hdmi_tx_packer u_hdmi_tx_packer (
+        .clk_vout       (clk_vout),
+        .rst_vout_n     (rst_vout_n),
+        .view_mode      (view_mode_vout),
+        .osd_vsync      (osd_vsync),
+        .osd_hsync      (osd_hsync),
+        .osd_de         (osd_de),
+        .osd_rgb        (osd_rgb),
+        .osd_l_rgb      (osd_l_rgb),
+        .osd_r_rgb      (osd_r_rgb),
+        .osd_valid_mask (osd_valid_mask),
+        .osd_on_seam    (osd_on_seam),
+        .hdmi_pclk      (hdmi_pclk),
+        .hdmi_vsync     (hdmi_vsync),
+        .hdmi_hsync     (hdmi_hsync),
+        .hdmi_de        (hdmi_de),
+        .hdmi_rgb       (hdmi_rgb)
+    );
+
+    board_hmi_ctrl #(
+        .CLK_FREQ             (ONE_SEC_CYC)
+    ) u_board_hmi_ctrl (
+        .clk_ctrl             (clk_ctrl),
+        .rst_ctrl_n           (rst_ctrl_n),
+        .clk_vout             (clk_vout),
+        .rst_vout_n           (rst_vout_n),
+        .key_n                (key_n),
+        .sw                   (sw),
+        .pll_locked           (pll_locked),
+        .ddr_init_done        (ddr_init_done),
+        .cam_init_done        (cam_init_done),
+        .cam_sync_ok          (cam_sync_ok),
+        .cam_drop_err_l       (cam_drop_err_l),
+        .cam_drop_err_r       (cam_drop_err_r),
+        .param_updated_led    (param_updated_led),
+        .eth_link_up          (eth_link_up),
+        .cam_fps_val          (cam_fps_val),
+        .cam_sync_line_err    (cam_sync_line_err),
+        .view_mode_vout       (view_mode_vout),
+        .blend_mode_vout      (blend_mode_vout),
+        .en_color_comp_vout   (en_color_comp_vout),
+        .en_dp_seam_vout      (en_dp_seam_vout),
+        .en_osd_vout          (en_osd_vout),
+        .en_eth_tx_vout       (en_eth_tx_vout),
+        .clr_err_pulse_ctrl   (clr_err_pulse_ctrl),
+        .led                  (led),
+        .seg_sel              (seg_sel),
+        .seg_data             (seg_data)
+    );
+
+endmodule
