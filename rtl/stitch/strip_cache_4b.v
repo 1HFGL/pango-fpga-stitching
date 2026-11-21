@@ -1,15 +1,4 @@
-//==============================================================================
-// Module     : strip_cache_4b
-// Owner      : Member B (Calibration, Warping & Strip Cache)
-// Status     : SKELETON (纯空壳框架 - 端口已冻结)
-// Clock      : clk_vout (49.20MHz, 60.1Hz)
-// Description: 单目 32 行 4-Bank 奇偶切分 BRAM 滑动行缓存 (左右目各例化 1 个)。
-// TODO [Member B]:
-//   1. 实现顺序行预取调度器: scan_frame_sof 后开始超前预取，保证目标源行始终在窗内
-//   2. 按 {row[0], col[0]} 切分 4 个独立双口 BRAM (PGL50H 单路约占 20 块 18Kb BRAM)
-//   3. 单周期无冲突读取 4-Bank，第二拍按 (v[0], u[0]) 交叉映射为标准 P00/P10/P01/P11
-//   4. 随路同步打拍传递 nbr_vsync/hsync/de/x/y/in_pano/pano_x/pano_y (保持 2 拍对齐)
-//==============================================================================
+// strip_cache_4b | PGL50H stereo stitching
 `timescale 1ns / 1ps
 `include "stitch_params.vh"
 
@@ -66,25 +55,125 @@ module strip_cache_4b #(
     output wire [9:0]  nbr_pano_y
 );
 
-    // TODO: 实现顺序行预取请求调度、4-Bank 双口 BRAM 写入与单周期 2x2 邻域读取
-    assign pf_req      = 1'b0;
-    assign pf_row_idx  = 10'd0;
+    localparam HALF_W = (CAM_W+1)/2, DEPTH = ((WIN_ROWS+1)/2)*HALF_W;
+    reg [WIN_ROWS-1:0] present;
+    reg [9:0] tags [0:WIN_ROWS-1];
+    reg [10:0] next_row, horizon;
+    reg enabled, outstanding, discard_old;
+    reg [9:0] src_y,src_x;
+    always @* begin
+        src_x=0; src_y=0;
+        if (rst_vout_n && coord_valid) begin src_x=coord_u[13:4]; src_y=coord_v[13:4]; end
+    end
+    // The previous scanline's lowest requested row may be revisited at the
+    // opposite edge of the next tilted scanline. Reserve its slot and a neighbor.
+    reg [9:0] prev_line_min_y,line_min_y;
+    reg have_min,have_previous;
+    wire line_start=coord_in_pano && coord_pano_x==0;
+    always @(posedge clk_vout or negedge rst_vout_n) begin
+        if(!rst_vout_n) begin prev_line_min_y<=0; line_min_y<=0; have_min<=0; have_previous<=0; end
+        else if(scan_frame_sof) begin prev_line_min_y<=0; have_min<=0; have_previous<=0; end
+        else if(line_start) begin
+            if(have_min) begin prev_line_min_y<=line_min_y; have_previous<=1; end
+            have_min<=coord_valid; line_min_y<=src_y;
+        end else if(coord_in_pano && coord_valid) begin
+            have_min<=1; if(!have_min || src_y<line_min_y) line_min_y<=src_y;
+        end
+    end
+    wire [11:0] protect_limit=have_previous ? prev_line_min_y+WIN_ROWS-1 : WIN_ROWS;
+    function [9:0] row_slot;
+        input [9:0] row_number;
+        integer bit_no;
+        reg [10:0] remainder;
+        begin
+            if((WIN_ROWS & (WIN_ROWS-1))==0) row_slot=row_number & (WIN_ROWS-1);
+            else begin
+                remainder=0;
+                for(bit_no=9;bit_no>=0;bit_no=bit_no-1) begin
+                    remainder={remainder[9:0],row_number[bit_no]};
+                    if(remainder>=WIN_ROWS) remainder=remainder-WIN_ROWS;
+                end
+                row_slot=remainder[9:0];
+            end
+        end
+    endfunction
+    wire [10:0] target = src_y + PREFETCH_AHEAD;
+    assign pf_req = enabled && !outstanding && next_row < CAM_H && next_row <= horizon && next_row < protect_limit;
+    assign pf_row_idx = next_row[9:0];
+    wire [9:0] write_slot = row_slot(pf_pix_row);
+    always @(posedge clk_vout or negedge rst_vout_n) begin
+        if (!rst_vout_n) begin
+            {enabled,outstanding,discard_old,next_row,horizon,present} <= 0;
+        end else if (scan_frame_sof) begin
+            enabled <= 1;
+            present <= 0;
+            next_row <= 0;
+            horizon <= WIN_ROWS-1;
+            outstanding <= (outstanding || pf_ack) && !pf_row_done;
+            discard_old <= (outstanding || pf_ack) && !pf_row_done;
+        end else begin
+            if (coord_valid && coord_in_pano && target > horizon) horizon <= target;
+            if (pf_ack) outstanding <= 1;
+            if (pf_pix_valid && !discard_old)
+                present[write_slot] <= pf_row_done;
+            if (pf_row_done) begin
+                outstanding <= 0;
+                discard_old <= 0;
+                if (!discard_old) next_row <= next_row+1'b1;
+            end
+        end
+    end
+    always @(posedge clk_vout)
+        if (pf_row_done && !discard_old) tags[write_slot] <= pf_pix_row;
 
-    assign nbr_p00     = 16'd0;
-    assign nbr_p10     = 16'd0;
-    assign nbr_p01     = 16'd0;
-    assign nbr_p11     = 16'd0;
-    assign nbr_u_frac  = 4'd0;
-    assign nbr_v_frac  = 4'd0;
-    assign nbr_valid   = 1'b0;
-
-    assign nbr_vsync   = coord_vsync;
-    assign nbr_hsync   = coord_hsync;
-    assign nbr_de      = coord_de;
-    assign nbr_x       = coord_x;
-    assign nbr_y       = coord_y;
-    assign nbr_in_pano = coord_in_pano;
-    assign nbr_pano_x  = coord_pano_x;
-    assign nbr_pano_y  = coord_pano_y;
-
+    // Edge replication is used only for the identity preview's last column/row.
+    wire [9:0] x1 = src_x == CAM_W-1 ? src_x : src_x+1'b1;
+    wire [9:0] y1 = src_y == CAM_H-1 ? src_y : src_y+1'b1;
+    reg hit;
+    always @* begin
+        hit=0;
+        if (rst_vout_n && coord_valid)
+            hit=present[row_slot(src_y)] && present[row_slot(y1)] &&
+                tags[row_slot(src_y)]==src_y && tags[row_slot(y1)]==y1;
+    end
+    reg [7:0] order;
+    reg [15:0] p00,p10,p01,p11;
+    // The default 320-pixel bank stride needs a 256 + 64 shift/add.
+    // Only set bits of the constant stride survive elaboration at other widths.
+    function [14:0] bank_row_base;
+        input [9:0] half_row;
+        integer bit_no;
+        begin
+            bank_row_base=0;
+            for(bit_no=0;bit_no<10;bit_no=bit_no+1)
+                if((HALF_W>>bit_no)&1) bank_row_base=bank_row_base+({5'b0,half_row}<<bit_no);
+        end
+    endfunction
+    wire [15:0] bank_data [0:3];
+    genvar b;
+    generate for (b=0;b<4;b=b+1) begin : bank
+        reg [15:0] ram [0:DEPTH-1];
+        wire [9:0] r = (src_y[0] == (b>>1)) ? src_y : y1;
+        wire [9:0] x = (src_x[0] == (b&1)) ? src_x : x1;
+        wire [14:0] ra = bank_row_base(row_slot(r)>>1)+(x>>1);
+        wire [14:0] wa = bank_row_base(write_slot>>1)+(pf_pix_col>>1);
+        reg [15:0] q;
+        always @(posedge clk_vout) begin
+            if (pf_pix_valid && !discard_old && {pf_pix_row[0],pf_pix_col[0]} == b)
+                ram[wa] <= pf_pix_rgb565;
+            q <= ram[ra];
+        end
+        assign bank_data[b] = q;
+    end endgenerate
+    always @(posedge clk_vout) begin
+        order <= {src_y[0],src_x[0],src_y[0],x1[0],y1[0],src_x[0],y1[0],x1[0]};
+        p00 <= bank_data[order[7:6]];
+        p10 <= bank_data[order[5:4]];
+        p01 <= bank_data[order[3:2]];
+        p11 <= bank_data[order[1:0]];
+    end
+    assign {nbr_p00,nbr_p10,nbr_p01,nbr_p11} = nbr_valid ? {p00,p10,p01,p11} : 64'd0;
+    stitch_delay #(58,2) control(clk_vout,rst_vout_n,
+        {hit,coord_u[3:0],coord_v[3:0],coord_vsync, coord_hsync, coord_de, coord_x, coord_y, coord_in_pano, coord_pano_x, coord_pano_y},
+        {nbr_valid,nbr_u_frac,nbr_v_frac,nbr_vsync, nbr_hsync, nbr_de, nbr_x, nbr_y, nbr_in_pano, nbr_pano_x, nbr_pano_y});
 endmodule

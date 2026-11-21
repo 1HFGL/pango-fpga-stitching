@@ -1,0 +1,590 @@
+`timescale 1ns/1ps
+`include "stitch_params.vh"
+module tb_full_system;
+    localparam CW=272,CH=40,PW=416,HEIGHT=120,TOP=48,A=PW-CW,B=CW-1;
+    reg clk=0,rst=0,pclk=0,uart=1;
+    wire rpclk;
+    always #10 clk=~clk;
+    always #10.417 pclk=~pclk;
+    assign #1.25 rpclk=pclk;
+    reg [3:0] keys=15,switches=10;
+    wire [7:0] led,segments;
+    wire [5:0] sel;
+    wire tx,cam_reset,pwdn,lxc,rxc,lv,rv,lh,rh,lscl,rscl,pixel_clk,vs,hs,de;
+    wire [7:0] ld,rd;
+    tri1 lsda,rsda;
+    wire [23:0] rgb;
+    wire er,ec,ectl;
+    wire [3:0] edata;
+    wire left_stream,right_stream;
+    wire mem_rst_n,mem_ck,mem_ck_n,mem_cke,mem_cs_n,mem_ras_n,mem_cas_n,mem_we_n,mem_odt;
+    wire [14:0] mem_a;
+    wire [2:0] mem_ba;
+    wire [3:0] mem_dqs,mem_dqs_n,mem_dm;
+    wire [31:0] mem_dq;
+    tri1 hd_sda;
+    wire hd_scl;
+    mes50hp_board_top #(.CAM_W(CW),.CAM_H(CH),.PANO_W(PW),.PANO_H(CH),.SKIP_FRAMES(2),.ONE_SEC_CYC(1000))
+        dut(.clk_50m(clk),.sys_rst_n(rst),.uart_rx(uart),.uart_tx(tx),
+            .key_n(keys),.sw(switches),.led(led),.seg_sel(sel),.seg_data(segments),
+            .cam_rst_n(cam_reset),.cam_pwdn(pwdn),.cam_xclk(lxc),
+            .cam_l_pclk(pclk),.cam_l_vsync(lv),.cam_l_href(lh),.cam_l_data(ld),.cam_l_scl(lscl),.cam_l_sda(lsda),
+            .cam_r_pclk(rpclk),.cam_r_vsync(rv),.cam_r_href(rh),.cam_r_data(rd),.cam_r_scl(rscl),.cam_r_sda(rsda),
+            .hdmi_pclk(pixel_clk),.hdmi_vsync(vs),.hdmi_hsync(hs),.hdmi_de(de),.hdmi_rgb(rgb),
+            .eth_rst_n(er),.eth_txc(ec),.eth_tx_ctl(ectl),.eth_txd(edata),
+            .mem_rst_n(mem_rst_n),
+            .mem_ck(mem_ck),
+            .mem_ck_n(mem_ck_n),
+            .mem_cke(mem_cke),
+            .mem_cs_n(mem_cs_n),
+            .mem_ras_n(mem_ras_n),
+            .mem_cas_n(mem_cas_n),
+            .mem_we_n(mem_we_n),
+            .mem_odt(mem_odt),
+            .mem_a(mem_a),
+            .mem_ba(mem_ba),
+            .mem_dm(mem_dm),
+            .mem_dqs(mem_dqs),
+            .mem_dqs_n(mem_dqs_n),
+            .mem_dq(mem_dq),
+            .hdmi_i2c_scl(hd_scl),.hdmi_i2c_sda(hd_sda));
+    assign rxc=dut.core.cam_r_xclk;
+    defparam dut.hdmi_init.CLK_FREQ=1600000;
+    defparam dut.core.u_vout_timing_gen.H_ACT=PW,dut.core.u_vout_timing_gen.H_SYNC=8,
+        dut.core.u_vout_timing_gen.H_BP=16,dut.core.u_vout_timing_gen.H_FP=24,
+        dut.core.u_vout_timing_gen.V_ACT=HEIGHT,dut.core.u_vout_timing_gen.V_SYNC=2,
+        dut.core.u_vout_timing_gen.V_BP=3,dut.core.u_vout_timing_gen.V_FP=2,
+        dut.core.u_sccb_dual.CLK_FREQ=1600000,dut.core.u_calib_param_reg.CLK_FREQ=1152000,
+        dut.core.u_osd_overlay.BOTTOM_Y=TOP+CH,
+        dut.core.u_eth_udp_tx.HALF_W=PW/2,dut.core.u_eth_udp_tx.HEIGHT=CH,dut.core.u_eth_udp_tx.RESET_TICKS=8;
+    model_ov5640 #(CW,CH,0) cam_l(pclk,cam_reset,lscl,lsda,left_stream,lv,lh,ld);
+    model_ov5640 #(CW,CH,1) cam_r(rpclk,cam_reset,rscl,rsda,right_stream,rv,rh,rd);
+
+    wire burst_sweep_done,bcd_sweep_done,sccb_timing_done;
+    check_board_controls board_controls(clk,rst,bcd_sweep_done,sccb_timing_done);
+    check_native_bridge burst_sweep(clk,rst,burst_sweep_done);
+
+    task die;
+        input [8*76-1:0] reason;
+        begin $display("tb_full_system FAIL %0s time=%0t",reason,$time); $finish; end
+    endtask
+    // Full-size raster runs concurrently with the accelerated integrated frame.
+    wire ds,dv,dh,dd,dp;
+    wire [11:0] dx,dy;
+    wire [10:0] dpx;
+    wire [9:0] dpy;
+    vout_timing_gen full_raster(dut.core.clk_vout,dut.core.rst_vout_n,ds,dv,dh,dd,dx,dy,dp,dpx,dpy);
+    integer raster_clocks=0,active_count=0,pano_count=0,txi,tyi;
+    reg visible,in_pano;
+    initial begin
+        @(posedge dut.core.rst_vout_n); @(negedge dut.core.clk_vout);
+        for(tyi=0;tyi<624;tyi=tyi+1) for(txi=0;txi<1312;txi=txi+1) begin
+            visible=txi>=248 && txi<1272 && tyi>=21 && tyi<621;
+            in_pano=visible && tyi>=69 && tyi<549;
+            if(ds!==(txi==0 && tyi==0) || dv!==(tyi<7) || dh!==(txi<104) ||
+               dd!==visible || dp!==in_pano) die("default raster sync/blank/DE");
+            if(dx!==(visible ? txi-248 : 0) || dy!==(visible ? tyi-21 : 0) ||
+               dpx!==(in_pano ? txi-248 : 0) || dpy!==(in_pano ? tyi-69 : 0))
+                die("default raster coordinates");
+            raster_clocks=raster_clocks+1;
+            if(visible) active_count=active_count+1;
+            if(in_pano) pano_count=pano_count+1;
+            @(negedge dut.core.clk_vout);
+        end
+        if(!ds) die("default raster next SOF");
+    end
+
+    // Decode the board I2C pins and check the entire MS7210 table on the wire.
+    wire hd_ready=dut.hdmi_configured;
+    reg hd_ack=0;
+    assign hd_sda=hd_ack ? 1'b0 : 1'bz;
+    reg [31:0] hd_crc=32'hffffffff;
+    reg [7:0] hd_byte;
+    integer hd_words=0,hi,hj,hk;
+    initial forever begin
+        @(negedge hd_sda);
+        if(hd_scl && rst) begin
+            for(hi=0;hi<4;hi=hi+1) begin
+                for(hj=7;hj>=0;hj=hj-1) begin @(posedge hd_scl); hd_byte[hj]=hd_sda; end
+                if(hi==0 && hd_byte!==8'hb2) die("MS7210 address");
+                hd_crc=hd_crc^{24'b0,hd_byte};
+                for(hk=0;hk<8;hk=hk+1) hd_crc=hd_crc[0] ? (hd_crc>>1)^32'hedb88320 : hd_crc>>1;
+                @(negedge hd_scl); hd_ack=1; @(negedge hd_scl); hd_ack=0;
+            end
+            hd_words=hd_words+1;
+        end
+    end
+    task key_press;
+        input integer which;
+        begin
+            @(negedge clk); keys[which]=0; repeat(30) @(negedge clk); keys[which]=1;
+            repeat(30) @(negedge clk);
+        end
+    endtask
+    task uart_byte;
+        input [7:0] value; integer i;
+        begin
+            uart=0; repeat(10) @(negedge clk);
+            for(i=0;i<8;i=i+1) begin uart=value[i]; repeat(10) @(negedge clk); end
+            uart=1; repeat(12) @(negedge clk);
+        end
+    endtask
+    task command;
+        input [7:0] addr; input [31:0] value; input corrupt;
+        begin
+            uart_byte(8'haa); uart_byte(8'h55); uart_byte(addr); uart_byte(value[31:24]);
+            uart_byte(value[23:16]); uart_byte(value[15:8]); uart_byte(value[7:0]);
+            uart_byte(8'hff^addr^value[31:24]^value[23:16]^value[15:8]^value[7:0]^corrupt);
+        end
+    endtask
+    integer sccb_edges=0,network_bursts=0,b64=0,bshort=0,hdmi_checks=0,pair_swaps=0;
+    reg ctl_d=0;
+    always @(posedge ec) begin
+        #1;
+        if(ectl && !ctl_d) network_bursts=network_bursts+1;
+        ctl_d=ectl;
+    end
+    always @(posedge lscl) if(cam_reset) begin
+        #1; if(lscl!==rscl) die("SCCB clocks out of step"); sccb_edges=sccb_edges+1;
+    end
+    reg [1:0] last_bank=0;
+    reg [2:0] osd_control=0;
+    reg [23:0] saved_left,saved_right,saved_pano;
+    reg [1:0] saved_view,expected_view=0;
+    always @(posedge dut.core.clk_vout) if(dut.core.scan_vsync) expected_view<=dut.core.view_mode_vout;
+    always @(negedge dut.core.clk_vout) if(dut.core.rst_vout_n) begin
+        if(^{vs,hs,de,rgb,led,segments,sel,er,ectl,edata,tx,pwdn,lxc,rxc}===1'bx)
+            die("unknown on a driven top-level output");
+        if(hdmi_checks>1 && {vs,hs,de}!==osd_control) die("HDMI HS/VS/DE polarity or latency");
+        if(hdmi_checks>1 && de && saved_view==1 && rgb!==saved_left) die("HDMI left mux");
+        if(hdmi_checks>1 && de && saved_view==2 && rgb!==saved_right) die("HDMI right mux");
+        if(hdmi_checks>1 && de && saved_view==0 && rgb!==saved_pano) die("HDMI panorama mux");
+        osd_control={dut.core.osd_vsync,!dut.core.osd_hsync,dut.core.osd_de};
+        saved_view=expected_view; saved_left=dut.core.osd_l_rgb;
+        saved_right=dut.core.osd_r_rgb; saved_pano=dut.core.osd_rgb;
+        hdmi_checks=hdmi_checks+1;
+    end
+    always @(negedge dut.core.clk_ddr_ui) if(dut.core.rst_ddr_n) begin
+        if(dut.core.u_ddr3_frame_hub.awvalid && dut.core.u_ddr3_frame_hub.awready) begin
+            if(dut.core.u_ddr3_frame_hub.awlen==63) b64=b64+1;
+            if(dut.core.u_ddr3_frame_hub.awlen==3) bshort=bshort+1;
+            if(dut.core.u_ddr3_frame_hub.have_read &&
+               dut.core.u_ddr3_frame_hub.awaddr[24:22]%3==dut.core.u_ddr3_frame_hub.rd_bank)
+                die("AXI write into displayed bank");
+        end
+        if(last_bank!=dut.core.u_ddr3_frame_hub.rd_bank) begin
+            if(!dut.core.scan_vsync) die("bank switch outside SOF blanking");
+            pair_swaps=pair_swaps+1; last_bank=dut.core.u_ddr3_frame_hub.rd_bank;
+        end
+    end
+    reg diag_ack=0,diag_seen=0,diag_blank;
+    reg [16:0] ctrl_sample,published_diag=0,display_diag=0;
+    wire [16:0] shown_diag={dut.core.u_osd_overlay.fps,dut.core.u_osd_overlay.lines,dut.core.u_osd_overlay.healthy};
+    integer diag_captures=0;
+    always @(posedge dut.core.clk_ctrl) if(dut.core.rst_ctrl_n) begin
+        ctrl_sample={dut.core.cam_fps_val,dut.core.cam_sync_line_err,dut.core.cam_sync_ok};
+        #0.01;
+        if(dut.core.u_osd_overlay.ack!=diag_ack) begin
+            published_diag=ctrl_sample; diag_ack=dut.core.u_osd_overlay.ack;
+        end
+        if(dut.core.u_osd_overlay.mailbox!==published_diag) die("diagnostic source snapshot/hold");
+    end
+    always @(posedge dut.core.clk_vout) if(dut.core.rst_vout_n) begin
+        diag_blank=dut.core.blend_vsync; #0.02;
+        if(dut.core.u_osd_overlay.seen_ack!=diag_seen) begin
+            if(!diag_blank) die("diagnostics adopted outside blank");
+            display_diag=published_diag; diag_seen=dut.core.u_osd_overlay.seen_ack;
+            diag_captures=diag_captures+1;
+        end
+        if(shown_diag!==display_diag) die("torn or unacknowledged OSD diagnostic word");
+    end
+    function [23:0] sensor_rgb;
+        input [4:0] stamp; input integer x,y,eye;
+        reg [5:0] g; reg [4:0] b;
+        begin
+            g=x+3*y+7*eye; b=x/8+y+11*eye;
+            if(eye!=0) begin g=g>>1; b=b>>1; end
+            sensor_rgb={stamp,stamp[4:2],g,g[5:4],b,b[4:2]};
+        end
+    endfunction
+    function [23:0] interpolate;
+        input [23:0] a,b; input integer weight;
+        integer c;
+        begin
+            for(c=0;c<3;c=c+1)
+                interpolate[c*8+:8]=(a[c*8+:8]*(256-weight)+b[c*8+:8]*weight+128)>>8;
+        end
+    endfunction
+    // Reference uses integer division on the input pixel pairs, outside the
+    // implementation's serial divider, smoothing registers and frame controller.
+    integer ref_sum[0:5],ref_gain[0:5];
+    integer k,delta,target;
+    reg ref_vs=0;
+    wire [47:0] source_pair={dut.core.warp_r_rgb,dut.core.warp_l_rgb};
+    reg usable;
+    initial for(k=0;k<6;k=k+1) begin ref_sum[k]=0; ref_gain[k]=512; end
+    always @(negedge dut.core.clk_vout) if(dut.core.rst_vout_n) begin
+        if(dut.core.warp_vsync && !ref_vs) begin
+            for(k=0;k<6;k=k+1) if(ref_sum[k]!=0) begin
+                target=256*(ref_sum[k%3]+ref_sum[k%3+3])/ref_sum[k];
+                if(target<128) target=128;
+                if(target>2048) target=2048;
+                delta=target-ref_gain[k];
+                ref_gain[k]=delta>=0 ? ref_gain[k]+(delta+7)/8 : ref_gain[k]-(-delta+7)/8;
+            end
+            for(k=0;k<6;k=k+1) ref_sum[k]=0;
+        end else if(dut.core.warp_de && dut.core.warp_in_ov) begin
+            usable=1;
+            for(k=0;k<6;k=k+1)
+                if(source_pair[8*k+:8]<10 || source_pair[8*k+:8]>245) usable=0;
+            if(usable) for(k=0;k<6;k=k+1) ref_sum[k]=ref_sum[k]+source_pair[8*k+:8];
+        end
+        ref_vs=dut.core.warp_vsync;
+    end
+    function [23:0] corrected;
+        input [23:0] color;
+        input integer first_gain;
+        integer c,value;
+        begin
+            for(c=0;c<3;c=c+1) begin
+                value=(color[c*8+:8]*ref_gain[first_gain+c]+256)/512;
+                corrected[c*8+:8]=value>255 ? 255 : value;
+            end
+        end
+    endfunction
+    // Reflect the right half onto the left, then evaluate the design's nominal
+    // geometry with exact integer ratios, independently of its fixed-point slope.
+    function [1:0] marking;
+        input integer x,y;
+        integer rail,nearest,thick,x0,x1,y0,y1;
+        begin
+            nearest=x<PW-1-x ? x : PW-1-x;
+            rail=412*PW/1024-y*PW*480/(2048*CH);
+            thick=(3*PW+512)/1024; if(thick<1) thick=1;
+            x0=24*PW/1024; x1=160*PW/1024; y0=156*CH/480; y1=300*CH/480;
+            marking=0;
+            if(y>160*CH/480 && nearest>=rail && (nearest<rail+thick ||
+               y==232*CH/480 || y==320*CH/480 || y==416*CH/480)) marking=1;
+            if(nearest>=x0 && nearest<=x1 && y>=y0 && y<=y1 &&
+               (y==y0 || y==y1 || nearest==x0 || nearest==x1)) marking=2;
+        end
+    endfunction
+    integer green_guides=0,yellow_guides=0,red_guides=0,box_pixels=0,comp_pixels=0;
+    reg [23:0] before_gain;
+    reg [1:0] mark;
+    integer frame_no,view_sel,mode,fd,col,row,py,seam,weight,stamp,last_stamp=-1;
+    integer checked=0,bar_samples=0,ink_samples=0,advances=0,dp_pixels=0;
+    reg [8*32-1:0] name;
+    reg lvalid,rvalid,valid,prior,debug_line,got_stamp;
+    reg [23:0] l,r,expected;
+    event mid_frame;
+    integer mode_requests=0;
+    initial forever begin
+        @mid_frame; key_press(1);
+        if(frame_no%3==2) key_press(0);
+        mode_requests=mode_requests+1;
+    end
+    task check_frame;
+        begin
+            @(posedge vs); @(negedge vs);
+            stamp=-1; got_stamp=0; prior=0;
+            if(frame_no%3==0) begin
+                if(frame_no==12) name="view0_osd.ppm";
+                else $sformat(name,"view%0d.ppm",view_sel);
+                fd=$fopen(name,"w");
+                if(!fd) die("cannot open PPM");
+                $fdisplay(fd,"P3\n%0d %0d\n255",PW,HEIGHT);
+            end
+            for(row=0;row<HEIGHT;row=row+1) begin
+                prior=0;
+                for(col=0;col<PW;col=col+1) begin
+                    @(negedge pixel_clk); while(!de) @(negedge pixel_clk);
+                    if(row==TOP+CH/2 && col==PW/2 && frame_no<11) -> mid_frame;
+                    if (vs || !hs) die("active pixel inside sync");
+                    if(frame_no%3==0) $fdisplay(fd,"%0d %0d %0d",rgb[23:16],rgb[15:8],rgb[7:0]);
+                    if(row<TOP || row>=TOP+CH) begin
+                        if(dut.core.osd_l_rgb!==dut.core.osd_r_rgb || dut.core.osd_l_rgb!==dut.core.osd_rgb) begin
+                            // The OSD tap leads HDMI by one pixel; skip the transition to blank.
+                            if(col!=PW-1) die("OSD bars differ across outputs");
+                        end
+                        if(rgb!=24'h153148 && rgb!=24'h203948 && rgb!=24'hffffff) die("bar color");
+                        if(rgb==24'hffffff) ink_samples=ink_samples+1;
+                        bar_samples=bar_samples+1;
+                    end else begin
+                        py=row-TOP;
+                        if(view_sel==1 || view_sel==2) begin
+                            valid=col>=A/2 && col<A/2+CW; lvalid=valid && view_sel==1; rvalid=valid && view_sel==2;
+                        end else begin
+                            lvalid=col<CW-1 && py<CH-1;
+                            rvalid=col>=A && col<A+CW-1 && py<CH-1;
+                            valid=lvalid || rvalid;
+                        end
+                        seam=(A+B)/2;
+                        if(mode==2 && dut.core.seam_ready) seam=dut.core.u_dp_seam_finder.seam[py/2];
+                        debug_line=view_sel==3 && ((prior!=valid) || (lvalid && rvalid && col==seam));
+                        if(valid && !debug_line && !got_stamp) begin stamp=rgb[23:19]; got_stamp=1; end
+                        if(view_sel==1 || view_sel==2) begin
+                            l=sensor_rgb(stamp,col-A/2,py,0); r=sensor_rgb(stamp,col-A/2,py,1);
+                        end else begin l=sensor_rgb(stamp,col,py,0); r=sensor_rgb(stamp,col-A,py,1); end
+                        if(mode==0) weight=col<seam ? 0 : 256;
+                        else if(mode==2 && dut.core.seam_ready) begin
+                            weight=(col-seam+16)*8;
+                            if(lvalid && rvalid) dp_pixels=dp_pixels+1;
+                        end else weight=(col-A)*256/(B-A);
+                        if(weight<0) weight=0; if(weight>256) weight=256;
+                        expected=lvalid && rvalid ? interpolate(l,r,weight) : lvalid ? l : rvalid ? r : `BG_FILL_RGB;
+                        if(frame_no==12) begin
+                            before_gain=expected;
+                            l=corrected(l,0); r=corrected(r,3);
+                            expected=lvalid && rvalid ? interpolate(l,r,weight) : lvalid ? l : rvalid ? r : `BG_FILL_RGB;
+                            mark=marking(col,py);
+                            if(mark==0 && expected!=before_gain) comp_pixels=comp_pixels+1;
+                            if(mark==2) begin expected=24'hff3838; box_pixels=box_pixels+1; end
+                            else if(mark==1) begin
+                                if(py>=380*CH/480) begin expected=24'hff3838; red_guides=red_guides+1; end
+                                else if(py>=270*CH/480) begin expected=24'hffce38; yellow_guides=yellow_guides+1; end
+                                else begin expected=24'h38ed88; green_guides=green_guides+1; end
+                            end
+                        end
+                        if(debug_line) expected=(lvalid && rvalid && col==seam) ? 24'hff3030 : 24'h00ffc0;
+                        if(rgb!==expected) begin
+                            $display("tb_full_system FAIL HDMI pixel frame=%0d view=%0d mode=%0d xy=%0d,%0d stamp=%0d actual=%h expected=%h seam=%d",frame_no,view_sel,mode,col,row,stamp,rgb,expected,seam); $finish;
+                        end
+                        prior=valid; checked=checked+1;
+                    end
+                end
+            end
+            if(frame_no%3==0) $fclose(fd);
+            if(stamp==17) die("incomplete right frame published as a stereo pair");
+            if(!got_stamp) die("no camera pixels in output frame");
+            if(stamp!=last_stamp) advances=advances+1;
+            last_stamp=stamp;
+        end
+    endtask
+    initial begin
+        #120; rst=1; wait(dut.core.cam_init_done);
+        if(!left_stream || !right_stream || sccb_edges<1000) die("camera register sequence incomplete");
+        wait(dut.core.u_ddr3_frame_hub.have_read);
+        @(posedge dut.core.scan_vsync); @(negedge clk);
+        command(1,65536,1); command(255,0,0);
+        @(posedge dut.core.scan_vsync); repeat(5) @(negedge clk);
+        if(dut.core.h_l_01!==0) die("bad UART checksum accepted");
+        command(1,65536,0); command(255,0,0);
+        command(1,0,0); command(255,0,0);
+        if(dut.core.h_l_01!==0) die("premature matrix commit");
+        @(posedge dut.core.scan_vsync); repeat(5) @(negedge clk);
+        if(dut.core.h_l_01!==28'sd65536) die("first queued UART commit missing");
+        @(posedge dut.core.scan_vsync); repeat(5) @(negedge clk);
+        if(dut.core.h_l_01!==0) die("UART restore failed");
+        for(frame_no=0;frame_no<12;frame_no=frame_no+1) begin
+            view_sel=frame_no/3; mode=(frame_no+2)%3;
+            if(dut.core.view_mode_vout!=view_sel || dut.core.blend_mode_vout!=mode) die("key debounce or mode CDC");
+            check_frame;
+        end
+        @(negedge clk); switches=15; key_press(0);
+        view_sel=0; mode=1; check_frame;
+        if(!dut.core.en_color_comp_vout || !dut.core.en_osd_vout || comp_pixels<1000 ||
+           green_guides==0 || yellow_guides==0 || red_guides==0 || box_pixels==0)
+            die("color compensation and guidance frame coverage");
+        if(!bcd_sweep_done || !sccb_timing_done || diag_captures<13) die("board control coverage");
+        if(!burst_sweep_done) die("native burst sweep did not finish");
+        if(!hd_ready || hd_words!=49 || ~hd_crc!==32'hc92f08fa) die("MS7210 complete bus table");
+        if(raster_clocks!=818688 || active_count!=614400 || pano_count!=491520)
+            die("insufficient default raster coverage");
+        if(mode_requests!=11 || checked!=13*PW*CH || advances<10 || b64==0 || bshort==0 || pair_swaps<2 ||
+           network_bursts<10 || ink_samples<100 || dp_pixels<100 || !dut.core.cam_sync_ok) die("insufficient system coverage");
+        if({dut.core.cam_drop_err_l,dut.core.cam_drop_err_r}!==2'b01) die("damaged pair alarm");
+        key_press(2);
+        if(dut.core.cam_drop_err_r!==0) die("board error clear key");
+        $display("tb_full_system PASS frames=13 views=4 blends=3 pano_pixels=%0d bar_pixels=%0d glyph_pixels=%0d distinct_changes=%0d bank_changes=%0d bursts64=%0d bursts4=%0d UDP_packets=%0d dp_pixels=%0d UART_crc_commit=1 queued_commits=2 rejected_bad_pair=1 midframe_switches=11 default_raster_clocks=818688 MS7210_writes=49 burst_lengths=64 BCD_values=256 SCCB_kHz=200 diag_snapshots=%0d osd_green=%0d osd_yellow=%0d osd_red=%0d blind_box=%0d balanced_pixels=%0d",
+            checked,bar_samples,ink_samples,advances,pair_swaps,b64,bshort,network_bursts,dp_pixels,
+            diag_captures,green_guides,yellow_guides,red_guides,box_pixels,comp_pixels);
+        $finish;
+    end
+    initial begin #50000000; die("watchdog"); end
+endmodule
+
+module model_ov5640 #(parameter W=272,H=40,EYE=0)(
+    input wire pc,reset_n,scl,inout wire sda,output reg streaming=0,
+    output reg vs=0,href=0,output reg [7:0] data=0
+);
+    reg pull_low=0;
+    assign sda=pull_low ? 1'b0 : 1'bz;
+    reg [31:0] word_data;
+    reg [15:0] dim_x=0,dim_y=0,hts=0,vts=0;
+    reg [7:0] format_reg=0,aec=0,awb=0;
+    integer byte_no,bit_no,n=0,frame=0,x,y;
+    reg [15:0] pixel;
+    reg [4:0] stamp,b; reg [5:0] g;
+    initial forever begin
+        @(negedge sda);
+        if(scl && reset_n) begin
+            for(byte_no=0;byte_no<4;byte_no=byte_no+1) begin
+                for(bit_no=7;bit_no>=0;bit_no=bit_no-1) begin
+                    @(posedge scl); word_data={word_data[30:0],sda};
+                end
+                @(negedge scl); pull_low=!(EYE && n==0 && byte_no==0);
+                @(negedge scl); pull_low=0;
+            end
+            n=n+1;
+            if(word_data[31:24]!==8'h78) begin $display("tb_full_system FAIL SCCB address"); $finish; end
+            case(word_data[23:8])
+                16'h3808: dim_x[15:8]=word_data[7:0]; 16'h3809: dim_x[7:0]=word_data[7:0];
+                16'h380a: dim_y[15:8]=word_data[7:0]; 16'h380b: dim_y[7:0]=word_data[7:0];
+                16'h380c: hts[15:8]=word_data[7:0]; 16'h380d: hts[7:0]=word_data[7:0];
+                16'h380e: vts[15:8]=word_data[7:0]; 16'h380f: vts[7:0]=word_data[7:0];
+                16'h4300: format_reg=word_data[7:0]; 16'h3503: aec=word_data[7:0]; 16'h3406: awb=word_data[7:0];
+                16'h3008: if(word_data[7:0]==2) begin
+                    if(dim_x!=640 || dim_y!=480 || hts*vts!=800000 || format_reg!=8'h61 || aec[1:0]!=3 || !awb[0]) begin
+                        $display("tb_full_system FAIL SCCB VGA/exposure/white balance"); $finish;
+                    end
+                    streaming=1;
+                end
+                default: begin end
+            endcase
+        end
+    end
+    initial begin
+        wait(streaming); repeat(32) @(negedge pc);
+        forever begin
+            stamp=frame%30+1;
+            vs=1; repeat(4) @(negedge pc); vs=0; repeat(5) @(negedge pc);
+            for(y=0;y<H;y=y+1) begin
+                for(x=0;x<W;x=x+1) begin
+                    g=x+3*y+7*EYE; b=x/8+y+11*EYE;
+                    if(EYE!=0) begin g=g>>1; b=b>>1; end
+                    pixel={stamp,g,b};
+                    href=!(EYE && stamp==17 && y==H-1 && x==W-1); data=pixel[15:8]; @(negedge pc); data=pixel[7:0]; @(negedge pc);
+                end
+                href=0; repeat(10) @(negedge pc);
+            end
+            repeat(30) @(negedge pc); frame=frame+1;
+        end
+    end
+endmodule
+
+module check_native_bridge(input wire clk,rst_n,output reg done=0);
+    reg aw=0,wv=0,br=0,ar=0,rr=0,wl=0;
+    reg [7:0] len=0,ws=0;
+    reg [63:0] wd=0;
+    wire init,awr,wr,bv,arr,rv,rl;
+    wire [1:0] bp,rp;
+    wire [63:0] rd;
+    wire na,nr;
+    wire [27:0] wa,ra;
+    wire [3:0] al,rlength;
+    wire [255:0] out_data;
+    wire [31:0] out_mask;
+    reg take_aw=0,take_w=0,last_w=0,take_ar=0,provide_r=0,last_r=0;
+    reg [255:0] in_data=0;
+    pgl50h_hmss_axi64 bridge(.aclk(clk),.aresetn(rst_n),.calibrated(1'b1),.init_done(init),
+        .ui_awaddr(wa),.ui_awlen(al),.ui_awvalid(na),.ui_awready(take_aw),
+        .ui_wdata(out_data),.ui_wstrb(out_mask),.ui_wready(take_w),.ui_wlast(last_w),
+        .ui_araddr(ra),.ui_arlen(rlength),.ui_arvalid(nr),.ui_arready(take_ar),
+        .ui_rdata(in_data),.ui_rvalid(provide_r),.ui_rlast(last_r),
+        .awvalid(aw),.awready(awr),.awaddr(28'h400),.awlen(len),.awsize(3'd3),.awburst(2'd1),
+        .wvalid(wv),.wready(wr),.wdata(wd),.wstrb(ws),.wlast(wl),.bvalid(bv),.bready(br),.bresp(bp),
+        .arvalid(ar),.arready(arr),.araddr(28'h800),.arlen(len),.arsize(3'd3),.arburst(2'd1),
+        .rvalid(rv),.rready(rr),.rdata(rd),.rlast(rl),.rresp(rp));
+    task tick; begin @(negedge clk); #0.1; end endtask
+    function [63:0] pattern;
+        input integer n,index;
+        begin pattern={n[15:0],~index[15:0],~n[15:0],index[15:0]}; end
+    endfunction
+    function [7:0] mask;
+        input integer index;
+        begin mask=8'hff^(1<<index[2:0]); end
+    endfunction
+    integer size,word_no,beat,j,idx;
+    task bad;
+        input [8*48-1:0] reason;
+        begin $display("tb_full_system FAIL native bridge %0s length=%0d beat=%0d",reason,size,beat); $finish; end
+    endtask
+    initial begin
+        wait(init); tick;
+        for(size=1;size<=64;size=size+1) begin
+            len=size-1; aw=1; if(!awr) bad("AW blocked");
+            tick; aw=0;
+            for(word_no=0;word_no<size;word_no=word_no+1) begin
+                wv=1; wl=(word_no==size-1); wd=pattern(size,word_no); ws=mask(word_no);
+                if(!wr) bad("W blocked"); tick;
+            end
+            wv=0; wl=0;
+            while(!na) tick;
+            if(wa!==28'h100 || al!==(size-1)/4) bad("AW address/len");
+            for(beat=0;beat<=(size-1)/4;beat=beat+1) begin
+                if(beat%3==1) begin take_w=0; tick; end
+                for(j=0;j<4;j=j+1) begin
+                    idx=beat*4+j;
+                    if(out_mask[j*8+:8] !== (idx<size ? mask(idx) : 8'h0)) bad("write strobe/padding");
+                    if(idx<size && out_data[j*64+:64]!==pattern(size,idx)) bad("write data/lookahead");
+                end
+                take_aw=(beat==0); take_w=1; last_w=(beat==(size-1)/4); tick;
+                take_aw=0;
+            end
+            take_w=0; last_w=0; tick;
+            if(!bv || bp!==0) bad("B response");
+            br=1; tick; br=0; ar=1;
+            if(!arr) bad("AR blocked"); tick; ar=0;
+            while(!nr) tick;
+            if(ra!==28'h200 || rlength!==(size-1)/4) bad("AR address/len");
+            for(beat=0;beat<=(size-1)/4;beat=beat+1) begin
+                if(beat%2==1) begin provide_r=0; tick; end
+                for(j=0;j<4;j=j+1) in_data[j*64+:64]=~pattern(size,beat*4+j);
+                take_ar=(beat==0); provide_r=1; last_r=(beat==(size-1)/4); tick; take_ar=0;
+            end
+            provide_r=0; last_r=0;
+            while(!rv) tick;
+            for(word_no=0;word_no<size;word_no=word_no+1) begin
+                if(word_no%3==0) begin rr=0; tick; end
+                if(!rv || rp!==0 || rd!==~pattern(size,word_no) || rl!==(word_no==size-1))
+                    bad("read data/last under stalls");
+                rr=1; tick;
+            end
+            rr=0;
+            if(rv) bad("duplicate read");
+        end
+        done=1;
+    end
+endmodule
+
+module check_board_controls(input wire clk,rst_n,output reg bcd_done=0,bus_done=0);
+    reg start_digits=0,start_bus=0;
+    reg [7:0] value=0;
+    wire [11:0] digits;
+    wire scl,finished,acknowledged;
+    tri1 sda;
+    stitch_bcd8 decimal_digits(clk,rst_n,start_digits,value,digits);
+    stitch_sccb_writer camera_bus(clk,rst_n,start_bus,32'hff000000,scl,sda,finished,acknowledged);
+    integer v,bit_no;
+    realtime fall_time,rise_time;
+    initial begin
+        @(posedge rst_n);
+        for(v=0;v<256;v=v+1) begin
+            @(negedge clk); value=v; start_digits=1;
+            @(negedge clk); start_digits=0; repeat(8) @(negedge clk);
+            if(digits[11:8]!==v/100 || digits[7:4]!==(v/10)%10 || digits[3:0]!==v%10) begin
+                $display("tb_full_system FAIL decimal digits value=%0d",v); $finish;
+            end
+        end
+        bcd_done=1;
+    end
+    initial begin
+        @(posedge rst_n); @(negedge clk); start_bus=1; @(negedge clk); start_bus=0;
+        @(negedge sda); @(negedge scl); fall_time=$realtime;
+        if(sda!==0) begin $display("tb_full_system FAIL SCCB START hold"); $finish; end
+        @(posedge sda);
+        if(scl!==0 || $realtime-fall_time<1240 || $realtime-fall_time>1260) begin
+            $display("tb_full_system FAIL SCCB data setup after START"); $finish;
+        end
+        @(posedge scl); rise_time=$realtime;
+        for(bit_no=1;bit_no<=8;bit_no=bit_no+1) begin
+            @(posedge scl);
+            if($realtime-rise_time!=5000) begin $display("tb_full_system FAIL SCCB 200 kHz"); $finish; end
+            rise_time=$realtime;
+        end
+        @(posedge finished);
+        if(acknowledged!==0) begin $display("tb_full_system FAIL SCCB open-bus NACK"); $finish; end
+        bus_done=1;
+    end
+endmodule

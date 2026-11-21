@@ -3,9 +3,9 @@
 // Project    : 2026 SCUT Pango Cup - Dual-Camera Real-Time Stitching (Pure FPGA)
 // Target     : Pango Logos PGL50H-6FBG484 (MES50HP / 盘古50) - Route A (VGA@60fps)
 // Display    : CLB7INH 7寸 1024x600@60.1Hz HDMI屏 + 板载千兆网 UDP 图像上传
-// Status     : FROZEN TOP-LEVEL INTERCONNECT (冻结顶层互连 - 方案 2 定稿)
+// Core video and capture interconnect. mes50hp_board_top owns physical DDR3 and HDMI I2C.
 // Description: 纯结构化顶层模块，完整例化成员 A / B / C 全部 17 类子模块并固定
-//              所有跨模块信号命名与位宽。上板接入 HMSS DDR3 时按注释扩展物理管脚。
+//              保留五条冻结像素流接口。
 //==============================================================================
 `timescale 1ns / 1ps
 `include "stitch_params.vh"
@@ -64,7 +64,26 @@ module top_dual_stitch #(
     output wire        eth_rst_n,
     output wire        eth_txc,
     output wire        eth_tx_ctl,
-    output wire [3:0]  eth_txd
+    output wire [3:0]  eth_txd,
+    input wire phy_pll_reset,phy_ioclk_gate,
+    output wire shared_ioclk,shared_locked,
+    input wire clk_ddr_ui_in,ddr_calibrated,
+    output wire clk_ctrl_out,rst_ctrl_out,
+    output wire [27:0] ui_awaddr,
+    output wire [3:0] ui_awlen,
+    output wire ui_awvalid,
+    input wire ui_awready,
+    output wire [255:0] ui_wdata,
+    output wire [31:0] ui_wstrb,
+    input wire ui_wready,
+    input wire ui_wlast,
+    output wire [27:0] ui_araddr,
+    output wire [3:0] ui_arlen,
+    output wire ui_arvalid,
+    input wire ui_arready,
+    input wire [255:0] ui_rdata,
+    input wire ui_rvalid,
+    input wire ui_rlast
 );
 
     assign uart_tx = 1'b1;
@@ -73,10 +92,12 @@ module top_dual_stitch #(
     // 1. 全局时钟、复位与同步状态总线
     //--------------------------------------------------------------------------
     wire        clk_ctrl;
-    wire        clk_vout;
+    wire        clk_vout,clk_eth_tx,clk_eth_tx90;
     wire        clk_ddr_ui;
     wire        pll_locked;
     wire        rst_ctrl_n;
+    assign clk_ctrl_out=clk_ctrl;
+    assign rst_ctrl_out=rst_ctrl_n;
     wire        rst_vout_n;
     wire        rst_ddr_n;
     wire        rst_caml_n;
@@ -230,7 +251,10 @@ module top_dual_stitch #(
         .sys_rst_n      (sys_rst_n),
         .cam_l_pclk     (cam_l_pclk),
         .cam_r_pclk     (cam_r_pclk),
-        .clk_ddr_ui_in  (clk_50m),       // TODO [成员 A]: 上板接 HMSS DDR3 UI 时钟
+        .clk_ddr_ui_in  (clk_ddr_ui_in),
+        .phy_pll_reset(phy_pll_reset),.phy_ioclk_gate(phy_ioclk_gate),
+        .shared_ioclk(shared_ioclk),.shared_locked(shared_locked),
+        .clk_eth_tx(clk_eth_tx),.clk_eth_tx90(clk_eth_tx90),
         .ddr_init_done  (ddr_init_done),
         .clk_ctrl       (clk_ctrl),
         .clk_vout       (clk_vout),
@@ -321,6 +345,22 @@ module top_dual_stitch #(
         .CAM_W          (CAM_W),
         .CAM_H          (CAM_H)
     ) u_ddr3_frame_hub (
+        .ddr_calibrated(ddr_calibrated),
+        .ui_awaddr(ui_awaddr),
+        .ui_awlen(ui_awlen),
+        .ui_awvalid(ui_awvalid),
+        .ui_awready(ui_awready),
+        .ui_wdata(ui_wdata),
+        .ui_wstrb(ui_wstrb),
+        .ui_wready(ui_wready),
+        .ui_wlast(ui_wlast),
+        .ui_araddr(ui_araddr),
+        .ui_arlen(ui_arlen),
+        .ui_arvalid(ui_arvalid),
+        .ui_arready(ui_arready),
+        .ui_rdata(ui_rdata),
+        .ui_rvalid(ui_rvalid),
+        .ui_rlast(ui_rlast),
         .clk_ddr_ui      (clk_ddr_ui),
         .rst_ddr_n       (rst_ddr_n),
         .clk_vout        (clk_vout),
@@ -362,6 +402,7 @@ module top_dual_stitch #(
     );
 
     eth_udp_tx u_eth_udp_tx (
+        .clk_eth_tx(clk_eth_tx),.clk_eth_tx90(clk_eth_tx90),
         .clk_vout    (clk_vout),
         .rst_vout_n  (rst_vout_n),
         .en_eth_tx   (en_eth_tx_vout),
@@ -401,6 +442,7 @@ module top_dual_stitch #(
     );
 
     warp_coord_gen #(
+        .PANO_W(PANO_W),
         .CAM_W         (CAM_W),
         .CAM_H         (CAM_H)
     ) u_warp_coord_gen (
@@ -693,7 +735,8 @@ module top_dual_stitch #(
         .blend_on_seam    (blend_on_seam)
     );
 
-    osd_overlay u_osd_overlay (
+    osd_overlay #(.PANO_W(PANO_W),.PANO_H(PANO_H)) u_osd_overlay (
+        .clk_ctrl(clk_ctrl),.rst_ctrl_n(rst_ctrl_n),
         .clk_vout          (clk_vout),
         .rst_vout_n        (rst_vout_n),
         .en_osd            (en_osd_vout),

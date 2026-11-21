@@ -1,16 +1,4 @@
-//==============================================================================
-// Module     : vout_timing_gen
-// Owner      : Member C (Blending, OSD & Display Subsystem)
-// Status     : SKELETON (纯空壳框架 - 端口已冻结)
-// Clock      : clk_vout (49.20MHz, 60.096Hz)
-// Description: CLB7INH 1024x600@60.096Hz CVT 扫描时序发生器，居中划定 y=48..527 满宽 1024x480 全景窗口。
-// TODO [Member C]:
-//   1. 实现 CLB7INH CVT 行/场计数器 (H_TOTAL=1312, V_TOTAL=624 @ 49.20MHz)
-//   2. 产生 scan_vsync / scan_hsync / scan_de 与有效区像素坐标 scan_x (0..1023) / scan_y (0..599)
-//   3. 在 VSYNC 首拍拉高 1 拍 scan_frame_sof (供 A 切换三缓冲读页、B 预取及切影子参数)
-//   4. 在 [PANO_X0, PANO_X0+PANO_W-1] x [PANO_Y0, PANO_Y0+PANO_H-1] (0..1023 x 48..527) 置位 scan_in_pano
-//      并输出相对坐标 scan_pano_x (0..1023) 与 scan_pano_y (0..479)
-//==============================================================================
+// vout_timing_gen | PGL50H stereo stitching
 `timescale 1ns / 1ps
 `include "stitch_params.vh"
 
@@ -42,15 +30,28 @@ module vout_timing_gen #(
     output wire [9:0]  scan_pano_y
 );
 
-    // TODO: 实现 CLB7INH 1024x600@60.1Hz CVT 时序计数器与 1:1 满宽全景窗口坐标映射
-    assign scan_frame_sof = 1'b0;
-    assign scan_vsync     = 1'b0;
-    assign scan_hsync     = 1'b0;
-    assign scan_de        = 1'b0;
-    assign scan_x         = 12'd0;
-    assign scan_y         = 12'd0;
-    assign scan_in_pano   = 1'b0;
-    assign scan_pano_x    = 11'd0;
-    assign scan_pano_y    = 10'd0;
+    localparam H_BEGIN = H_SYNC + H_BP, V_BEGIN = V_SYNC + V_BP;
+    localparam H_TOTAL = H_BEGIN + H_ACT + H_FP, V_TOTAL = V_BEGIN + V_ACT + V_FP;
+    reg [11:0] hpos, vpos;
 
+    always @(posedge clk_vout or negedge rst_vout_n) begin
+        if (!rst_vout_n) begin
+            hpos <= 0;
+            vpos <= 0;
+        end else if (hpos == H_TOTAL-1) begin
+            hpos <= 0;
+            vpos <= (vpos == V_TOTAL-1) ? 12'd0 : vpos + 1'b1;
+        end else hpos <= hpos + 1'b1;
+    end
+    assign scan_frame_sof = rst_vout_n && hpos == 0 && vpos == 0;
+    assign scan_hsync = hpos < H_SYNC;
+    assign scan_vsync = vpos < V_SYNC;
+    assign scan_de = hpos >= H_BEGIN && hpos < H_BEGIN+H_ACT &&
+                     vpos >= V_BEGIN && vpos < V_BEGIN+V_ACT;
+    assign scan_x = scan_de ? hpos-H_BEGIN : 12'd0;
+    assign scan_y = scan_de ? vpos-V_BEGIN : 12'd0;
+    assign scan_in_pano = scan_de && scan_x >= PANO_X0 && scan_x < PANO_X0+PANO_W &&
+                          scan_y >= PANO_Y0 && scan_y < PANO_Y0+PANO_H;
+    assign scan_pano_x = scan_in_pano ? scan_x-PANO_X0 : 11'd0;
+    assign scan_pano_y = scan_in_pano ? scan_y-PANO_Y0 : 10'd0;
 endmodule

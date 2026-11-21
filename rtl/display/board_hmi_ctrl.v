@@ -1,22 +1,4 @@
-//==============================================================================
-// Module     : board_hmi_ctrl
-// Owner      : Member C (Blending, OSD & Display Subsystem)
-// Status     : SKELETON (纯空壳框架 - 端口已冻结)
-// Clocks     : clk_ctrl (50MHz, 按键消抖与状态管理) -> clk_vout (2-FF 同步输出控制模式)
-// Description: 板载按键消抖、拨码模式选择、LED 状态指示与数码管 FPS/行偏显示驱动。
-// TODO [Member C]:
-//   1. 在 clk_ctrl 域完成 20ms 按键消抖:
-//      - key_n[0]: 切换 view_mode (全景 / 左原 / 右原 / 调试)
-//      - key_n[1]: 切换 blend_mode (硬拼 / 全羽化 / DP窄带)
-//      - key_n[2]: 产生 clr_err_pulse_ctrl 清除丢帧告警锁存
-//   2. 拨码开关控制:
-//      - sw[0]: 亮色自动补偿开关 en_color_comp
-//      - sw[1]: DP 缝合线使能开关 en_dp_seam
-//      - sw[2]: 场景标尺 OSD 开关 en_osd
-//      - sw[3]: 千兆以太网 UDP 图像上传使能 en_eth_tx
-//   3. 将全部 *_vout 输出经 2-FF 跨时钟域同步进入 clk_vout 域
-//   4. 驱动 8 颗 LED (led[7] 指示 eth_link_up) 与 6 位数码管扫描显示 (FPS 与同步行差)
-//==============================================================================
+// board_hmi_ctrl | PGL50H stereo stitching
 `timescale 1ns / 1ps
 `include "stitch_params.vh"
 
@@ -56,18 +38,67 @@ module board_hmi_ctrl #(
     output wire [7:0] seg_data
 );
 
-    // TODO: 实现按键消抖、2-FF 模式跨时钟域同步与数码管动态扫描
-    assign view_mode_vout     = `VIEW_PANO;
-    assign blend_mode_vout    = `BLEND_DP_NARROW;
-    assign en_color_comp_vout = sw[0];
-    assign en_dp_seam_vout    = sw[1];
-    assign en_osd_vout        = sw[2];
-    assign en_eth_tx_vout     = sw[3];
-    assign clr_err_pulse_ctrl = ~key_n[2];
-
-    assign led      = {eth_link_up, param_updated_led, cam_drop_err_r, cam_drop_err_l,
-                       cam_sync_ok, cam_init_done, ddr_init_done, pll_locked};
-    assign seg_sel  = 6'b111_111;
-    assign seg_data = 8'hFF;
-
+    localparam DEBOUNCE = CLK_FREQ>=50 ? CLK_FREQ/50 : 1;
+    localparam SCAN_DIV = CLK_FREQ>=6000 ? CLK_FREQ/6000 : 1;
+    reg [3:0] keys1,keys2,sw1,sw2;
+    reg [2:0] down,press;
+    reg [1:0] view_sel,blend_sel;
+    reg [31:0] scan_ticks;
+    reg [2:0] digit;
+    genvar k;
+    generate for(k=0;k<3;k=k+1) begin : key_filter
+        reg [31:0] stable;
+        always @(posedge clk_ctrl or negedge rst_ctrl_n) begin
+            if (!rst_ctrl_n) begin stable<=0; down[k]<=0; press[k]<=0; end
+            else begin
+                press[k]<=0;
+                if (keys2[k]==down[k]) stable<=0;
+                else if (stable==DEBOUNCE-1) begin
+                    down[k]<=keys2[k]; press[k]<=keys2[k]; stable<=0;
+                end else stable<=stable+1'b1;
+            end
+        end
+    end endgenerate
+    always @(posedge clk_ctrl or negedge rst_ctrl_n) begin
+        if (!rst_ctrl_n) begin
+            {keys1,keys2,sw1,sw2,view_sel,digit,scan_ticks}<=0; blend_sel<=`BLEND_DP_NARROW;
+        end else begin
+            keys1<=~key_n; keys2<=keys1; sw1<=sw; sw2<=sw1;
+            if (press[0]) view_sel<=view_sel+1'b1;
+            if (press[1]) blend_sel<=blend_sel==2 ? 0 : blend_sel+1'b1;
+            if (scan_ticks==SCAN_DIV-1) begin
+                scan_ticks<=0; digit<=digit==5 ? 0 : digit+1'b1;
+            end else scan_ticks<=scan_ticks+1'b1;
+        end
+    end
+    assign clr_err_pulse_ctrl=press[2];
+    reg [7:0] controls1,controls2,controls3,controls;
+    always @(posedge clk_vout or negedge rst_vout_n) begin
+        if (!rst_vout_n) begin controls1<=8'h08; controls2<=8'h08; controls3<=8'h08; controls<=8'h08; end
+        else begin
+            controls1<={sw2,blend_sel,view_sel}; controls2<=controls1; controls3<=controls2;
+            if (controls2==controls3) controls<=controls3;
+        end
+    end
+    assign {en_eth_tx_vout,en_osd_vout,en_dp_seam_vout}=controls[7:5];
+    assign en_color_comp_vout=controls[4] && view_mode_vout!=`VIEW_LEFT && view_mode_vout!=`VIEW_RIGHT;
+    assign {blend_mode_vout,view_mode_vout}=controls[3:0];
+    assign led={eth_link_up,param_updated_led,cam_drop_err_r,cam_drop_err_l,
+                cam_sync_ok,cam_init_done,ddr_init_done,pll_locked};
+    assign seg_sel=~(6'b000001<<digit);
+    wire [11:0] fps_bcd,line_bcd;
+    stitch_bcd8 fps_digits(clk_ctrl,rst_ctrl_n,1'b1,cam_fps_val,fps_bcd);
+    stitch_bcd8 line_digits(clk_ctrl,rst_ctrl_n,1'b1,cam_sync_line_err,line_bcd);
+    wire [11:0] display_digits=digit>=3 ? fps_bcd : line_bcd;
+    wire [3:0] decimal=digit==2 || digit==5 ? display_digits[11:8] :
+                       digit==1 || digit==4 ? display_digits[7:4] : display_digits[3:0];
+    function [7:0] segments;
+        input [3:0] val;
+        begin case(val)
+            0: segments=8'hc0; 1: segments=8'hf9; 2: segments=8'ha4; 3: segments=8'hb0;
+            4: segments=8'h99; 5: segments=8'h92; 6: segments=8'h82; 7: segments=8'hf8;
+            8: segments=8'h80; 9: segments=8'h90; default: segments=8'hff;
+        endcase end
+    endfunction
+    assign seg_data=segments(decimal);
 endmodule

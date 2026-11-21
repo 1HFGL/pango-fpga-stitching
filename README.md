@@ -9,27 +9,28 @@
 
 ## 文档索引
 
+- [离线验证报告、复现命令与板级待验项](docs/VERIFICATION_REPORT.md)
+- [MES50HP PDS 工程](pds_prj/mes50hp_stitch.pds)
 - **实现与交付总指南（交给 astra6.2 / 三人开发必读）**：[IMPLEMENTATION_GUIDE.md](docs/IMPLEMENTATION_GUIDE.md)
 - **三人接口契约与冻结命名字典**：[INTERFACE_CONTRACT.md](docs/INTERFACE_CONTRACT.md)
 - 交互式可视化架构图（直接用浏览器打开）：[pango_fpga_stitching_architecture.html](docs/pango_fpga_stitching_architecture.html)
 - 全局冻结参数头文件：[stitch_params.vh](rtl/include/stitch_params.vh)
-- 冻结顶层互连：[top_dual_stitch.v](rtl/top_dual_stitch.v)
+- 板级综合顶层与拼接核心。[mes50hp_board_top.v](rtl/board/mes50hp_board_top.v) · [top_dual_stitch.v](rtl/top_dual_stitch.v)
 
-## 三人并行分工速查（17 类纯空壳子模块）
+## 三人并行分工速查（17 类 RTL 子模块）
 
-| 成员 | 拥有目录 | 负责空壳模块 |
+| 成员 | 拥有目录 | 负责模块 |
 |---|---|---|
 | **成员 A（采集、帧存与上传）** | `rtl/clk_rst/`、`rtl/capture/`、`rtl/ddr3_hub/`、`rtl/net/`、`pds_prj/` | `sys_clk_rst`、`sccb_dual_master`、`dvp_rx_channel`、`cam_sync_mon`、`ddr3_frame_hub`、`eth_udp_tx` |
 | **成员 B（标定与映射）** | `rtl/stitch/`、`scripts/` | `calib_param_reg`、`warp_coord_gen`、`strip_cache_4b`、`bilinear_interp`、Python 标定/定点/上位机脚本 |
 | **成员 C（融合与显示）** | `rtl/blend/`、`rtl/display/` | `vout_timing_gen`、`color_equalizer`、`dp_seam_finder`、`alpha_blender`、`osd_overlay`、`hdmi_tx_packer`、`board_hmi_ctrl` |
 
-## 一键运行空壳框架编译与端口检查（ModelSim）
+## 运行 ModelSim 离线回归
 
-在 PowerShell 中进入 `sim/` 目录运行：
+在工程根目录用 PowerShell 运行以下命令。
 
 ```powershell
-cd sim
-.\run_compile_check.ps1
+.\sim\run_all_tests.ps1
 ```
 
-该脚本调用 `vlib`、`vlog -vlog01compat -pedanticerrors -lint` 与 `vsim -c` 编译全工程 17 类子模块空壳与顶层 `top_dual_stitch.v`，确认所有冻结信号名称、位宽与端口互连零错误。
+入口核对时钟拓扑、工程清单和临时文件，严格编译硬件与仿真两个分支，运行 4 个 Python 工具和 6 个测试台。输出含四种 HDMI 视图和一帧同时开启颜色补偿、倒车线及盲区框的全景。单独核对编译与顶层展开可运行 `.\sim\run_compile_check.ps1`。[OSD 全景采样](sim/out/view0_osd.png)

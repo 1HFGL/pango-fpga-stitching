@@ -4,7 +4,7 @@
 
 1. **`calib_stereo_h.py`**（成员 B）
    - 读取双目同步拍摄的棋盘格/测试墙图像，用 OpenCV `findHomography(RANSAC)` 计算左/右图到统一全景投影面（`1024×480`）的逆矩阵 $H_L^{-1}, H_R^{-1}$ 与重叠区边界 `[ov_x_start, ov_x_end]`。
-   - 按 `signed 28-bit Q12.16`（乘以 `65536` 四舍五入取整）导出 Verilog 默认参数片段与 JSON 标定文件。
+   - 按 `signed 28-bit Q12.16`（乘以 `65536` 四舍五入取整）导出 Verilog 默认参数片段与 JSON 标定文件。重叠超过 256 像素时默认保留全宽羽化，`--clamp-dp-window` 将 DP 窗口居中裁为 256 像素，JSON 的 `footprint_overlap` 保留测量边界。
 2. **`fixed_golden_model.py`**（成员 B）
    - 严格复现 `warp_coord_gen`（Q12.4）+ `bilinear_interp`（4-bit 小数）+ `color_equalizer`（Q3.9）+ `alpha_blender`（Q0.8）的位精确定点运算。
    - 输出浮点 vs 定点最大像素误差、行对齐误差（目标 `<= 2px`）与接缝灰阶跳变统计（目标 `<= 5 灰阶`），直接供设计文档与 ModelSim Testbench 逐像素比对。

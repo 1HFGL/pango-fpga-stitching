@@ -1,16 +1,4 @@
-//==============================================================================
-// Module     : color_equalizer
-// Owner      : Member C (Blending, OSD & Display Subsystem)
-// Status     : SKELETON (纯空壳框架 - 端口已冻结)
-// Clock      : clk_vout (49.20MHz, 60.1Hz)
-// Bonus Tag  : 提高任务 2 — 亮度与色彩一致性 (±2EV / 白平衡自动补偿)
-// Description: 在重叠区统计左右目 R/G/B 均值，VBLANK 算出 Q3.9 增益并做 IIR 平滑。
-// TODO [Member C]:
-//   1. warp_in_ov 有效且剔除过曝(>245)/死黑(<10)像素后，累加左右 R/G/B 与有效点数 N
-//   2. 场消隐 (VBLANK) 期间算出目标均值 T=(avg_L+avg_R)/2 与 6 路 Q3.9 增益，限幅 [128, 2048]
-//   3. 对增益做一阶 IIR 平滑 (alpha=1/8 或 1/16) 防画面闪烁，en_color_comp=0 时旁路置为 512
-//   4. 对全图左右像素乘以对应 Q3.9 增益并饱和截断至 [0, 255]，输出补偿后重叠亮差 stat_luma_diff
-//==============================================================================
+// color_equalizer | PGL50H stereo stitching
 `timescale 1ns / 1ps
 `include "stitch_params.vh"
 
@@ -46,23 +34,111 @@ module color_equalizer (
     output wire        eq_valid_l,
     output wire        eq_valid_r,
     output wire        eq_in_ov,
-    output wire [7:0]  stat_luma_diff
+    output reg  [7:0]  stat_luma_diff
 );
 
-    // TODO: 实现重叠区 RGB 统计、VBLANK 除法求增益、IIR 平滑与像素乘法限幅
-    assign eq_vsync       = warp_vsync;
-    assign eq_hsync       = warp_hsync;
-    assign eq_de          = warp_de;
-    assign eq_x           = warp_x;
-    assign eq_y           = warp_y;
-    assign eq_in_pano     = warp_in_pano;
-    assign eq_pano_x      = warp_pano_x;
-    assign eq_pano_y      = warp_pano_y;
-    assign eq_l_rgb       = warp_l_rgb;
-    assign eq_r_rgb       = warp_r_rgb;
-    assign eq_valid_l     = warp_valid_l;
-    assign eq_valid_r     = warp_valid_r;
-    assign eq_in_ov       = warp_in_ov;
-    assign stat_luma_diff = 8'd0;
+    wire frame_comp;
+    stitch_frame_setting #(1,18,0) frame_settings(clk_vout,rst_vout_n,warp_vsync,en_color_comp,frame_comp);
 
+    function [7:0] luma;
+        input [23:0] rgb;
+        begin luma=({2'b0,rgb[23:16]}+({2'b0,rgb[15:8]}<<1)+rgb[7:0])>>2; end
+    endfunction
+    function in_range;
+        input [23:0] rgb;
+        begin in_range=rgb[23:16]>=10 && rgb[23:16]<=245 && rgb[15:8]>=10 &&
+                       rgb[15:8]<=245 && rgb[7:0]>=10 && rgb[7:0]<=245; end
+    endfunction
+    function [7:0] apply_gain;
+        input [7:0] value;
+        input [11:0] gain;
+        reg [19:0] product;
+        begin
+            product=value*gain+20'd256;
+            apply_gain=|product[19:17] ? 8'hff : product[16:9];
+        end
+    endfunction
+    reg [11:0] gain [0:5], pending [0:5];
+    reg [26:0] sums [0:5], frame_sums [0:5];
+    reg [26:0] diff_sum,frame_diff;
+    reg [19:0] samples,frame_samples;
+    wire [47:0] pair_rgb={warp_r_rgb,warp_l_rgb};
+    wire [47:0] balanced;
+    genvar c;
+    generate for(c=0;c<6;c=c+1) begin : channel
+        assign balanced[c*8+:8]=frame_comp ? apply_gain(pair_rgb[c*8+:8],gain[c]) : pair_rgb[c*8+:8];
+    end endgenerate
+    wire [7:0] yl=luma(balanced[23:0]),yr=luma(balanced[47:24]);
+    wire usable=warp_de && warp_in_ov && in_range(warp_l_rgb) && in_range(warp_r_rgb);
+    reg vs_d;
+    reg [2:0] job;
+    reg [5:0] steps;
+    reg busy;
+    reg [35:0] quotient;
+    reg [27:0] denominator,remainder;
+    wire [28:0] trial={remainder,quotient[35]};
+    wire fits=trial>=denominator;
+    wire [35:0] next_quotient={quotient[34:0],fits};
+    wire [11:0] target=next_quotient<`GAIN_MIN ? `GAIN_MIN :
+                       next_quotient>`GAIN_MAX ? `GAIN_MAX : next_quotient[11:0];
+    function [11:0] smooth;
+        input [11:0] current,wanted;
+        begin
+            if (wanted>=current) smooth=current+((wanted-current+13'd7)>>3);
+            else smooth=current-((current-wanted+13'd7)>>3);
+        end
+    endfunction
+    reg [27:0] pair_sum;
+    always @* begin
+        case(job)
+            0,3: pair_sum={1'b0,frame_sums[0]}+frame_sums[3];
+            1,4: pair_sum={1'b0,frame_sums[1]}+frame_sums[4];
+            default: pair_sum={1'b0,frame_sums[2]}+frame_sums[5];
+        endcase
+    end
+    integer i;
+    always @(posedge clk_vout or negedge rst_vout_n) begin
+        if (!rst_vout_n) begin
+            {vs_d,job,steps,busy,quotient,denominator,remainder}<=0;
+            {samples,frame_samples,diff_sum,frame_diff,stat_luma_diff}<=0;
+            for(i=0;i<6;i=i+1) begin
+                sums[i]<=0; frame_sums[i]<=0; gain[i]<=`GAIN_UNITY; pending[i]<=`GAIN_UNITY;
+            end
+        end else begin
+            vs_d<=warp_vsync;
+            if (warp_vsync && !vs_d) begin
+                for(i=0;i<6;i=i+1) begin frame_sums[i]<=sums[i]; sums[i]<=0; end
+                frame_diff<=diff_sum; frame_samples<=samples; samples<=0; diff_sum<=0;
+                busy<=samples!=0; steps<=0; job<=0;
+            end else begin
+                if (usable) begin
+                    for(i=0;i<6;i=i+1) sums[i]<=sums[i]+pair_rgb[i*8+:8];
+                    samples<=samples+1'b1;
+                    diff_sum<=diff_sum+(yl>=yr ? yl-yr : yr-yl);
+                end
+                if (busy && steps==0) begin
+                    quotient<=job==6 ? frame_diff : {pair_sum,8'd0};
+                    if (job==6) denominator<=frame_samples;
+                    else denominator<=frame_sums[job];
+                    remainder<=0; steps<=36;
+                end else if (busy) begin
+                    remainder<=fits ? trial-denominator : trial;
+                    quotient<=next_quotient; steps<=steps-1'b1;
+                    if (steps==1) begin
+                        if (job==6) begin
+                            stat_luma_diff<=next_quotient[7:0];
+                            for(i=0;i<6;i=i+1) gain[i]<=pending[i];
+                            busy<=0;
+                        end else begin
+                            pending[job]<=smooth(gain[job],target);
+                            job<=job+1'b1;
+                        end
+                    end
+                end
+            end
+        end
+    end
+    stitch_delay #(100,1) output_stage(clk_vout,rst_vout_n,
+        {balanced,warp_valid_l,warp_valid_r,warp_in_ov,warp_vsync, warp_hsync, warp_de, warp_x, warp_y, warp_in_pano, warp_pano_x, warp_pano_y},
+        {eq_r_rgb,eq_l_rgb,eq_valid_l,eq_valid_r,eq_in_ov,eq_vsync, eq_hsync, eq_de, eq_x, eq_y, eq_in_pano, eq_pano_x, eq_pano_y});
 endmodule
