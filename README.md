@@ -44,4 +44,4 @@
 .\sim\run_all_tests.ps1
 ```
 
-入口核对时钟拓扑、工程清单和临时文件，严格编译硬件与仿真两个分支，运行 4 个 Python 工具和 6 个测试台。输出含四种 HDMI 视图和一帧同时开启颜色补偿、倒车线及盲区框的全景。单独核对编译与顶层展开可运行 `.\sim\run_compile_check.ps1`。[OSD 全景采样](sim/out/view0_osd.png)
+当前分支的入口严格编译硬件与仿真两个分支，运行 4 个 Python 工具和 7 个测试台。新增的 `tb_production_stress` 在双路 VGA 输入下逐包核对 RGMII 数据和 HDMI 像素。可用 `.\sim\run_all_tests.ps1 -Test tb_production_stress -StallCycles 10000` 重现一次 100 µs 的 DDR 服务停顿。原有缩小尺寸回归继续导出四种视图及 OSD 全景。[OSD 全景采样](sim/out/view0_osd.png) · [验证报告](docs/VERIFICATION_REPORT.md)

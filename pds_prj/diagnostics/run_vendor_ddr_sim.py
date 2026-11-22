@@ -123,10 +123,23 @@ def replace_once(text, old, new):
     return text.replace(old, new)
 
 
-def stage_fixture(ip, vendor_plls, model_dir, timing, project, extra_monitors, exercise_dll_freeze=False):
+def stage_fixture(ip, vendor_plls, model_dir, timing, project, extra_monitors, exercise_dll_freeze=False,
+                  warm_reset=None):
     if not vendor_plls:
         if has_local_ddc_release(project) and "DDC_PIN_CHECK" not in extra_monitors:
-            extra_monitors = RESET_MONITOR.read_text(encoding="utf-8") + "\n" + extra_monitors
+            monitor = RESET_MONITOR.read_text(encoding="utf-8")
+            if warm_reset:
+                # The native monitor accumulates observations. Apply its same
+                # exact per-boot requirements at both calibration completions.
+                first_counter = "always @(posedge raw_training_n)"
+                monitor = replace_once(monitor, first_counter, "integer completed_trainings=0;\n"
+                                       "always @(posedge dfi_init_complete) completed_trainings<=completed_trainings+1;\n"
+                                       + first_counter)
+                for count, per_boot in (("raw_dqs_releases",3),("local_dqs_releases",3),
+                                        ("raw_training_releases",38),("local_training_releases",38),("measured",3)):
+                    requirement = f"{count}!={per_boot}"
+                    monitor = replace_once(monitor, requirement, requirement + "*(completed_trainings+1)")
+            extra_monitors = monitor + "\n" + extra_monitors
         extra_monitors = DLL_FREEZE_CHECK + extra_monitors
         for name in ("DDR3_50H.v", "DDR3_50H_ddrphy_top.v", "rtl/ddrphy/ipsxb_ddrphy_slice_top_v1_4.v",
                      "rtl/ipsxb_rst_sync_v1_1.v", "rtl/pll/ipsxb_ddrphy_pll_v1_0.v"):
@@ -139,6 +152,23 @@ def stage_fixture(ip, vendor_plls, model_dir, timing, project, extra_monitors, e
         text = replace_once(text, "I_ipsxb_ddr_top(", "I_ipsxb_ddr_top(" + ports)
         dut.write_text(text, encoding="utf-8")
 
+    if warm_reset:
+        extra_monitors += Path(__file__).with_name("mes50hp_warm_monitor.vh").read_text(encoding="utf-8")
+        dut = ip / "example_design/rtl/test_ddr.v"
+        text = dut.read_text(encoding="utf-8")
+        start = text.index("I_ipsxb_ddr_top(")
+        end = text.index(");", start)
+        ports = text[start:end]
+        for name, signal in (("axi_wdata", "axi_wdata ^ ddr_test_top_tb.epoch_mask"),
+                             ("axi_rdata", "warm_read_data")):
+            ports, count = re.subn(r"(\."+name+r"\s*\()\s*"+name+r"\s*\)", r"\g<1>"+signal+")", ports)
+            if count != 1:
+                raise ValueError(f"Missing unique native {name} connection")
+        text = text[:start] + ports + text[end:]
+        text = replace_once(text, "DDR3_50H  #", "wire [255:0] warm_read_data;\n"
+                            "assign axi_rdata = warm_read_data ^ ddr_test_top_tb.epoch_mask;\nDDR3_50H  #")
+        dut.write_text(text, encoding="utf-8")
+
     bench = ip / "example_design/bench/ddr3_tb/ddr_test_top_tb.v"
     text = bench.read_text(encoding="ascii")
     dumper = re.search(r"initial\s+begin\s+\$fsdbDumpfile.*?\bend\b", text, re.S)
@@ -149,7 +179,7 @@ def stage_fixture(ip, vendor_plls, model_dir, timing, project, extra_monitors, e
     if not vendor_plls:
         counters += "\n" + DLL_FREEZE_SIGNALS
     text = replace_once(text, "module ddr_test_top_tb;", "module ddr_test_top_tb;\n" + counters)
-    bist = CHECK_BIST
+    bist = "run_warm_reset;" if warm_reset else CHECK_BIST
     if exercise_dll_freeze:
         bist = replace_once(bist, "\n$finish;", "\n" + DLL_FREEZE_EXERCISE + "$finish;")
     text = replace_once(text, "#100000000;\n$finish;", bist)
@@ -204,7 +234,10 @@ initial begin
     release u_ddr.I_ipsxb_ddr_top.ioclk[1];
 end
 """
-    stage_fixture(ip, args.oem, args.model_dir.resolve(), args.timing, project, extra_monitors, exercise)
+    warm_reset = getattr(args, "warm_reset", None)
+    if warm_reset and (fault or exercise or args.timing != "nominal"):
+        raise ValueError("Warm reset uses the unmodified timing checks and nominal power-up waits")
+    stage_fixture(ip, args.oem, args.model_dir.resolve(), args.timing, project, extra_monitors, exercise, warm_reset)
     if fault == "early-ca1":
         source = ip / "rtl/ddrphy/ipsxb_ddrphy_slice_top_v1_4.v"
         instance = "GTP_DFF_C ca1_training_release(.D(1'b1),.CLK(~release_gate),.C("
@@ -239,6 +272,8 @@ end
         (cwd / "bist.do").write_text("onerror {quit -code 1}\nrun -all\nquit -f\n", encoding="ascii")
         keep_signals = args.oem if args.preserve_signals is None else args.preserve_signals
         visibility = ["-voptargs=+acc"] if keep_signals else []
+        if warm_reset == "read":
+            visibility.append("+WARM_READ")
         log = native("vsim", ["-c", "-t", "1ps", "-onfinish", "stop", *visibility,
                               "work.ddr_test_top_tb", "-do", "bist.do"], "vendor_run.log")
         marker = "dfi_init_complete is high now!"
@@ -260,6 +295,9 @@ end
                 raise ValueError("Missing gated I/O clock restart measurements")
         if exercise and "DLL_FREEZE_EXERCISE complete latency=2 async_clear=1" not in log:
             raise ValueError("Missing post-BIST DLL freeze stimulus coverage")
+        if warm_reset:
+            from check_warm_reset import audit
+            print("WARM_AUDIT", audit(log, warm_reset), flush=True)
         before, after = log.split(marker, maxsplit=1)
         mem = r"\.mem_core[^\n]*\b(?:WARNING|ERROR|FATAL)\b"
         if re.search(mem, after) or re.search(r"\.mem_core[^\n]*\b(?:ERROR|FATAL)\b", before):
@@ -287,6 +325,8 @@ if __name__ == "__main__":
     parser.add_argument("--archive", type=Path, default=PROJECT / "MES50HP_v2.rar")
     parser.add_argument("--model-dir", type=Path, default=DEFAULT_MODELS)
     parser.add_argument("--oem", action="store_true", help="Use both original DDR PHY PLLs")
+    parser.add_argument("--warm-reset", choices=("read", "write"),
+                        help="Interrupt native traffic, retrain, and check fresh data and physical DDR commands")
     parser.add_argument("--exercise-dll-freeze", action="store_true",
                         help="Drive freeze and asynchronously reset it after checking the supplier BIST")
     parser.add_argument("--fault", choices=("early-ca1", "early-ioclk"),

@@ -437,7 +437,8 @@ module tb_full_system;
     initial begin #50000000; die("watchdog"); end
 endmodule
 
-module model_ov5640 #(parameter W=272,H=40,EYE=0)(
+module model_ov5640 #(parameter W=272,H=40,EYE=0,
+    LINE_TICKS=2*W+10, FRAME_TICKS=H*LINE_TICKS+39, BAD_STAMP=17)(
     input wire pc,reset_n,scl,inout wire sda,output reg streaming=0,
     output reg vs=0,href=0,output reg [7:0] data=0
 );
@@ -487,11 +488,11 @@ module model_ov5640 #(parameter W=272,H=40,EYE=0)(
                     g=x+3*y+7*EYE; b=x/8+y+11*EYE;
                     if(EYE!=0) begin g=g>>1; b=b>>1; end
                     pixel={stamp,g,b};
-                    href=!(EYE && stamp==17 && y==H-1 && x==W-1); data=pixel[15:8]; @(negedge pc); data=pixel[7:0]; @(negedge pc);
+                    href=!(EYE && stamp==BAD_STAMP && y==H-1 && x==W-1); data=pixel[15:8]; @(negedge pc); data=pixel[7:0]; @(negedge pc);
                 end
-                href=0; repeat(10) @(negedge pc);
+                href=0; repeat(LINE_TICKS-2*W) @(negedge pc);
             end
-            repeat(30) @(negedge pc); frame=frame+1;
+            repeat(FRAME_TICKS-H*LINE_TICKS-9) @(negedge pc); frame=frame+1;
         end
     end
 endmodule

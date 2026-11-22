@@ -1,0 +1,165 @@
+{
+  "baseline_commit": "4fc9b6e2e361fdf517c8f1e9a84c96866503c950",
+  "modelsim": "SE-64 10.6e",
+  "stress_cases": 51,
+  "blackout_boundary_ui": [
+    [
+      10810,
+      10811
+    ],
+    [
+      28425,
+      28426
+    ]
+  ],
+  "period_1000_boundaries_overflow_then_miss": [
+    [
+      880,
+      881
+    ],
+    [
+      844,
+      845
+    ]
+  ],
+  "regression_benches": 7,
+  "python_tools": 4,
+  "native_ui_hz": 100000000,
+  "physical_board_tested": false,
+  "warm": {
+    "board_read": {
+      "phase": "read",
+      "readback_addresses": [
+        58,
+        61
+      ],
+      "changed_addresses": 58,
+      "chips": [
+        {
+          "reset_low_ps": [
+            224326519,
+            200752215
+          ],
+          "release_to_cke_ps": 500468054,
+          "zq_to_first_ref_ps": 8927136,
+          "refresh_count": 16,
+          "max_refresh_interval_ps": 67283784
+        },
+        {
+          "reset_low_ps": [
+            224326519,
+            200752215
+          ],
+          "release_to_cke_ps": 500468104,
+          "zq_to_first_ref_ps": 8927136,
+          "refresh_count": 16,
+          "max_refresh_interval_ps": 67283784
+        }
+      ],
+      "strict_exit": 1,
+      "model_errors": {
+        "tRFC": 2
+      },
+      "model_warnings_before_after_calibration": [
+        92,
+        92
+      ],
+      "source_log_sha256": "52a5170dab67bf57e691e9e12f0c9c3c83a6678d6f0bfc6cef0269d785bada1f",
+      "native_bist": "DDR_VENDOR_PASS writes=145 reads=133 known=133"
+    },
+    "board_write": {
+      "phase": "write",
+      "readback_addresses": [
+        61,
+        61
+      ],
+      "changed_addresses": 61,
+      "chips": [
+        {
+          "reset_low_ps": [
+            224326519,
+            200752215
+          ],
+          "release_to_cke_ps": 500468054,
+          "zq_to_first_ref_ps": 8927136,
+          "refresh_count": 16,
+          "max_refresh_interval_ps": 67283784
+        },
+        {
+          "reset_low_ps": [
+            224326519,
+            200752215
+          ],
+          "release_to_cke_ps": 500468104,
+          "zq_to_first_ref_ps": 8927136,
+          "refresh_count": 16,
+          "max_refresh_interval_ps": 67283784
+        }
+      ],
+      "strict_exit": 1,
+      "model_errors": {
+        "tRFC": 2,
+        "DQS_latching_edge": 8
+      },
+      "model_warnings_before_after_calibration": [
+        92,
+        92
+      ],
+      "source_log_sha256": "dad2c69cb4aaa662053cd54d6db9081f320e3581d2183176ed02cc48bb86a5ba",
+      "native_bist": "DDR_VENDOR_PASS writes=146 reads=136 known=136"
+    },
+    "oem_write": {
+      "phase": "write",
+      "readback_addresses": [
+        61,
+        61
+      ],
+      "changed_addresses": 61,
+      "chips": [
+        {
+          "reset_low_ps": [
+            224078267,
+            200583750
+          ],
+          "release_to_cke_ps": 500068000,
+          "zq_to_first_ref_ps": 8920000,
+          "refresh_count": 16,
+          "max_refresh_interval_ps": 66140000
+        },
+        {
+          "reset_low_ps": [
+            224078267,
+            200583750
+          ],
+          "release_to_cke_ps": 500068050,
+          "zq_to_first_ref_ps": 8920000,
+          "refresh_count": 16,
+          "max_refresh_interval_ps": 66140000
+        }
+      ],
+      "strict_exit": 1,
+      "model_errors": {
+        "tRFC": 2
+      },
+      "model_warnings_before_after_calibration": [
+        92,
+        92
+      ],
+      "source_log_sha256": "73bcb67166600fc0f35991f5f71bda5a9a9ac13e3af9b14f14fd103a18fd700a",
+      "native_bist": "DDR_VENDOR_PASS writes=146 reads=136 known=136"
+    }
+  },
+  "sha256": {
+    "sim/tb_production_stress.v": "8722bf417d7d4773ef5ff86a634aee18f0fd3475758f6fd76bdba01236221415",
+    "sim/tb_full_system.v": "523b9f119e3f7703d5caef33f7c858d2cb1f84a16056b948d7e5bfd20ed2d44e",
+    "sim/run_all_tests.ps1": "66a1ecffd699b72cd47c69d66d53521937b9b52cb9c729c3bc5cf59b80fd71fd",
+    "scripts/pc_host_terminal.py": "923a54fc317f068a7adae021c6745b0accef714822dcea272d7be35123a48f92",
+    "sim/check_host_loopback.py": "26586393221f6f07e6a563acaf317a1b495599f5bf1a9ab0923c0898088ccb94",
+    "pds_prj/diagnostics/run_vendor_ddr_sim.py": "a3f302a39d49c558fafad1d31321306581172c4dc22422e01f676a9b492ded69",
+    "pds_prj/diagnostics/check_warm_reset.py": "dc76d2d976108d1584d97e99aff038771cdca34fef7e5a27bd06b0c6b027c489",
+    "pds_prj/diagnostics/mes50hp_warm_monitor.vh": "ef794213f4382987f7c507151806b878920457b446f1d950d4cc679cdb336891",
+    "pds_prj/reports/board/ddr_routed/production/engineering/mes50hp_board_top.sbit": "bd65d5b9aeda226c3af8b62c09dc9b702ec348092d4a344d46651020a469851b"
+  },
+  "evidence_zip_sha256": "39608738bc736c9b0805114ba6ad5d48a7851e4bc64f57df01034da1c5efad75",
+  "stress_csv_sha256": "c74707db50ceb21822145cbd6104729598df8d21cf5e93e62506e41eaca53ba0"
+}

@@ -1,5 +1,74 @@
 # 盘古50双目拼接系统 ModelSim 与 PDS 验证报告
 
+## 2026-11-22 第一版后的收包统计、生产尺寸压力和 KEY4 热复位
+
+本轮以 `v0.1.0` 提交 `4fc9b6e` 为硬件基线，使用 ModelSim SE-64 10.6e。发布位流的 SHA-256 仍为 `bd65d5b9aeda226c3af8b62c09dc9b702ec348092d4a344d46651020a469851b`。板级时序状态沿用该位流的 `timing_met=false`。本机连接设备中，对 PDS 随附 FTDI 驱动 VID 及 Pango JTAG 名称的匹配数为 0。以下数值来自仿真或 PC 回环。[测试输入指纹与结果](../pds_prj/reports/modelsim/offline_bringup/summary.json) · [原生运行日志](../pds_prj/reports/modelsim/offline_bringup/evidence.zip)
+
+### UDP 6102 接收统计
+
+在 `127.0.0.1:6102` 通过正式 CLI 收包。默认发送帧号步长为 2，单帧应收 960 个半行。已完整交付帧 100、104、108、110，整帧跳过 102。帧 106 只交付一个半行。另发送两份重复包，其中一份在整帧重组完成后到达。
+
+| 观测量 | 期望 | 实收统计 |
+|---|---:|---:|
+| 完整帧 / 缺失整帧 / 残帧 | 4 / 1 / 1 | 4 / 1 / 1 |
+| 唯一半行 / 缺失半行 / 重复包 | 3,841 / 1,919 / 2 | 3,841 / 1,919 / 2 |
+| 乱序窗口外的迟到包 / 起止截断缺片 | 0 / 0 | 0 / 0 |
+
+旧接收器单独漏掉帧 102 时 `dropped=0`。新回归另覆盖跨帧乱序、16 位回绕、起止残帧和重复结算。无报文的限时运行返回非零。应用只能对持续发送的两个已知帧号之间推断整帧缺失。限时测量的首尾残帧另列，接收端也无法由包计数发现 FPGA 重复输出了旧画面。[现场统计方法和字段](../scripts/README.md) · [回环用例](../sim/check_host_loopback.py)
+
+### 生产分辨率下的 DDR 服务停顿
+
+`tb_production_stress` 通过两套 SCCB 从机驱动双路 640×480 RGB565。每路 48 MHz 标称 PCLK，每行 1,600 个字节时钟，每帧 800,000 个字节时钟，两路 PCLK 错开 1.25 ns。HDMI 使用生产 1,312×624 总时序，DP 和隔帧网传均开启。缩短了初始化、去抖和启动跳帧等待。原有端到端回归继续覆盖首笔 NACK、四种视图与三种融合。
+
+首个有效双目帧已经入库后，在全景第 220 行、第 64 列对应的下一 DDR UI 下降沿开始注入。通过行为帧存同时停住原生读写地址握手、写数据接收和读数据返回，UI 为 100 MHz。三幅 HDMI 全景共采样 1,474,560 个像素。两幅 UDP 图像共 1,920 个半行包，逐包核对物理 RGMII 双沿、帧号、半行序、FCS 及其与物理 HDMI 像素的 RGB565 对应关系。缓存失配计数只统计映射坐标有效而所需源行尚不可读的采样。
+
+| 单次停顿 | 左 / 右采集溢出 | 拒绝的双目帧对 | 左 / 右缓存未命中像素 | 严格结果 |
+|---|---:|---:|---:|---|
+| 0 µs | 0 / 0 | 0 | 0 / 0 | PASS |
+| 108.10 µs | 0 / 0 | 0 | 0 / 0 | PASS |
+| 108.11 µs | 0 / 1 | 1 | 0 / 0 | FAIL |
+| 284.25 µs | 1 / 1 | 1 | 0 / 0 | FAIL |
+| 284.26 µs | 1 / 1 | 1 | 1 / 0 | FAIL |
+| 400.00 µs | 1 / 1 | 1 | 5,592 / 5,529 | FAIL |
+
+共归档 51 个独立压力点。上述两个切换点均在相邻的 10 ns UI 周期复跑。开始停顿时，左右采集 FIFO 水位分别为 1 和 22 个 64 位字。108.11 µs 用例中，右 FIFO 的溢出标记在开始后第 10,848 个 UI 周期出现，服务恢复到数据真正出队还有延迟。该用例的 1,920 个 UDP 包仍完整，错误由采集侧帧对拒绝检查检出。
+
+另以 1,000 UI 周期即 10 µs 为一周期，从同一位置重复暂停。每周期停 844 拍时三对帧均发布，左右缓存均命中。停 845 拍时两路采集仍无溢出，但分别出现 115,207、117,780 个预取未命中。停 880 拍时采集仍未溢出，881 拍时两侧各溢出 3 次。周期性停 800 拍的实测原生读写合计为 147.622 MB/s，停 850 拍时仍有 147.616 MB/s，但已错过显示行期限。吞吐量按实际 32 字节传输拍及测量区间计算。这些边界适用于所列图样、注入位置和模型仲裁，实板 DDR 服务时延仍需测量。[全部压力点逐项数据](../pds_prj/reports/modelsim/offline_bringup/stress.csv) · [生产尺寸测试台](../sim/tb_production_stress.v)
+
+### KEY4 在原生读写期间触发
+
+在板厂双 x16 模型上运行生产四 PLL 及原厂五 PLL 对照。先校准并读回数据，再于一次有效读返回或写地址接受后的 1.733 ns 断言板级复位，保持 2 µs。沿用真实 200/500 µs 等待，二次校准后才切换新数据图样。独立检查器从原生地址、长度、写选通、读数据及 RLAST 重建按地址的参考内容，另从两颗器件的外部引脚解码 RESET、CKE、MRS、ZQ 和 REF 命令。原厂 BIST 与存储模型的告警检查均参与判定。
+
+| 工程 / 复位时机 | 冷 / 热读回的不同地址数 | 同址新图样核对 | 原厂模型 ERROR | 严格退出码 |
+|---|---:|---:|---|---:|
+| 四 PLL / 读返回 | 58 / 61 | 58 | 2 次 tRFC | 1 |
+| 四 PLL / 写地址接受 | 61 / 61 | 61 | 2 次 tRFC，8 次 DQS/DQS_N 边沿 | 1 |
+| 板厂五 PLL / 写地址接受 | 61 / 61 | 61 | 2 次 tRFC | 1 |
+
+每个地址对应一个 256 位原生数据拍。四 PLL 两组均在最终 RESET 释放后约 500.468 µs 观察到 CKE 拉高，ZQ 到首个 REF 为 8.927136 µs。两颗器件各记录 16 个 REF，最大相邻间隔为 67.283784 µs，模型选择的上限为 70.200 µs。三组在首次校准前、后各有 92 条原厂存储模型 WARNING，完整原文随日志归档。
+
+四 PLL 写中断时，两颗模型在第一段 RESET 的置位和释放处均保留 `check_write_dqs_low=0000000300000003`，CKE 为低。释放后约 1.5 ns，各颗器件的等待标志清零并报告 DQS/DQS_N 缺沿。读中断对照在相同位置的等待标志为零。板厂写对照的低沿等待标志也为零。三组的 `tm_refresh` 均跨越第一段 RESET，释放后仍记着复位前的刷新时间。离线已定位这些模型消息的触发状态。KEY4 的实物恢复和运行中写事务的电气表现仍待验。[独立读回及引脚检查器](../pds_prj/diagnostics/check_warm_reset.py) · [原厂模型测试入口](../pds_prj/diagnostics/run_vendor_ddr_sim.py)
+
+### 实跑命令与反空测
+
+在工程根目录执行。原厂 DDR 专项使用本机 `MES50HP_v2.rar`。日志包按 `application`、`stress`、`warm` 保留运行输出及各测试的失败原因。
+
+```powershell
+.\sim\run_all_tests.ps1
+python -B sim/check_host_loopback.py
+.\sim\run_all_tests.ps1 -Test tb_production_stress -StallCycles 10810
+.\sim\run_all_tests.ps1 -Test tb_production_stress -StallCycles 10811
+.\sim\run_all_tests.ps1 -Test tb_production_stress -StallCycles 844 -StallPeriod 1000
+.\sim\run_all_tests.ps1 -Test tb_production_stress -StallCycles 845 -StallPeriod 1000
+.\sim\run_all_tests.ps1 -Test tb_warp_bilinear -Fault warp
+.\sim\run_all_tests.ps1 -Test tb_dp_color_blend -Fault blend
+python -B pds_prj/diagnostics/run_vendor_ddr_sim.py --warm-reset read
+python -B pds_prj/diagnostics/run_vendor_ddr_sim.py --warm-reset write
+python -B pds_prj/diagnostics/run_vendor_ddr_sim.py --oem --warm-reset write
+```
+
+标准回归的两个项目库均严格编译为 0 Errors、0 Warnings，七个测试台与四个 Python 工具通过。warp 注入在首像素报 8 LSB 偏差，blend 注入报 36 像素宽鬼影，两个入口均返回 1。另在只读日志副本翻转一个热复位后的读回数据位，检查器在原生地址 `0x808` 报错。延后一个 REF 后检出 70,500,241 ps 的刷新间隔，两次返回 1。对归档中的 `warm/board_read/vendor_run.log` 运行 `python -B pds_prj/diagnostics/check_warm_reset.py <日志路径> read` 可复查独立判据，附加 `--fault readback` 或 `--fault refresh-gap` 可重放这两次注入。
+
 ## 2026-11-22 整板 DDR 双角收敛
 
 PDS 2021.4-SP1.2 完整版 build 96435 在 MES50HP、PGL50H-6 FBG484 上完成 800 Mbit/s DDR3 整板的综合、映射、布局布线和双角 STA。正式 `-Scope board` 布线库的 SHA-256 为 `4d5bdebd8f61e398fd1f521c70ba2082376253b66552d996aa02ffa629d68c26`。两个工艺角的片内 setup、hold、recovery、removal 失败端点均为 0。五个 RGMII 输出在 MAC 端 ±0.500 ns 预算下有违例，整板状态为 `Some Constraints Violated.`。[正式 PDS 工程](../pds_prj/mes50hp_stitch.pds) · [97 个输入文件的离线 PDS 工程包](../pds_prj/reports/board/ddr_routed/mes50hp_pds_project.zip) · [正式入口原始报告](../pds_prj/reports/board/ddr_routed/production/pds_reports.zip)
