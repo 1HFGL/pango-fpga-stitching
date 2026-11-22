@@ -1,0 +1,99 @@
+{
+  "unconnected_original": {
+    "stage": "mes50hp_vendor_training_tqv0xdi_",
+    "waits": "nominal",
+    "native_marker": "DDR_VENDOR_FAIL DLL freeze reset connection at 10001.0 ps DLL_RST=1 sync.rst_n=z",
+    "physical_wrapper_sha256": "d1f0d0a75419fa4c6386aad3f8cf063c9f39bbf863b35e91b298a4ebda3bbd1f",
+    "elaboration_warnings": 17
+  },
+  "corrected_nominal": {
+    "stage": "mes50hp_vendor_training_rceavvi4",
+    "waits": "nominal",
+    "native_marker": "DDR_VENDOR_PASS writes=69 reads=34 known=34",
+    "physical_wrapper_sha256": "633d3f88a8055024d72e89a592978a76e55174c85b20c0f51e439d3623787316",
+    "elaboration_warnings": 17,
+    "calibration_ps": 1515149454,
+    "pre_memory_warnings": 92,
+    "post_memory_warnings": 0,
+    "dll_samples": 150797,
+    "dll_reset_assertions": 1,
+    "natural_freeze_rises": 0
+  },
+  "corrected_accelerated": {
+    "stage": "mes50hp_vendor_training_0p3gkjbp",
+    "waits": "accelerated",
+    "native_marker": "DDR_VENDOR_PASS writes=69 reads=34 known=34",
+    "physical_wrapper_sha256": "633d3f88a8055024d72e89a592978a76e55174c85b20c0f51e439d3623787316",
+    "elaboration_warnings": 17,
+    "calibration_ps": 128040654,
+    "pre_memory_warnings": 100,
+    "post_memory_warnings": 0,
+    "dll_samples": 12197,
+    "dll_reset_assertions": 1,
+    "natural_freeze_rises": 0
+  },
+  "freeze_pulse_after_bist": {
+    "stage": "mes50hp_vendor_training_1_3k49fx",
+    "waits": "accelerated",
+    "native_marker": "DDR_VENDOR_PASS writes=69 reads=34 known=34",
+    "physical_wrapper_sha256": "633d3f88a8055024d72e89a592978a76e55174c85b20c0f51e439d3623787316",
+    "elaboration_warnings": 17,
+    "calibration_ps": 128040654,
+    "pre_memory_warnings": 100,
+    "post_memory_warnings": 0,
+    "dll_samples": 12197,
+    "dll_reset_assertions": 1,
+    "natural_freeze_rises": 0,
+    "injected_after_bist": {
+      "latency_cycles": 2,
+      "asynchronous_clear": true
+    }
+  },
+  "production_nominal": {
+    "stage": "mes50hp_vendor_training_5xbg59w9",
+    "waits": "nominal",
+    "native_marker": "DDR_VENDOR_PASS writes=69 reads=34 known=34",
+    "physical_wrapper_sha256": "7c13c1c35e860ea00af3cb08202150e47bcc9ab462f2450404ce0b213a5f2194",
+    "elaboration_warnings": 17,
+    "calibration_ps": 1515149454,
+    "pre_memory_warnings": 92,
+    "post_memory_warnings": 0,
+    "dll_samples": 150797,
+    "dll_reset_assertions": 1,
+    "natural_freeze_rises": 0,
+    "phase_checked_cycles": 150871,
+    "dqs_release_raw_to_slice_ps": [
+      0,
+      0
+    ],
+    "training_release_raw_to_slice_ps": [
+      15012,
+      15012
+    ]
+  },
+  "production_freeze_pulse_after_bist": {
+    "stage": "mes50hp_vendor_training_smc6yf6a",
+    "waits": "accelerated",
+    "native_marker": "DDR_VENDOR_PASS writes=69 reads=34 known=34",
+    "physical_wrapper_sha256": "7c13c1c35e860ea00af3cb08202150e47bcc9ab462f2450404ce0b213a5f2194",
+    "elaboration_warnings": 17,
+    "calibration_ps": 128040654,
+    "pre_memory_warnings": 100,
+    "post_memory_warnings": 0,
+    "dll_samples": 12197,
+    "dll_reset_assertions": 1,
+    "natural_freeze_rises": 0,
+    "injected_after_bist": {
+      "latency_cycles": 2,
+      "asynchronous_clear": true
+    }
+  },
+  "production_early_training_release": {
+    "stage": "mes50hp_vendor_training_whn832c3",
+    "waits": "accelerated",
+    "native_marker": "DDR_VENDOR_FAIL training reset phase",
+    "physical_wrapper_sha256": "c2dfa025d65fcc09941a4fceab4da89880dc0de0e9d2dc471795fec243a7e7c7",
+    "elaboration_warnings": 17,
+    "fault_time_ps": 22125991
+  }
+}

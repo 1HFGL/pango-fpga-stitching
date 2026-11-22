@@ -1,0 +1,27 @@
+# Gray-pointer launch flops to the first synchronizer stage only.
+# Limit absolute data flight and intra-bus skew below the fastest FIFO clock period.
+
+set_max_delay -datapath_only -from [get_cells {core.u_ddr3_frame_hub.capture_l.buffer_mem.wg[*]}] -to [get_cells {core.u_ddr3_frame_hub.capture_l.buffer_mem.ws1[*]}] 8.000
+set_max_skew -from [get_cells {core.u_ddr3_frame_hub.capture_l.buffer_mem.wg[*]}] -to [get_cells {core.u_ddr3_frame_hub.capture_l.buffer_mem.ws1[*]}] 4.000
+set_max_delay -datapath_only -from [get_cells {core.u_ddr3_frame_hub.capture_l.buffer_mem.rg[*]}] -to [get_cells {core.u_ddr3_frame_hub.capture_l.buffer_mem.rs1[*]}] 8.000
+set_max_skew -from [get_cells {core.u_ddr3_frame_hub.capture_l.buffer_mem.rg[*]}] -to [get_cells {core.u_ddr3_frame_hub.capture_l.buffer_mem.rs1[*]}] 4.000
+
+set_max_delay -datapath_only -from [get_cells {core.u_ddr3_frame_hub.capture_r.buffer_mem.wg[*]}] -to [get_cells {core.u_ddr3_frame_hub.capture_r.buffer_mem.ws1[*]}] 8.000
+set_max_skew -from [get_cells {core.u_ddr3_frame_hub.capture_r.buffer_mem.wg[*]}] -to [get_cells {core.u_ddr3_frame_hub.capture_r.buffer_mem.ws1[*]}] 4.000
+set_max_delay -datapath_only -from [get_cells {core.u_ddr3_frame_hub.capture_r.buffer_mem.rg[*]}] -to [get_cells {core.u_ddr3_frame_hub.capture_r.buffer_mem.rs1[*]}] 8.000
+set_max_skew -from [get_cells {core.u_ddr3_frame_hub.capture_r.buffer_mem.rg[*]}] -to [get_cells {core.u_ddr3_frame_hub.capture_r.buffer_mem.rs1[*]}] 4.000
+
+set_max_delay -datapath_only -from [get_cells {core.u_ddr3_frame_hub.fetch_l.buffer_mem.wg[*]}] -to [get_cells {core.u_ddr3_frame_hub.fetch_l.buffer_mem.ws1[*]}] 8.000
+set_max_skew -from [get_cells {core.u_ddr3_frame_hub.fetch_l.buffer_mem.wg[*]}] -to [get_cells {core.u_ddr3_frame_hub.fetch_l.buffer_mem.ws1[*]}] 4.000
+set_max_delay -datapath_only -from [get_cells {core.u_ddr3_frame_hub.fetch_l.buffer_mem.rg[*]}] -to [get_cells {core.u_ddr3_frame_hub.fetch_l.buffer_mem.rs1[*]}] 8.000
+set_max_skew -from [get_cells {core.u_ddr3_frame_hub.fetch_l.buffer_mem.rg[*]}] -to [get_cells {core.u_ddr3_frame_hub.fetch_l.buffer_mem.rs1[*]}] 4.000
+
+set_max_delay -datapath_only -from [get_cells {core.u_ddr3_frame_hub.fetch_r.buffer_mem.wg[*]}] -to [get_cells {core.u_ddr3_frame_hub.fetch_r.buffer_mem.ws1[*]}] 8.000
+set_max_skew -from [get_cells {core.u_ddr3_frame_hub.fetch_r.buffer_mem.wg[*]}] -to [get_cells {core.u_ddr3_frame_hub.fetch_r.buffer_mem.ws1[*]}] 4.000
+set_max_delay -datapath_only -from [get_cells {core.u_ddr3_frame_hub.fetch_r.buffer_mem.rg[*]}] -to [get_cells {core.u_ddr3_frame_hub.fetch_r.buffer_mem.rs1[*]}] 8.000
+set_max_skew -from [get_cells {core.u_ddr3_frame_hub.fetch_r.buffer_mem.rg[*]}] -to [get_cells {core.u_ddr3_frame_hub.fetch_r.buffer_mem.rs1[*]}] 4.000
+
+set_max_delay -datapath_only -from [get_cells {core.u_calib_param_reg.commands.wg[*]}] -to [get_cells {core.u_calib_param_reg.commands.ws1[*]}] 16.000
+set_max_skew -from [get_cells {core.u_calib_param_reg.commands.wg[*]}] -to [get_cells {core.u_calib_param_reg.commands.ws1[*]}] 8.000
+set_max_delay -datapath_only -from [get_cells {core.u_calib_param_reg.commands.rg[*]}] -to [get_cells {core.u_calib_param_reg.commands.rs1[*]}] 16.000
+set_max_skew -from [get_cells {core.u_calib_param_reg.commands.rg[*]}] -to [get_cells {core.u_calib_param_reg.commands.rs1[*]}] 8.000

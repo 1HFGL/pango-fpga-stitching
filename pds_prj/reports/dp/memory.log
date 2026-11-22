@@ -1,0 +1,40 @@
+--------------------------------------------------------------------------------------------------------------------------------------------
+Detailed RTL Component Info :
+-----Module Name :
+                    dp_seam_finder
+
+-----RAMs :
+            1K Bit    (128 x 10 bit)          RAMs := 1
+            1K Bit    (128 x 11 bit)          RAMs := 1
+            2K Bit    (128 x 18 bit)          RAMs := 2
+            2K Bit    (256 x 11 bit)          RAMs := 1
+            64K Bit    (32768 x 2 bit)          RAMs := 1
+
+Distributed RAM and Block RAM: Final Mapping Report
+|-------------------|------------------------|-------------------|-------------------|-------------------|-------------------|
+| Inst Name         | Size (Depth x Width)   | Write_Mode_A      | Write_Mode_B      | Ram_Mode          | Primitives        |
+|-------------------|------------------------|-------------------|-------------------|-------------------|-------------------|
+| cell_energy       | 128 x 10               |                   |                   |                   |                   |
+| cell_energy       | 128 x 10               | NORMAL_WRITE      | NORMAL_WRITE      | SIMPLE_DUAL_PORT  | GTP_DRM9K         |
+|-------------------|------------------------|-------------------|-------------------|-------------------|-------------------|
+| cost              | 128 x 18               |                   |                   |                   |                   |
+| cost              | 128 x 18               | NORMAL_WRITE      | NORMAL_WRITE      | SIMPLE_DUAL_PORT  | GTP_DRM9K         |
+|-------------------|------------------------|-------------------|-------------------|-------------------|-------------------|
+| cost_1            | 128 x 18               |                   |                   |                   |                   |
+| cost_1            | 128 x 18               | NORMAL_WRITE      | NORMAL_WRITE      | SIMPLE_DUAL_PORT  | GTP_DRM9K         |
+|-------------------|------------------------|-------------------|-------------------|-------------------|-------------------|
+| predecessor       | 32 K x 2               |                   |                   |                   |                   |
+| predecessor_0_0   | 16 K x 1               | NORMAL_WRITE      | NORMAL_WRITE      | SIMPLE_DUAL_PORT  | GTP_DRM18K        |
+| predecessor_0_1   | 16 K x 1               | NORMAL_WRITE      | NORMAL_WRITE      | SIMPLE_DUAL_PORT  | GTP_DRM18K        |
+| predecessor_1_0   | 16 K x 1               | NORMAL_WRITE      | NORMAL_WRITE      | SIMPLE_DUAL_PORT  | GTP_DRM18K        |
+| predecessor_1_1   | 16 K x 1               | NORMAL_WRITE      | NORMAL_WRITE      | SIMPLE_DUAL_PORT  | GTP_DRM18K        |
+|-------------------|------------------------|-------------------|-------------------|-------------------|-------------------|
+| seam              | 256 x 11               |                   |                   |                   |                   |
+| seam              | 256 x 11               | NORMAL_WRITE      | NORMAL_WRITE      | SIMPLE_DUAL_PORT  | GTP_DRM9K         |
+|-------------------|------------------------|-------------------|-------------------|-------------------|-------------------|
+| upper             | 128 x 11               |                   |                   |                   |                   |
+| upper             | 128 x 11               | NORMAL_WRITE      | NORMAL_WRITE      | SIMPLE_DUAL_PORT  | GTP_DRM9K         |
+|-------------------|------------------------|-------------------|-------------------|-------------------|-------------------|
+
+--------------------------------------------------------------------------------------------------------------------------------------------
+

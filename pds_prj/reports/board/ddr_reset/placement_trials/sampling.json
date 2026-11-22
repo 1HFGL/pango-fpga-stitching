@@ -1,0 +1,40 @@
+{
+  "direct": {
+    "strict_exit": 0,
+    "nominal_samples": 76614,
+    "nominal_different": 0,
+    "independent_cases": 32,
+    "cases_with_mismatch": 0,
+    "injection_ref_samples": 360,
+    "eligible_ref_samples": 360,
+    "high_samples": 40,
+    "receiver_differences": 0,
+    "real_ui_period_ps": 10008,
+    "writes": 69,
+    "reads_known": 34
+  },
+  "midcycle": {
+    "strict_exit": 1,
+    "nominal_samples": 76614,
+    "nominal_different": 258,
+    "independent_cases": 32,
+    "cases_with_mismatch": 12,
+    "injection_ref_samples": 360,
+    "eligible_ref_samples": 360,
+    "high_samples": 40,
+    "receiver_differences": 120,
+    "real_ui_period_ps": 10008,
+    "writes": 69,
+    "reads_known": 34
+  },
+  "direct_sequential": {
+    "strict_exit": 1,
+    "timeout_at_ps": 5000000000,
+    "pll_lock_at_timeout": "00"
+  },
+  "midcycle_sequential": {
+    "strict_exit": 1,
+    "timeout_at_ps": 5000000000,
+    "pll_lock_at_timeout": "00"
+  }
+}

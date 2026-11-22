@@ -1,0 +1,94 @@
+{
+  "rising": {
+    "stage": "mes50hp_ref_release_ref_pos_h9uaeyph",
+    "routed_sha256": "bf1df80cf5837f26478f0fe8b811a14371cb4f2c7baa0d9adc5484b23189b98c",
+    "corners": {
+      "Slow_Setup": {
+        "worst_ns": -0.394,
+        "failing_endpoints": 5
+      },
+      "Slow_Hold": {
+        "worst_ns": -0.405,
+        "failing_endpoints": 5
+      },
+      "Slow_Recovery": {
+        "worst_ns": -4.951,
+        "failing_endpoints": 8
+      },
+      "Slow_Removal": {
+        "worst_ns": -4.878,
+        "failing_endpoints": 25
+      },
+      "Fast_Setup": {
+        "worst_ns": -0.255,
+        "failing_endpoints": 5
+      },
+      "Fast_Hold": {
+        "worst_ns": -0.232,
+        "failing_endpoints": 5
+      },
+      "Fast_Recovery": {
+        "worst_ns": -3.311,
+        "failing_endpoints": 8
+      },
+      "Fast_Removal": {
+        "worst_ns": -2.913,
+        "failing_endpoints": 8
+      }
+    },
+    "model": {
+      "exit_code": 1,
+      "result": "DDC reset released without confirmed gate and three low clocks",
+      "time_ps": 10000,
+      "log_dir": "mes50hp_vendor_training_e0qd8n9b"
+    }
+  },
+  "falling": {
+    "stage": "mes50hp_ref_release_ref_neg_7n1vwgvn",
+    "routed_sha256": "21f99bdc2038c5b8a1996ac250b5c707d542fc9fc09997c805b49a5339a19964",
+    "corners": {
+      "Slow_Setup": {
+        "worst_ns": -0.394,
+        "failing_endpoints": 5
+      },
+      "Slow_Hold": {
+        "worst_ns": -0.405,
+        "failing_endpoints": 5
+      },
+      "Slow_Recovery": {
+        "worst_ns": -4.967,
+        "failing_endpoints": 8
+      },
+      "Slow_Removal": {
+        "worst_ns": -4.715,
+        "failing_endpoints": 21
+      },
+      "Fast_Setup": {
+        "worst_ns": -0.255,
+        "failing_endpoints": 5
+      },
+      "Fast_Hold": {
+        "worst_ns": -0.232,
+        "failing_endpoints": 5
+      },
+      "Fast_Recovery": {
+        "worst_ns": -3.239,
+        "failing_endpoints": 8
+      },
+      "Fast_Removal": {
+        "worst_ns": -2.795,
+        "failing_endpoints": 2
+      }
+    },
+    "model": {
+      "exit_code": 0,
+      "result": "69 writes, 34 known reads",
+      "restarts": [
+        "5122510",
+        "143312",
+        "139000"
+      ],
+      "log_dir": "mes50hp_vendor_training_t3qci2j7"
+    }
+  }
+}

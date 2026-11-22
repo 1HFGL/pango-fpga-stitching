@@ -1,0 +1,25 @@
+{
+  "routed_sha256": "46b1e87d570581a0f9964378ad98067e98a87bb13e47bfda9608ffe6ddb205a1",
+  "groups": {
+    "ddc": {
+      "checks": 160,
+      "sites": 8,
+      "corners": {
+        "Slow_Recovery": -5099,
+        "Slow_Removal": -108,
+        "Fast_Recovery": -3242,
+        "Fast_Removal": 246
+      }
+    },
+    "iserdes": {
+      "checks": 128,
+      "sites": 32,
+      "corners": {
+        "Slow_Recovery": 6698,
+        "Slow_Removal": -4321,
+        "Fast_Recovery": 7146,
+        "Fast_Removal": -2590
+      }
+    }
+  }
+}

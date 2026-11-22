@@ -1,0 +1,446 @@
+{
+  "device": "PGL50H-6 FBG484",
+  "models": "2021.4-SP1.2 full build 96435",
+  "source_budget_ns": [
+    -0.5,
+    0.5
+  ],
+  "calibration_routes": 10,
+  "pin_combinations": 500,
+  "mixed_paths_checked": 80,
+  "mixed_max_error_ps": 0,
+  "measurements": {
+    "12_FAST": {
+      "native_wns_ps": {
+        "slow_max": -556,
+        "slow_min": -213,
+        "fast_max": -364,
+        "fast_min": -32
+      },
+      "native_pass_of_40": 9,
+      "pin_settings": {
+        "eth_tx_ctl": "12_FAST",
+        "eth_txc": "12_FAST",
+        "eth_txd[0]": "12_FAST",
+        "eth_txd[1]": "12_FAST",
+        "eth_txd[2]": "12_FAST",
+        "eth_txd[3]": "12_FAST"
+      },
+      "routed_sha256": "8c1448cf6ffef4cb98c1fd4d01ac221520848bcf95af28daf3acbe5242d3f66e",
+      "clock_site": "USCM_84_113/CLK_USCM"
+    },
+    "12_SLOW": {
+      "native_wns_ps": {
+        "slow_max": -566,
+        "slow_min": -220,
+        "fast_max": -369,
+        "fast_min": -37
+      },
+      "native_pass_of_40": 9,
+      "pin_settings": {
+        "eth_tx_ctl": "12_SLOW",
+        "eth_txc": "12_SLOW",
+        "eth_txd[0]": "12_SLOW",
+        "eth_txd[1]": "12_SLOW",
+        "eth_txd[2]": "12_SLOW",
+        "eth_txd[3]": "12_SLOW"
+      },
+      "routed_sha256": "6eea84b107bb54a99f293b316182dcb30d8842fa938d2688b512d8a1c34fb622",
+      "clock_site": "USCM_84_113/CLK_USCM"
+    },
+    "16_FAST": {
+      "native_wns_ps": {
+        "slow_max": -551,
+        "slow_min": -222,
+        "fast_max": -406,
+        "fast_min": -74
+      },
+      "native_pass_of_40": 5,
+      "pin_settings": {
+        "eth_tx_ctl": "16_FAST",
+        "eth_txc": "16_FAST",
+        "eth_txd[0]": "16_FAST",
+        "eth_txd[1]": "16_FAST",
+        "eth_txd[2]": "16_FAST",
+        "eth_txd[3]": "16_FAST"
+      },
+      "routed_sha256": "0fbd7bb87185203aac7ccb5595f802be95c248376533432417165ee6478133ea",
+      "clock_site": "USCM_84_113/CLK_USCM"
+    },
+    "16_SLOW": {
+      "native_wns_ps": {
+        "slow_max": -581,
+        "slow_min": -252,
+        "fast_max": -401,
+        "fast_min": -69
+      },
+      "native_pass_of_40": 5,
+      "pin_settings": {
+        "eth_tx_ctl": "16_SLOW",
+        "eth_txc": "16_SLOW",
+        "eth_txd[0]": "16_SLOW",
+        "eth_txd[1]": "16_SLOW",
+        "eth_txd[2]": "16_SLOW",
+        "eth_txd[3]": "16_SLOW"
+      },
+      "routed_sha256": "19a8c334ac230aa0cf85b229e72dfcc25887251c22c4557c9d24ff99857216c9",
+      "clock_site": "USCM_84_113/CLK_USCM"
+    },
+    "24_FAST": {
+      "native_wns_ps": {
+        "slow_max": -591,
+        "slow_min": -262,
+        "fast_max": -441,
+        "fast_min": -109
+      },
+      "native_pass_of_40": 5,
+      "pin_settings": {
+        "eth_tx_ctl": "24_FAST",
+        "eth_txc": "24_FAST",
+        "eth_txd[0]": "24_FAST",
+        "eth_txd[1]": "24_FAST",
+        "eth_txd[2]": "24_FAST",
+        "eth_txd[3]": "24_FAST"
+      },
+      "routed_sha256": "cbbdfa81097bf76a779791d184bd881c33f43921826494f601745454ea678748",
+      "clock_site": "USCM_84_113/CLK_USCM"
+    },
+    "24_SLOW": {
+      "native_wns_ps": {
+        "slow_max": -608,
+        "slow_min": -279,
+        "fast_max": -471,
+        "fast_min": -139
+      },
+      "native_pass_of_40": 5,
+      "pin_settings": {
+        "eth_tx_ctl": "24_SLOW",
+        "eth_txc": "24_SLOW",
+        "eth_txd[0]": "24_SLOW",
+        "eth_txd[1]": "24_SLOW",
+        "eth_txd[2]": "24_SLOW",
+        "eth_txd[3]": "24_SLOW"
+      },
+      "routed_sha256": "b5200625ed3ffc8799540b09796af8eab7297106bb8c05edd0c7c999b82656fc",
+      "clock_site": "USCM_84_113/CLK_USCM"
+    },
+    "4_FAST": {
+      "native_wns_ps": {
+        "slow_max": -779,
+        "slow_min": -388,
+        "fast_max": -442,
+        "fast_min": -79
+      },
+      "native_pass_of_40": 4,
+      "pin_settings": {
+        "eth_tx_ctl": "4_FAST",
+        "eth_txc": "4_FAST",
+        "eth_txd[0]": "4_FAST",
+        "eth_txd[1]": "4_FAST",
+        "eth_txd[2]": "4_FAST",
+        "eth_txd[3]": "4_FAST"
+      },
+      "routed_sha256": "9dae6e21d9b4fc403e6df556beca65bc25a183fa95f793ddb819a1f4636eb209",
+      "clock_site": "USCM_84_113/CLK_USCM"
+    },
+    "4_SLOW": {
+      "native_wns_ps": {
+        "slow_max": -777,
+        "slow_min": -386,
+        "fast_max": -461,
+        "fast_min": -98
+      },
+      "native_pass_of_40": 4,
+      "pin_settings": {
+        "eth_tx_ctl": "4_SLOW",
+        "eth_txc": "4_SLOW",
+        "eth_txd[0]": "4_SLOW",
+        "eth_txd[1]": "4_SLOW",
+        "eth_txd[2]": "4_SLOW",
+        "eth_txd[3]": "4_SLOW"
+      },
+      "routed_sha256": "1e096ed8e34a751c29d3cb616839c141686837966eea719ecc23cb7177d28660",
+      "clock_site": "USCM_84_113/CLK_USCM"
+    },
+    "8_FAST": {
+      "native_wns_ps": {
+        "slow_max": -644,
+        "slow_min": -253,
+        "fast_max": -363,
+        "fast_min": -31
+      },
+      "native_pass_of_40": 9,
+      "pin_settings": {
+        "eth_tx_ctl": "8_FAST",
+        "eth_txc": "8_FAST",
+        "eth_txd[0]": "8_FAST",
+        "eth_txd[1]": "8_FAST",
+        "eth_txd[2]": "8_FAST",
+        "eth_txd[3]": "8_FAST"
+      },
+      "routed_sha256": "80dd3237040496f5c2091b0f2578066670165cc68f7465f766d24dcb27020627",
+      "clock_site": "USCM_84_113/CLK_USCM"
+    },
+    "8_SLOW": {
+      "native_wns_ps": {
+        "slow_max": -632,
+        "slow_min": -246,
+        "fast_max": -379,
+        "fast_min": -47
+      },
+      "native_pass_of_40": 9,
+      "pin_settings": {
+        "eth_tx_ctl": "8_SLOW",
+        "eth_txc": "8_SLOW",
+        "eth_txd[0]": "8_SLOW",
+        "eth_txd[1]": "8_SLOW",
+        "eth_txd[2]": "8_SLOW",
+        "eth_txd[3]": "8_SLOW"
+      },
+      "routed_sha256": "e3fef524d3a8fd03781b24011b25fcbc315527b880fbdf986d496d490a8a50df",
+      "clock_site": "USCM_84_113/CLK_USCM"
+    },
+    "mixed": {
+      "native_wns_ps": {
+        "slow_max": -1194,
+        "slow_min": -169,
+        "fast_max": -837,
+        "fast_min": -18
+      },
+      "native_pass_of_40": 11,
+      "pin_settings": {
+        "eth_tx_ctl": "24_SLOW",
+        "eth_txc": "16_FAST",
+        "eth_txd[0]": "4_SLOW",
+        "eth_txd[1]": "8_FAST",
+        "eth_txd[2]": "12_SLOW",
+        "eth_txd[3]": "16_FAST"
+      },
+      "routed_sha256": "6b3e492f7b045a87c1b99dbb03493bc139771e1a65eb71405f7eaa80289875a2",
+      "clock_site": "USCM_84_113/CLK_USCM"
+    },
+    "winner": {
+      "native_wns_ps": {
+        "slow_max": -375,
+        "slow_min": -380,
+        "fast_max": -196,
+        "fast_min": -201
+      },
+      "native_pass_of_40": 0,
+      "pin_settings": {
+        "eth_tx_ctl": "12_FAST",
+        "eth_txc": "8_SLOW",
+        "eth_txd[0]": "12_SLOW",
+        "eth_txd[1]": "16_FAST",
+        "eth_txd[2]": "16_FAST",
+        "eth_txd[3]": "12_FAST"
+      },
+      "routed_sha256": "2013f660a0013977e233cb41fd3e0d5085e77acb9d373bf9f188c215bffd59d5",
+      "clock_site": "USCM_84_113/CLK_USCM"
+    },
+    "board_direct": {
+      "native_wns_ps": {
+        "slow_max": -375,
+        "slow_min": -380,
+        "fast_max": -196,
+        "fast_min": -201
+      },
+      "native_pass_of_40": 0,
+      "pin_settings": {
+        "eth_tx_ctl": "12_FAST",
+        "eth_txc": "8_SLOW",
+        "eth_txd[0]": "12_SLOW",
+        "eth_txd[1]": "16_FAST",
+        "eth_txd[2]": "16_FAST",
+        "eth_txd[3]": "12_FAST"
+      },
+      "routed_sha256": "9b585220984d358ec77071364ba53f773c4ef54d71099cf273e5455310f99ebb",
+      "clock_site": "USCM_84_115/CLK_USCM",
+      "whole_board": {
+        "slow_setup": {
+          "all_ns": -0.375,
+          "other_ns": 0.327,
+          "other_failing_endpoints": 0
+        },
+        "slow_hold": {
+          "all_ns": -0.38,
+          "other_ns": 0.147,
+          "other_failing_endpoints": 0
+        },
+        "slow_recovery": {
+          "all_ns": 0.109,
+          "other_ns": 0.109,
+          "other_failing_endpoints": 0
+        },
+        "slow_removal": {
+          "all_ns": 0.088,
+          "other_ns": 0.088,
+          "other_failing_endpoints": 0
+        },
+        "fast_setup": {
+          "all_ns": -0.196,
+          "other_ns": 1.412,
+          "other_failing_endpoints": 0
+        },
+        "fast_hold": {
+          "all_ns": -0.201,
+          "other_ns": 0.106,
+          "other_failing_endpoints": 0
+        },
+        "fast_recovery": {
+          "all_ns": 0.122,
+          "other_ns": 0.122,
+          "other_failing_endpoints": 0
+        },
+        "fast_removal": {
+          "all_ns": 0.327,
+          "other_ns": 0.327,
+          "other_failing_endpoints": 0
+        }
+      },
+      "status": "Some Constraints Violated.",
+      "reset_sim_rises": [
+        2,
+        12
+      ]
+    },
+    "board_gated": {
+      "native_wns_ps": {
+        "slow_max": -375,
+        "slow_min": -380,
+        "fast_max": -196,
+        "fast_min": -201
+      },
+      "native_pass_of_40": 0,
+      "pin_settings": {
+        "eth_tx_ctl": "12_FAST",
+        "eth_txc": "8_SLOW",
+        "eth_txd[0]": "12_SLOW",
+        "eth_txd[1]": "16_FAST",
+        "eth_txd[2]": "16_FAST",
+        "eth_txd[3]": "12_FAST"
+      },
+      "routed_sha256": "bf99dcc537a526367f6c12e692ec7e43fb98ee562490db08977cb6b80b40f39c",
+      "clock_site": "USCM_84_115/CLK_USCM",
+      "whole_board": {
+        "slow_setup": {
+          "all_ns": -0.375,
+          "other_ns": 0.018,
+          "other_failing_endpoints": 0
+        },
+        "slow_hold": {
+          "all_ns": -0.38,
+          "other_ns": 0.025,
+          "other_failing_endpoints": 0
+        },
+        "slow_recovery": {
+          "all_ns": -0.057,
+          "other_ns": -0.057,
+          "other_failing_endpoints": 1
+        },
+        "slow_removal": {
+          "all_ns": 0.091,
+          "other_ns": 0.091,
+          "other_failing_endpoints": 0
+        },
+        "fast_setup": {
+          "all_ns": -0.196,
+          "other_ns": 1.266,
+          "other_failing_endpoints": 0
+        },
+        "fast_hold": {
+          "all_ns": -0.201,
+          "other_ns": 0.019,
+          "other_failing_endpoints": 0
+        },
+        "fast_recovery": {
+          "all_ns": 0.122,
+          "other_ns": 0.122,
+          "other_failing_endpoints": 0
+        },
+        "fast_removal": {
+          "all_ns": 0.333,
+          "other_ns": 0.333,
+          "other_failing_endpoints": 0
+        }
+      },
+      "status": "Some Constraints Violated.",
+      "reset_sim_rises": [
+        1,
+        0
+      ]
+    },
+    "board_async_gate": {
+      "native_wns_ps": {
+        "slow_max": 1041,
+        "slow_min": -2312,
+        "fast_max": 750,
+        "fast_min": -1506
+      },
+      "native_pass_of_40": 20,
+      "pin_settings": {
+        "eth_tx_ctl": "12_FAST",
+        "eth_txc": "8_SLOW",
+        "eth_txd[0]": "12_SLOW",
+        "eth_txd[1]": "16_FAST",
+        "eth_txd[2]": "16_FAST",
+        "eth_txd[3]": "12_FAST"
+      },
+      "routed_sha256": "6f08072a98013ce1796d337459608f9cd9fee6e98e7da897bac650f2938071b1",
+      "clock_site": "USCM_84_115/CLK_USCM",
+      "whole_board": {
+        "slow_setup": {
+          "all_ns": -0.026,
+          "other_ns": -0.026,
+          "other_failing_endpoints": 2
+        },
+        "slow_hold": {
+          "all_ns": -2.312,
+          "other_ns": 0.144,
+          "other_failing_endpoints": 0
+        },
+        "slow_recovery": {
+          "all_ns": 0.109,
+          "other_ns": 0.109,
+          "other_failing_endpoints": 0
+        },
+        "slow_removal": {
+          "all_ns": 0.088,
+          "other_ns": 0.088,
+          "other_failing_endpoints": 0
+        },
+        "fast_setup": {
+          "all_ns": 0.75,
+          "other_ns": 1.259,
+          "other_failing_endpoints": 0
+        },
+        "fast_hold": {
+          "all_ns": -1.506,
+          "other_ns": 0.104,
+          "other_failing_endpoints": 0
+        },
+        "fast_recovery": {
+          "all_ns": 0.122,
+          "other_ns": 0.122,
+          "other_failing_endpoints": 0
+        },
+        "fast_removal": {
+          "all_ns": 0.331,
+          "other_ns": 0.331,
+          "other_failing_endpoints": 0
+        }
+      },
+      "status": "Some Constraints Violated.",
+      "reset_sim_rises": [
+        0,
+        0
+      ]
+    }
+  },
+  "production_image_updated": false,
+  "application_regression": {
+    "warp_fault_exit": 1,
+    "blend_fault_exit": 1,
+    "normal_exit": 0
+  }
+}

@@ -1,0 +1,13 @@
+case,measured_contract,routed_sha256,native_status,setup_slow_ns,hold_slow_ns,setup_fast_ns,hold_fast_ns
+uniform_4,MAC TskewT +/-0.5ns,a1361151aa68228ca511b6b8a6ba73edb484ac5c27949557c535d4cb51239d0b,Some Constraints Violated.,-0.709,-0.628,-0.349,-0.279
+uniform_8,MAC TskewT +/-0.5ns,0092b60335f952b572e848d5eb5401d6dd5a648315b2946b73d0a2ba32f69bdf,Some Constraints Violated.,-0.574,-0.493,-0.256,-0.194
+uniform_12,MAC TskewT +/-0.5ns,057a6fb795fbca149cf9d70bc2f9ffb8af0fbfd6eb8bc693d27e2e8944f3f814,Some Constraints Violated.,-0.472,-0.391,-0.257,-0.195
+uniform_16,MAC TskewT +/-0.5ns,4a8247ea5bfbba558efdbed0f995be3aa40a21936b2f3811c42b3e6acb3c2eaf,Some Constraints Violated.,-0.448,-0.377,-0.299,-0.237
+uniform_24,MAC TskewT +/-0.5ns,1be9a99231f393a4f5a2dce5334ff35a35a7ce65ef96fea64685b066121e9d7c,Some Constraints Violated.,-0.472,-0.415,-0.334,-0.272
+direct_global_16,MAC TskewT +/-0.5ns,7a334996ab25ca27a3fa9b2508a8a0ddfe89fdd657e5819d8d475a9a9dcb4b44,Some Constraints Violated.,-0.551,-0.222,-0.406,-0.074
+mixed_txc_8,MAC TskewT +/-0.5ns,fcc9d547645358d05b6ed5f656c65a6619adaad8cd438216f2ec78cc5cb6d4fd,Some Constraints Violated.,-0.979,-0.615,-0.555,-0.343
+mixed_txc_16,MAC TskewT +/-0.5ns,91da740eead553c4abeacd02d76368e489966bf5ec639f5ea7736105fc753790,Some Constraints Violated.,-1.112,-0.353,-0.750,-0.191
+phy_receiver_1ns,RTL8211E receiver 1ns,7320fa1919e63851028726e45e097652b1f60b9ec503bde0d622b4d14390caa4,All Constraints Met.,0.051,0.110,0.195,0.274
+slew_all,MAC TskewT +/-0.5ns,46a78f94a9675ce7301927ae92c6eb0eb5da45b0531403815200685587777666,Some Constraints Violated.,-0.462,-0.405,-0.294,-0.232
+slew_clock,MAC TskewT +/-0.5ns,bedae471ed0784f048a637f4c5e870d7b6ca439696c663c5888fb061a55cb867,Some Constraints Violated.,-0.394,-0.443,-0.255,-0.276
+slew_data,MAC TskewT +/-0.5ns,f27eab574182dd440ba0b28351316178b8651a5aa5ddf3fc2f092ed476fa6212,Some Constraints Violated.,-0.516,-0.339,-0.338,-0.193

@@ -1,0 +1,100 @@
+port,ball,schematic_signal,native_diagnostic
+cam_l_rst_n,W10,CAM1_REST / pin 12 / EX_IO_15P,Timing-4087
+cam_l_scl,Y11,CAM1_SCL / pin 6 / EX_IO_9P,Timing-4087
+cam_l_sda,Y13,CAM1_SDA / pin 4 / EX_IO_11P,Timing-4086 | Timing-4087
+cam_r_rst_n,AB4,CAM2_REST / pin 35 / EX_IO_1N,Timing-4087
+cam_r_scl,V9,CAM2_SCL / pin 23 / EX_IO_17N,Timing-4087
+cam_r_sda,T10,CAM2_SDA / pin 20 / EX_IO_14P,Timing-4086 | Timing-4087
+eth_rst_n,B20,RSTN,Timing-4087
+hdmi_i2c_scl,P17,HDMI_TX_SCL,Timing-4087
+hdmi_i2c_sda,P18,HDMI_TX_SDA,Timing-4086 | Timing-4087
+hdmi_rst_n,R17,HD_TX_RSTN,Timing-4087
+key_n[0],K18,KEY1,Timing-4086
+key_n[1],L15,KEY2,Timing-4086
+key_n[2],J17,KEY3,Timing-4086
+led[0],B2,LED1,Timing-4087
+led[1],A2,LED2,Timing-4087
+led[2],B3,LED3,Timing-4087
+led[3],A3,LED4,Timing-4087
+led[4],C5,LED5,Timing-4087
+led[5],A5,LED6,Timing-4087
+led[6],F7,LED7,Timing-4087
+led[7],F8,LED8,Timing-4087
+mem_a[0],N6,ddr3_addr[0],Timing-4087
+mem_a[10],P8,ddr3_addr[10],Timing-4087
+mem_a[11],T4,ddr3_addr[11],Timing-4087
+mem_a[12],P7,ddr3_addr[12],Timing-4087
+mem_a[13],P4,ddr3_addr[13],Timing-4087
+mem_a[14],T3,ddr3_addr[14],Timing-4087
+mem_a[1],R4,ddr3_addr[1],Timing-4087
+mem_a[2],P6,ddr3_addr[2],Timing-4087
+mem_a[3],F3,ddr3_addr[3],Timing-4087
+mem_a[4],V5,ddr3_addr[4],Timing-4087
+mem_a[5],E4,ddr3_addr[5],Timing-4087
+mem_a[6],V3,ddr3_addr[6],Timing-4087
+mem_a[7],D2,ddr3_addr[7],Timing-4087
+mem_a[8],U4,ddr3_addr[8],Timing-4087
+mem_a[9],P5,ddr3_addr[9],Timing-4087
+mem_ba[0],F5,ddr3_ba[0],Timing-4087
+mem_ba[1],W4,ddr3_ba[1],Timing-4087
+mem_ba[2],N7,ddr3_ba[2],Timing-4087
+mem_cas_n,H8,ddr3_cas_n,Timing-4087
+mem_ck,T6,ddr3_ck_p,Timing-4087
+mem_ck_n,T5,ddr3_ck_n,Timing-4087
+mem_cke,Y3,ddr3_cke,Timing-4087
+mem_cs_n,G6,ddr3_cs_n,Timing-4087
+mem_dm[0],W3,ddr3_dm[0],Timing-4087
+mem_dm[1],L1,ddr3_dm[1],Timing-4087
+mem_dm[2],K2,ddr3_dm[2],Timing-4087
+mem_dm[3],G1,ddr3_dm[3],Timing-4087
+mem_dq[0],U1,ddr3_dq[0],Timing-4086 | Timing-4087
+mem_dq[10],R1,ddr3_dq[10],Timing-4086 | Timing-4087
+mem_dq[11],M1,ddr3_dq[11],Timing-4086 | Timing-4087
+mem_dq[12],P2,ddr3_dq[12],Timing-4086 | Timing-4087
+mem_dq[13],L3,ddr3_dq[13],Timing-4086 | Timing-4087
+mem_dq[14],P3,ddr3_dq[14],Timing-4086 | Timing-4087
+mem_dq[15],N4,ddr3_dq[15],Timing-4086 | Timing-4087
+mem_dq[16],K4,ddr3_dq[16],Timing-4086 | Timing-4087
+mem_dq[17],K1,ddr3_dq[17],Timing-4086 | Timing-4087
+mem_dq[18],J3,ddr3_dq[18],Timing-4086 | Timing-4087
+mem_dq[19],L4,ddr3_dq[19],Timing-4086 | Timing-4087
+mem_dq[1],U3,ddr3_dq[1],Timing-4086 | Timing-4087
+mem_dq[20],K3,ddr3_dq[20],Timing-4086 | Timing-4087
+mem_dq[21],M3,ddr3_dq[21],Timing-4086 | Timing-4087
+mem_dq[22],J1,ddr3_dq[22],Timing-4086 | Timing-4087
+mem_dq[23],M4,ddr3_dq[23],Timing-4086 | Timing-4087
+mem_dq[24],J6,ddr3_dq[24],Timing-4086 | Timing-4087
+mem_dq[25],F1,ddr3_dq[25],Timing-4086 | Timing-4087
+mem_dq[26],K7,ddr3_dq[26],Timing-4086 | Timing-4087
+mem_dq[27],F2,ddr3_dq[27],Timing-4086 | Timing-4087
+mem_dq[28],H5,ddr3_dq[28],Timing-4086 | Timing-4087
+mem_dq[29],H3,ddr3_dq[29],Timing-4086 | Timing-4087
+mem_dq[2],T2,ddr3_dq[2],Timing-4086 | Timing-4087
+mem_dq[30],J4,ddr3_dq[30],Timing-4086 | Timing-4087
+mem_dq[31],G3,ddr3_dq[31],Timing-4086 | Timing-4087
+mem_dq[3],Y2,ddr3_dq[3],Timing-4086 | Timing-4087
+mem_dq[4],T1,ddr3_dq[4],Timing-4086 | Timing-4087
+mem_dq[5],Y1,ddr3_dq[5],Timing-4086 | Timing-4087
+mem_dq[6],M7,ddr3_dq[6],Timing-4086 | Timing-4087
+mem_dq[7],W1,ddr3_dq[7],Timing-4086 | Timing-4087
+mem_dq[8],P1,ddr3_dq[8],Timing-4086 | Timing-4087
+mem_dq[9],M2,ddr3_dq[9],Timing-4086 | Timing-4087
+mem_dqs[0],V2,ddr3_dqs_p[0],Timing-4086 | Timing-4087
+mem_dqs[1],N3,ddr3_dqs_p[1],Timing-4086 | Timing-4087
+mem_dqs[2],M6,ddr3_dqs_P[2],Timing-4086 | Timing-4087
+mem_dqs[3],E3,ddr3_dqs_P[3],Timing-4086 | Timing-4087
+mem_dqs_n[0],V1,ddr3_dqs_n[0],Timing-4086 | Timing-4087
+mem_dqs_n[1],N1,ddr3_dqs_n[1],Timing-4086 | Timing-4087
+mem_dqs_n[2],L6,ddr3_dqs_n[2],Timing-4086 | Timing-4087
+mem_dqs_n[3],E1,ddr3_dqs_n[3],Timing-4086 | Timing-4087
+mem_odt,G7,ddr3_odt,Timing-4087
+mem_ras_n,J7,ddr3_ras_n,Timing-4087
+mem_rst_n,C1,ddr3_reset_n,Timing-4087
+mem_we_n,H6,ddr3_we_n,Timing-4087
+option_key_n[0],J16,KEY5,Timing-4086
+option_key_n[1],J19,KEY6,Timing-4086
+option_key_n[2],H20,KEY7,Timing-4086
+option_key_n[3],H17,KEY8,Timing-4086
+sys_rst_n,K16,KEY4,Timing-4086
+uart_rx,R8,UART0_RX,Timing-4086
+uart_tx,R9,UART0_TX,Timing-4087

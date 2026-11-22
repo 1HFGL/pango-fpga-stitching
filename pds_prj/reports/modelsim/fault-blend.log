@@ -1,0 +1,126 @@
+MES50HP pin audit: 156 physical bits, balls, I/O standards and bank voltages match
+Clock tree: PLL=4 cascade_hops=1 PFD_MHz=50,50,24,25 VCO_MHz=1200,1200,984,1000
+STATIC PASS rtl=21 runtime_divmod=0 ddr_ref=clk_50m ddr_pads=15 root=mes50hp_board_top artifacts=0
+INJECTION blend in temporary copy of rtl/blend/alpha_blender.v
+Model Technology ModelSim SE-64 vlog 10.6e Compiler 2018.06 Jun 23 2018
+Start time: 14:32:58 on Nov 22,2026
+vlog -work hardware -vlog01compat -pedanticerrors -lint "+incdir+rtl/include" rtl/common/stitch_primitives.v rtl/board/mes50hp_ms7210_init.v rtl/clk_rst/sys_clk_rst.v rtl/capture/sccb_dual_master.v rtl/capture/dvp_rx_channel.v rtl/capture/cam_sync_mon.v rtl/ddr3_hub/ddr3_frame_hub.v rtl/net/eth_udp_tx.v rtl/stitch/calib_param_reg.v rtl/stitch/warp_coord_gen.v rtl/stitch/strip_cache_4b.v rtl/stitch/bilinear_interp.v rtl/display/vout_timing_gen.v rtl/blend/color_equalizer.v rtl/blend/dp_seam_finder.v mutant.v rtl/display/osd_overlay.v rtl/display/hdmi_tx_packer.v rtl/display/board_hmi_ctrl.v rtl/top_dual_stitch.v rtl/board/mes50hp_board_top.v ddrip/rtl/pll/ipsxb_ddrphy_pll_v1_0.v ddrip/DDR3_50H.v 
+-- Compiling module stitch_reset
+-- Compiling module stitch_oddr
+-- Compiling module stitch_pll
+-- Compiling module stitch_delay
+-- Compiling module stitch_frame_setting
+-- Compiling module stitch_afifo
+-- Compiling module stitch_sccb_writer
+-- Compiling module stitch_bcd8
+-- Compiling module stitch_key_press
+-- Compiling module mes50hp_ms7210_init
+-- Compiling module sys_clk_rst
+-- Compiling module sccb_dual_master
+-- Compiling module dvp_rx_channel
+-- Compiling module cam_sync_mon
+-- Compiling module ddr3_frame_hub
+-- Compiling module stitch_capture_fifo
+-- Compiling module stitch_line_reader
+-- Compiling module pgl50h_hmss_axi64
+-- Compiling module eth_udp_tx
+-- Compiling module calib_param_reg
+-- Compiling module warp_coord_gen
+-- Compiling module stitch_recip_pair
+-- Compiling module stitch_project_eye
+-- Compiling module strip_cache_4b
+-- Compiling module bilinear_interp
+-- Compiling module vout_timing_gen
+-- Compiling module color_equalizer
+-- Compiling module dp_seam_finder
+-- Compiling module alpha_blender
+-- Compiling module osd_overlay
+-- Compiling module hdmi_tx_packer
+-- Compiling module board_hmi_ctrl
+-- Compiling module top_dual_stitch
+-- Compiling module mes50hp_board_top
+-- Compiling module ipsxb_ddrphy_pll_v1_0
+-- Compiling module DDR3_50H
+
+Top level modules:
+	mes50hp_board_top
+End time: 14:32:58 on Nov 22,2026, Elapsed time: 0:00:00
+Errors: 0, Warnings: 0
+Model Technology ModelSim SE-64 vlog 10.6e Compiler 2018.06 Jun 23 2018
+Start time: 14:32:58 on Nov 22,2026
+vlog -work work -vlog01compat -pedanticerrors -lint "+incdir+rtl/include" "+define+SIM" rtl/common/stitch_primitives.v rtl/board/mes50hp_ms7210_init.v rtl/clk_rst/sys_clk_rst.v rtl/capture/sccb_dual_master.v rtl/capture/dvp_rx_channel.v rtl/capture/cam_sync_mon.v rtl/ddr3_hub/ddr3_frame_hub.v rtl/net/eth_udp_tx.v rtl/stitch/calib_param_reg.v rtl/stitch/warp_coord_gen.v rtl/stitch/strip_cache_4b.v rtl/stitch/bilinear_interp.v rtl/display/vout_timing_gen.v rtl/blend/color_equalizer.v rtl/blend/dp_seam_finder.v mutant.v rtl/display/osd_overlay.v rtl/display/hdmi_tx_packer.v rtl/display/board_hmi_ctrl.v rtl/top_dual_stitch.v rtl/board/mes50hp_board_top.v sim/tb_dp_color_blend.v 
+-- Compiling module stitch_reset
+-- Compiling module stitch_oddr
+-- Compiling module stitch_delay
+-- Compiling module stitch_frame_setting
+-- Compiling module stitch_afifo
+-- Compiling module stitch_sccb_writer
+-- Compiling module stitch_bcd8
+-- Compiling module stitch_key_press
+-- Compiling module mes50hp_ms7210_init
+-- Compiling module sys_clk_rst
+-- Compiling module sccb_dual_master
+-- Compiling module dvp_rx_channel
+-- Compiling module cam_sync_mon
+-- Compiling module ddr3_frame_hub
+-- Compiling module stitch_capture_fifo
+-- Compiling module stitch_line_reader
+-- Compiling module pgl50h_hmss_axi64
+-- Compiling module stitch_ddr3_sim
+-- Compiling module eth_udp_tx
+-- Compiling module calib_param_reg
+-- Compiling module warp_coord_gen
+-- Compiling module stitch_recip_pair
+-- Compiling module stitch_project_eye
+-- Compiling module strip_cache_4b
+-- Compiling module bilinear_interp
+-- Compiling module vout_timing_gen
+-- Compiling module color_equalizer
+-- Compiling module dp_seam_finder
+-- Compiling module alpha_blender
+-- Compiling module osd_overlay
+-- Compiling module hdmi_tx_packer
+-- Compiling module board_hmi_ctrl
+-- Compiling module top_dual_stitch
+-- Compiling module mes50hp_board_top
+-- Compiling module tb_dp_color_blend
+
+Top level modules:
+	mes50hp_board_top
+	tb_dp_color_blend
+End time: 14:32:58 on Nov 22,2026, Elapsed time: 0:00:00
+Errors: 0, Warnings: 0
+Reading C:/Library/modelsim/tcl/vsim/pref.tcl
+
+# 10.6e
+
+# vsim -c -t 1ps -onfinish stop work.tb_dp_color_blend -do "run.do" 
+# Start time: 14:33:00 on Nov 22,2026
+# ** Note: (vsim-3812) Design is being optimized...
+# //  ModelSim SE-64 10.6e Jun 23 2018
+# //
+# //  Copyright 1991-2018 Mentor Graphics Corporation
+# //  All Rights Reserved.
+# //
+# //  ModelSim SE-64 and its associated documentation contain trade
+# //  secrets and commercial or financial information that are the property of
+# //  Mentor Graphics Corporation and are privileged, confidential,
+# //  and exempt from disclosure under the Freedom of Information Act,
+# //  5 U.S.C. Section 552. Furthermore, this information
+# //  is prohibited from disclosure under the Trade Secrets Act,
+# //  18 U.S.C. Section 1905.
+# //
+# Loading work.tb_dp_color_blend(fast)
+# do run.do
+# tb_dp_color_blend FAIL ghost silhouette y=   0 runs=          1 width=         36
+# ** Note: $finish    : sim/tb_dp_color_blend.v(95)
+#    Time: 947440 ns  Iteration: 1  Instance: /tb_dp_color_blend
+# Break at sim/tb_dp_color_blend.v line 95
+# Stopped at sim/tb_dp_color_blend.v line 95
+# End time: 14:33:01 on Nov 22,2026, Elapsed time: 0:00:01
+# Errors: 0, Warnings: 0
+Exception: D:\Project\fpga_contest\紫光同创\sim\run_all_tests.ps1:23
+Line |
+  23 |          throw "Command failed ($rc): $Program $Arguments"
+     |          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+     | Command failed (0): C:/Library/modelsim/win64/vsim.exe -c -t 1ps -onfinish stop work.tb_dp_color_blend -do run.do

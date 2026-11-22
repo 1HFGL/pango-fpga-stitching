@@ -1,0 +1,7 @@
+{
+  "corner disagreement": "Missing or inconsistent native timing corner",
+  "lost F17 fast-corner arcs": "Missing a native pad transition on IOBS_TB_297_376",
+  "PLL guard bypass": "PLL gate truth table is not OR",
+  "missing fast guard capture": "Missing early guard clock at a corner",
+  "missing one RST polarity": "Missing DDC reset polarities in slow corner"
+}

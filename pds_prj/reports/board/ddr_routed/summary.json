@@ -1,0 +1,267 @@
+{
+  "native_status": "Some Constraints Violated.",
+  "routed_sha256": "7d19ca31bf1858606bdc1110880f9f5e17872ab3e2734211517be5f7dc57d6c5",
+  "corners": {
+    "Slow_Setup": {
+      "all_paths": {
+        "min_ns": -0.394,
+        "launch": "clk_eth_tx",
+        "capture": "rgmii_txc",
+        "failed_endpoint_pairs": 5
+      },
+      "excluding_rgmii_txc": {
+        "min_ns": 0.066,
+        "launch": "clk_ddr_ui",
+        "capture": "clk_ddr_ui",
+        "failed_endpoint_pairs": 0
+      }
+    },
+    "Slow_Hold": {
+      "all_paths": {
+        "min_ns": -0.405,
+        "launch": "clk_eth_tx",
+        "capture": "rgmii_txc",
+        "failed_endpoint_pairs": 5
+      },
+      "excluding_rgmii_txc": {
+        "min_ns": 0.146,
+        "launch": "cam_r_pclk",
+        "capture": "cam_r_pclk",
+        "failed_endpoint_pairs": 0
+      }
+    },
+    "Slow_Recovery": {
+      "all_paths": {
+        "min_ns": 0.109,
+        "launch": "clk_50m",
+        "capture": "ddr_ioclk2",
+        "failed_endpoint_pairs": 0
+      },
+      "excluding_rgmii_txc": {
+        "min_ns": 0.109,
+        "launch": "clk_50m",
+        "capture": "ddr_ioclk2",
+        "failed_endpoint_pairs": 0
+      }
+    },
+    "Slow_Removal": {
+      "all_paths": {
+        "min_ns": 0.088,
+        "launch": "clk_50m",
+        "capture": "ddr_ioclk0",
+        "failed_endpoint_pairs": 0
+      },
+      "excluding_rgmii_txc": {
+        "min_ns": 0.088,
+        "launch": "clk_50m",
+        "capture": "ddr_ioclk0",
+        "failed_endpoint_pairs": 0
+      }
+    },
+    "Fast_Setup": {
+      "all_paths": {
+        "min_ns": -0.255,
+        "launch": "clk_eth_tx",
+        "capture": "rgmii_txc",
+        "failed_endpoint_pairs": 5
+      },
+      "excluding_rgmii_txc": {
+        "min_ns": 1.18,
+        "launch": "cam_l_pclk",
+        "capture": "cam_l_pclk",
+        "failed_endpoint_pairs": 0
+      }
+    },
+    "Fast_Hold": {
+      "all_paths": {
+        "min_ns": -0.232,
+        "launch": "clk_eth_tx",
+        "capture": "rgmii_txc",
+        "failed_endpoint_pairs": 5
+      },
+      "excluding_rgmii_txc": {
+        "min_ns": 0.104,
+        "launch": "clk_vout",
+        "capture": "clk_vout",
+        "failed_endpoint_pairs": 0
+      }
+    },
+    "Fast_Recovery": {
+      "all_paths": {
+        "min_ns": 0.122,
+        "launch": "clk_50m",
+        "capture": "ddr_ioclk2",
+        "failed_endpoint_pairs": 0
+      },
+      "excluding_rgmii_txc": {
+        "min_ns": 0.122,
+        "launch": "clk_50m",
+        "capture": "ddr_ioclk2",
+        "failed_endpoint_pairs": 0
+      }
+    },
+    "Fast_Removal": {
+      "all_paths": {
+        "min_ns": 0.325,
+        "launch": "clk_50m",
+        "capture": "ddr_ioclk2",
+        "failed_endpoint_pairs": 0
+      },
+      "excluding_rgmii_txc": {
+        "min_ns": 0.325,
+        "launch": "clk_50m",
+        "capture": "ddr_ioclk2",
+        "failed_endpoint_pairs": 0
+      }
+    }
+  },
+  "resources": {
+    "FF": 15332,
+    "LUT": 16340,
+    "APM": 43.5,
+    "DRM": 60.5,
+    "IO": 156.0,
+    "PLL": 4.0
+  },
+  "routed_reset_branches": {
+    "0": 17,
+    "1": 17,
+    "2": 17,
+    "3": 18,
+    "4": 18,
+    "5": 18,
+    "6": 17,
+    "7": 18
+  },
+  "ddc_checks": 160,
+  "ddc_worst_ps": 88,
+  "iserdes_checks": 128,
+  "iserdes_worst_ps": 2472,
+  "gray": {
+    "routed_sha256": "7d19ca31bf1858606bdc1110880f9f5e17872ab3e2734211517be5f7dc57d6c5",
+    "corners": {
+      "slow": {
+        "bits": 94,
+        "bundles": 10,
+        "worst_delay_ps": 1341,
+        "worst_spread_ps": 778
+      },
+      "fast": {
+        "bits": 94,
+        "bundles": 10,
+        "worst_delay_ps": 862,
+        "worst_spread_ps": 494
+      }
+    }
+  },
+  "locked_pads": 156,
+  "region2_dedicated": true,
+  "missing_external_delay_ports": [
+    "cam_l_rst_n",
+    "cam_l_scl",
+    "cam_l_sda",
+    "cam_r_rst_n",
+    "cam_r_scl",
+    "cam_r_sda",
+    "eth_rst_n",
+    "hdmi_i2c_scl",
+    "hdmi_i2c_sda",
+    "hdmi_rst_n",
+    "key_n[0]",
+    "key_n[1]",
+    "key_n[2]",
+    "led[0]",
+    "led[1]",
+    "led[2]",
+    "led[3]",
+    "led[4]",
+    "led[5]",
+    "led[6]",
+    "led[7]",
+    "mem_a[0]",
+    "mem_a[10]",
+    "mem_a[11]",
+    "mem_a[12]",
+    "mem_a[13]",
+    "mem_a[14]",
+    "mem_a[1]",
+    "mem_a[2]",
+    "mem_a[3]",
+    "mem_a[4]",
+    "mem_a[5]",
+    "mem_a[6]",
+    "mem_a[7]",
+    "mem_a[8]",
+    "mem_a[9]",
+    "mem_ba[0]",
+    "mem_ba[1]",
+    "mem_ba[2]",
+    "mem_cas_n",
+    "mem_ck",
+    "mem_ck_n",
+    "mem_cke",
+    "mem_cs_n",
+    "mem_dm[0]",
+    "mem_dm[1]",
+    "mem_dm[2]",
+    "mem_dm[3]",
+    "mem_dq[0]",
+    "mem_dq[10]",
+    "mem_dq[11]",
+    "mem_dq[12]",
+    "mem_dq[13]",
+    "mem_dq[14]",
+    "mem_dq[15]",
+    "mem_dq[16]",
+    "mem_dq[17]",
+    "mem_dq[18]",
+    "mem_dq[19]",
+    "mem_dq[1]",
+    "mem_dq[20]",
+    "mem_dq[21]",
+    "mem_dq[22]",
+    "mem_dq[23]",
+    "mem_dq[24]",
+    "mem_dq[25]",
+    "mem_dq[26]",
+    "mem_dq[27]",
+    "mem_dq[28]",
+    "mem_dq[29]",
+    "mem_dq[2]",
+    "mem_dq[30]",
+    "mem_dq[31]",
+    "mem_dq[3]",
+    "mem_dq[4]",
+    "mem_dq[5]",
+    "mem_dq[6]",
+    "mem_dq[7]",
+    "mem_dq[8]",
+    "mem_dq[9]",
+    "mem_dqs[0]",
+    "mem_dqs[1]",
+    "mem_dqs[2]",
+    "mem_dqs[3]",
+    "mem_dqs_n[0]",
+    "mem_dqs_n[1]",
+    "mem_dqs_n[2]",
+    "mem_dqs_n[3]",
+    "mem_odt",
+    "mem_ras_n",
+    "mem_rst_n",
+    "mem_we_n",
+    "option_key_n[0]",
+    "option_key_n[1]",
+    "option_key_n[2]",
+    "option_key_n[3]",
+    "sys_rst_n",
+    "uart_rx",
+    "uart_tx"
+  ],
+  "engineering_bitstream": {
+    "timing_met": false,
+    "file": "mes50hp_board_top.sbit",
+    "routed_sha256": "7d19ca31bf1858606bdc1110880f9f5e17872ab3e2734211517be5f7dc57d6c5",
+    "sbit_sha256": "fa9e69509c4e4234ac19a5f1d44472364809dec966083bc1f3141f21223b0926",
+    "bytes": 2101696
+  }
+}

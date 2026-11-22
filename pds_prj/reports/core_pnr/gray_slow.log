@@ -1,0 +1,40 @@
+Compiling architecture definition.
+Analyzing project file 'C:/Users/YUAN/AppData/Local/Temp/mes50hp_core_pnr_6aa1304a5ad846cc923c1a990935b269/gray_slow/query.pds'.
+Executing : set_arch -family Logos -device PGL50H -speedgrade -6 -package FBG484
+Executing : set_arch -family Logos -device PGL50H -speedgrade -6 -package FBG484 successfully.
+
+
+Executing : gen_netlist -force_to_run -input_db_file C:/Users/YUAN/AppData/Local/Temp/mes50hp_core_pnr_6aa1304a5ad846cc923c1a990935b269/pds_prj/place_route/mes50hp_core_pnr_probe_pnr.adf -process_corner slow
+
+
+Process "Generate Netlist" started.
+Current time: Sun Nov 22 14:37:48 2026
+Compiling architecture definition.
+Analyzing project file 'C:/Users/YUAN/AppData/Local/Temp/mes50hp_core_pnr_6aa1304a5ad846cc923c1a990935b269/gray_slow/query.pds'.
+Compiling verification operator library.
+Compiling common defs.
+Compiling prim grid devices.
+Compiling gate devices.
+Compiling gate operators.
+Building architecture model.
+Loading device packaging model.
+Reading design from DB.
+Start Generate Netlist.
+NOTE: The technology fpga was specified.
+NOTE: delay_model specified was generic_cmos.
+NOTE: Using the fpga syntax tables...
+Totals:
+ Calls to malloc = 0
+ Calls to calloc = 5992020
+
+Generate Netlist is finished successfully.
+Action gen_netlist: Real time elapsed is 0h:0m:36s
+Action gen_netlist: CPU time elapsed is 0h:0m:32s
+Action gen_netlist: Process CPU time elapsed is 0h:0m:33s
+Current time: Sun Nov 22 14:38:26 2026
+Action gen_netlist: Peak memory pool usage is 1,289 MB
+Action from gen_netlist to gen_netlist: Total Real Time elapsed is 0h:0m:36s
+Action from gen_netlist to gen_netlist: Total CPU time elapsed is 0h:0m:32s
+Action from gen_netlist to gen_netlist: Total Process CPU Time elapsed is 0h:0m:33s
+Process "Generate Netlist" done.
+Executing : gen_netlist -force_to_run -input_db_file C:/Users/YUAN/AppData/Local/Temp/mes50hp_core_pnr_6aa1304a5ad846cc923c1a990935b269/pds_prj/place_route/mes50hp_core_pnr_probe_pnr.adf -process_corner slow successfully.

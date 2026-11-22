@@ -1,0 +1,7 @@
+# Diagnostic input reference, in ns, relative to falling PCLK. Each input path's
+# setup/hold slack determines its latest/earliest allowed arrival at the FPGA pad.
+# Zero is the timing origin for this experiment, not an OV5640 guaranteed tCO.
+set_input_delay -clock [get_clocks {cam_l_pclk}] -clock_fall -max 0.000 [get_ports {cam_l_data[*] cam_l_href cam_l_vsync}]
+set_input_delay -clock [get_clocks {cam_l_pclk}] -clock_fall -min 0.000 [get_ports {cam_l_data[*] cam_l_href cam_l_vsync}]
+set_input_delay -clock [get_clocks {cam_r_pclk}] -clock_fall -max 0.000 [get_ports {cam_r_data[*] cam_r_href cam_r_vsync}]
+set_input_delay -clock [get_clocks {cam_r_pclk}] -clock_fall -min 0.000 [get_ports {cam_r_data[*] cam_r_href cam_r_vsync}]

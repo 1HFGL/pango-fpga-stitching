@@ -1,0 +1,102 @@
+{
+  "cases": {
+    "cold": {
+      "strict_exit": 0,
+      "model_log_sha256": "dcb20f872cdca5a2a3dde8c1128861d671ef708011484fa395127aaa7a8e5ab0",
+      "original_model_sha256": "55cc64087412dde7e628be6132d6f41252343f6f5b394defe8d0e73df76a354d",
+      "model_elaboration_warnings": 17,
+      "model_warning_count": 92,
+      "model_errors": [],
+      "bist": [
+        [
+          69,
+          34,
+          34
+        ]
+      ]
+    },
+    "warm": {
+      "strict_exit": 1,
+      "model_log_sha256": "a1e977f4bad05f936baeb86a4c8e38d4bba7c63e29ccda568e9474516da85210",
+      "original_model_sha256": "55cc64087412dde7e628be6132d6f41252343f6f5b394defe8d0e73df76a354d",
+      "model_elaboration_warnings": 17,
+      "model_warning_count": 184,
+      "model_errors": [
+        {
+          "time_ps": 1756936785,
+          "message": "tRFC maximum violation during No Op"
+        },
+        {
+          "time_ps": 1756936835,
+          "message": "tRFC maximum violation during No Op"
+        }
+      ],
+      "bist": [
+        [
+          138,
+          68,
+          68
+        ]
+      ],
+      "bist_epochs": [
+        [
+          1,
+          69,
+          34,
+          34
+        ],
+        [
+          2,
+          69,
+          34,
+          34
+        ]
+      ]
+    },
+    "freeze": {
+      "strict_exit": 0,
+      "model_log_sha256": "dfdb3bc2601e24c490bc5759067cf990fbe80ae6ca90d51ef7bdc70247e40174",
+      "original_model_sha256": "55cc64087412dde7e628be6132d6f41252343f6f5b394defe8d0e73df76a354d",
+      "model_elaboration_warnings": 17,
+      "model_warning_count": 92,
+      "model_errors": [],
+      "bist": [
+        [
+          69,
+          34,
+          34
+        ]
+      ],
+      "dll_freeze_latency_cycles": 2
+    },
+    "early-ca1": {
+      "strict_exit": 1,
+      "model_log_sha256": "ce31eb872634617359129e5c00e12ba52b203affaaf23fc7766ee67aad8c2998",
+      "original_model_sha256": "55cc64087412dde7e628be6132d6f41252343f6f5b394defe8d0e73df76a354d",
+      "model_elaboration_warnings": 17,
+      "model_warning_count": 0,
+      "model_errors": [],
+      "bist": [],
+      "fault_detection": "DDC pin disagreement at 22261508.0 ps training=00100000 expected=0 reset=00000000 expected=0"
+    },
+    "early-ioclk": {
+      "strict_exit": 1,
+      "model_log_sha256": "89ffc48c4bc216968c55b0bd6307b2f4ee5a862beb55fbb3634c17e482322a84",
+      "original_model_sha256": "55cc64087412dde7e628be6132d6f41252343f6f5b394defe8d0e73df76a354d",
+      "model_elaboration_warnings": 17,
+      "model_warning_count": 0,
+      "model_errors": [],
+      "bist": [],
+      "fault_detection": "early I/O edge bank=1 gap_ps=1000"
+    }
+  },
+  "phase_measurements": 15,
+  "shift_ps": 521,
+  "warm_observations": 24,
+  "gap_before_warm_reset_ps": 52488,
+  "project_regression_exit": {
+    "warp": 1,
+    "blend": 1,
+    "all": 0
+  }
+}

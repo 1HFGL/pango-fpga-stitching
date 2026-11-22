@@ -1,5 +1,15 @@
 # 2026 华南理工大学“紫光同创杯” — 纯 FPGA 双目实时拼接与融合系统
 
+## v0.1.0 上板联调预发布
+
+本版面向 MES50HP 的网口 1 和双目 OV5640。六个 ModelSim 自检台与四个 Python 工具已通过，整板已完成 PDS 布局布线并生成工程位流。[PDS 离线工程包](pds_prj/reports/board/ddr_routed/mes50hp_pds_project.zip) · [本版工程位流](pds_prj/reports/board/ddr_routed/production/engineering/mes50hp_board_top.sbit) · [位流 SHA-256](pds_prj/reports/board/ddr_routed/production/engineering/bitstream.json)
+
+正式源端约束下，52 位高速 I/O 的 228 项检查中有 188 项通过。其余 40 项集中在五根 RGMII 输出，慢角最差 setup / hold 为 −0.394 / −0.405 ns，快角为 −0.255 / −0.232 ns。工程位流标记为 `timing_met=false`。KEY4 热复位后，原厂 DDR3 模型在第二轮初始化报刷新超时。千兆收流、PCB 偏斜、DDR 热复位恢复和实屏显示均待实板验收。[正式整板验证报告](docs/VERIFICATION_REPORT.md)
+
+上板时连接网口 1，按 KEY8 打开上传，运行 `python scripts/pc_host_terminal.py` 可接收 UDP 6102 图像。KEY4 复位后，板面 LED2 对应 `ddr_init_done`，可结合读写数据或画面恢复判断运行状态。[上位机工具](scripts/README.md) · [按键和 LED 管脚表](pds_prj/reports/board_pin_audit.csv)
+
+## 工程目标
+
 - **目标开发板**：紫光同创 盘古50（MES50HP，`PGL50H-6FBG484`）
 - **实施路线**：**路线 A · 方案 2（50K 最稳高分定稿）**
   - 输入：双路 OV5640 `640×480@60fps`（RGB565，硬件共源 24MHz XCLK + 同复位）
@@ -9,27 +19,29 @@
 
 ## 文档索引
 
+- [ModelSim 回归、整板布线、时序裕量与待验项](docs/VERIFICATION_REPORT.md)
+- [MES50HP PDS 工程](pds_prj/mes50hp_stitch.pds) · [经独立布局布线复核的离线工程包](pds_prj/reports/board/ddr_routed/mes50hp_pds_project.zip)
+- [PDS 批处理入口](pds_prj/run_implementation.ps1) · [156 个球位与原理图连接器对照](pds_prj/reports/schematic_pins.csv) · [电气属性](pds_prj/reports/board_pin_audit.csv)
 - **实现与交付总指南（交给 astra6.2 / 三人开发必读）**：[IMPLEMENTATION_GUIDE.md](docs/IMPLEMENTATION_GUIDE.md)
 - **三人接口契约与冻结命名字典**：[INTERFACE_CONTRACT.md](docs/INTERFACE_CONTRACT.md)
 - 交互式可视化架构图（直接用浏览器打开）：[pango_fpga_stitching_architecture.html](docs/pango_fpga_stitching_architecture.html)
 - 全局冻结参数头文件：[stitch_params.vh](rtl/include/stitch_params.vh)
-- 冻结顶层互连：[top_dual_stitch.v](rtl/top_dual_stitch.v)
+- 板级综合顶层与拼接核心。[mes50hp_board_top.v](rtl/board/mes50hp_board_top.v) · [top_dual_stitch.v](rtl/top_dual_stitch.v)
 
-## 三人并行分工速查（17 类纯空壳子模块）
+## 三人并行分工速查（17 类 RTL 子模块）
 
-| 成员 | 拥有目录 | 负责空壳模块 |
+| 成员 | 拥有目录 | 负责模块 |
 |---|---|---|
 | **成员 A（采集、帧存与上传）** | `rtl/clk_rst/`、`rtl/capture/`、`rtl/ddr3_hub/`、`rtl/net/`、`pds_prj/` | `sys_clk_rst`、`sccb_dual_master`、`dvp_rx_channel`、`cam_sync_mon`、`ddr3_frame_hub`、`eth_udp_tx` |
 | **成员 B（标定与映射）** | `rtl/stitch/`、`scripts/` | `calib_param_reg`、`warp_coord_gen`、`strip_cache_4b`、`bilinear_interp`、Python 标定/定点/上位机脚本 |
 | **成员 C（融合与显示）** | `rtl/blend/`、`rtl/display/` | `vout_timing_gen`、`color_equalizer`、`dp_seam_finder`、`alpha_blender`、`osd_overlay`、`hdmi_tx_packer`、`board_hmi_ctrl` |
 
-## 一键运行空壳框架编译与端口检查（ModelSim）
+## 运行 ModelSim 离线回归
 
-在 PowerShell 中进入 `sim/` 目录运行：
+在工程根目录用 PowerShell 运行以下命令。
 
 ```powershell
-cd sim
-.\run_compile_check.ps1
+.\sim\run_all_tests.ps1
 ```
 
-该脚本调用 `vlib`、`vlog -vlog01compat -pedanticerrors -lint` 与 `vsim -c` 编译全工程 17 类子模块空壳与顶层 `top_dual_stitch.v`，确认所有冻结信号名称、位宽与端口互连零错误。
+入口核对时钟拓扑、工程清单和临时文件，严格编译硬件与仿真两个分支，运行 4 个 Python 工具和 6 个测试台。输出含四种 HDMI 视图和一帧同时开启颜色补偿、倒车线及盲区框的全景。单独核对编译与顶层展开可运行 `.\sim\run_compile_check.ps1`。[OSD 全景采样](sim/out/view0_osd.png)

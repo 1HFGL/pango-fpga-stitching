@@ -1,0 +1,295 @@
+MES50HP pin audit: 156 physical bits, balls, I/O standards and bank voltages match
+Clock tree: PLL=4 cascade_hops=1 PFD_MHz=50,50,24,25 VCO_MHz=1200,1200,984,1000
+STATIC PASS rtl=21 runtime_divmod=0 ddr_ref=clk_50m ddr_pads=15 root=mes50hp_board_top artifacts=0
+Model Technology ModelSim SE-64 vlog 10.6e Compiler 2018.06 Jun 23 2018
+Start time: 14:33:02 on Nov 22,2026
+vlog -work hardware -vlog01compat -pedanticerrors -lint "+incdir+rtl/include" rtl/common/stitch_primitives.v rtl/board/mes50hp_ms7210_init.v rtl/clk_rst/sys_clk_rst.v rtl/capture/sccb_dual_master.v rtl/capture/dvp_rx_channel.v rtl/capture/cam_sync_mon.v rtl/ddr3_hub/ddr3_frame_hub.v rtl/net/eth_udp_tx.v rtl/stitch/calib_param_reg.v rtl/stitch/warp_coord_gen.v rtl/stitch/strip_cache_4b.v rtl/stitch/bilinear_interp.v rtl/display/vout_timing_gen.v rtl/blend/color_equalizer.v rtl/blend/dp_seam_finder.v rtl/blend/alpha_blender.v rtl/display/osd_overlay.v rtl/display/hdmi_tx_packer.v rtl/display/board_hmi_ctrl.v rtl/top_dual_stitch.v rtl/board/mes50hp_board_top.v ddrip/rtl/pll/ipsxb_ddrphy_pll_v1_0.v ddrip/DDR3_50H.v 
+-- Compiling module stitch_reset
+-- Compiling module stitch_oddr
+-- Compiling module stitch_pll
+-- Compiling module stitch_delay
+-- Compiling module stitch_frame_setting
+-- Compiling module stitch_afifo
+-- Compiling module stitch_sccb_writer
+-- Compiling module stitch_bcd8
+-- Compiling module stitch_key_press
+-- Compiling module mes50hp_ms7210_init
+-- Compiling module sys_clk_rst
+-- Compiling module sccb_dual_master
+-- Compiling module dvp_rx_channel
+-- Compiling module cam_sync_mon
+-- Compiling module ddr3_frame_hub
+-- Compiling module stitch_capture_fifo
+-- Compiling module stitch_line_reader
+-- Compiling module pgl50h_hmss_axi64
+-- Compiling module eth_udp_tx
+-- Compiling module calib_param_reg
+-- Compiling module warp_coord_gen
+-- Compiling module stitch_recip_pair
+-- Compiling module stitch_project_eye
+-- Compiling module strip_cache_4b
+-- Compiling module bilinear_interp
+-- Compiling module vout_timing_gen
+-- Compiling module color_equalizer
+-- Compiling module dp_seam_finder
+-- Compiling module alpha_blender
+-- Compiling module osd_overlay
+-- Compiling module hdmi_tx_packer
+-- Compiling module board_hmi_ctrl
+-- Compiling module top_dual_stitch
+-- Compiling module mes50hp_board_top
+-- Compiling module ipsxb_ddrphy_pll_v1_0
+-- Compiling module DDR3_50H
+
+Top level modules:
+	mes50hp_board_top
+End time: 14:33:02 on Nov 22,2026, Elapsed time: 0:00:00
+Errors: 0, Warnings: 0
+Model Technology ModelSim SE-64 vlog 10.6e Compiler 2018.06 Jun 23 2018
+Start time: 14:33:02 on Nov 22,2026
+vlog -work work -vlog01compat -pedanticerrors -lint "+incdir+rtl/include" "+define+SIM" rtl/common/stitch_primitives.v rtl/board/mes50hp_ms7210_init.v rtl/clk_rst/sys_clk_rst.v rtl/capture/sccb_dual_master.v rtl/capture/dvp_rx_channel.v rtl/capture/cam_sync_mon.v rtl/ddr3_hub/ddr3_frame_hub.v rtl/net/eth_udp_tx.v rtl/stitch/calib_param_reg.v rtl/stitch/warp_coord_gen.v rtl/stitch/strip_cache_4b.v rtl/stitch/bilinear_interp.v rtl/display/vout_timing_gen.v rtl/blend/color_equalizer.v rtl/blend/dp_seam_finder.v rtl/blend/alpha_blender.v rtl/display/osd_overlay.v rtl/display/hdmi_tx_packer.v rtl/display/board_hmi_ctrl.v rtl/top_dual_stitch.v rtl/board/mes50hp_board_top.v sim/tb_top_skeleton.v sim/tb_dvp_sync_mon.v sim/tb_warp_bilinear.v sim/tb_dp_color_blend.v sim/tb_eth_udp_tx.v sim/tb_full_system.v 
+-- Compiling module stitch_reset
+-- Compiling module stitch_oddr
+-- Compiling module stitch_delay
+-- Compiling module stitch_frame_setting
+-- Compiling module stitch_afifo
+-- Compiling module stitch_sccb_writer
+-- Compiling module stitch_bcd8
+-- Compiling module stitch_key_press
+-- Compiling module mes50hp_ms7210_init
+-- Compiling module sys_clk_rst
+-- Compiling module sccb_dual_master
+-- Compiling module dvp_rx_channel
+-- Compiling module cam_sync_mon
+-- Compiling module ddr3_frame_hub
+-- Compiling module stitch_capture_fifo
+-- Compiling module stitch_line_reader
+-- Compiling module pgl50h_hmss_axi64
+-- Compiling module stitch_ddr3_sim
+-- Compiling module eth_udp_tx
+-- Compiling module calib_param_reg
+-- Compiling module warp_coord_gen
+-- Compiling module stitch_recip_pair
+-- Compiling module stitch_project_eye
+-- Compiling module strip_cache_4b
+-- Compiling module bilinear_interp
+-- Compiling module vout_timing_gen
+-- Compiling module color_equalizer
+-- Compiling module dp_seam_finder
+-- Compiling module alpha_blender
+-- Compiling module osd_overlay
+-- Compiling module hdmi_tx_packer
+-- Compiling module board_hmi_ctrl
+-- Compiling module top_dual_stitch
+-- Compiling module mes50hp_board_top
+-- Compiling module tb_top_skeleton
+-- Compiling module tb_dvp_sync_mon
+-- Compiling module tb_warp_bilinear
+-- Compiling module test_prefetch
+-- Compiling module tb_dp_color_blend
+-- Compiling module tb_eth_udp_tx
+-- Compiling module tb_full_system
+-- Compiling module model_ov5640
+-- Compiling module check_native_bridge
+-- Compiling module check_board_controls
+
+Top level modules:
+	tb_top_skeleton
+	tb_dvp_sync_mon
+	tb_warp_bilinear
+	tb_dp_color_blend
+	tb_eth_udp_tx
+	tb_full_system
+End time: 14:33:03 on Nov 22,2026, Elapsed time: 0:00:01
+Errors: 0, Warnings: 0
+calibration wide=320..639 (320 px) centered=352..607 (256 px)
+calibration corners=35 max_row_error=0.0215px overlap=384..639
+UART 21 packets, 168 bytes, wire_time_ms=14.583
+UART update on offline failed (simulated unplugged serial adapter). UDP preview continues.
+host reassembly: reordered halves, duplicates, missing row, wrap 65535->0
+{"float_vs_fixed_max_channel": [0.0, 28.0], "vertical_quantization_px": [0.0, 0.2739224781712437], "seam_x": 511, "max_gray_step": 4, "mean_gray_step": 0.008333333333333333, "measured_calibration_row_error_px": 0.0214996337890625, "gains": [[512, 512, 512], [511, 511, 511]]}
+oracle pixels=24192 valid_eye_samples=21843 scenes=7
+Reading C:/Library/modelsim/tcl/vsim/pref.tcl
+
+# 10.6e
+
+# vsim -c -t 1ps -onfinish stop work.tb_top_skeleton -do "run.do" 
+# Start time: 14:33:08 on Nov 22,2026
+# ** Note: (vsim-3812) Design is being optimized...
+# //  ModelSim SE-64 10.6e Jun 23 2018
+# //
+# //  Copyright 1991-2018 Mentor Graphics Corporation
+# //  All Rights Reserved.
+# //
+# //  ModelSim SE-64 and its associated documentation contain trade
+# //  secrets and commercial or financial information that are the property of
+# //  Mentor Graphics Corporation and are privileged, confidential,
+# //  and exempt from disclosure under the Freedom of Information Act,
+# //  5 U.S.C. Section 552. Furthermore, this information
+# //  is prohibited from disclosure under the Trade Secrets Act,
+# //  18 U.S.C. Section 1905.
+# //
+# Loading work.tb_top_skeleton(fast)
+# do run.do
+# SKELETON_COMPILE_AND_ELAB_PASS
+# ** Note: $finish    : sim/tb_top_skeleton.v(131)
+#    Time: 260 ns  Iteration: 0  Instance: /tb_top_skeleton
+# Break at sim/tb_top_skeleton.v line 131
+# Stopped at sim/tb_top_skeleton.v line 131
+# End time: 14:33:10 on Nov 22,2026, Elapsed time: 0:00:02
+# Errors: 0, Warnings: 0
+Reading C:/Library/modelsim/tcl/vsim/pref.tcl
+
+# 10.6e
+
+# vsim -c -t 1ps -onfinish stop work.tb_dvp_sync_mon -do "run.do" 
+# Start time: 14:33:11 on Nov 22,2026
+# ** Note: (vsim-3812) Design is being optimized...
+# //  ModelSim SE-64 10.6e Jun 23 2018
+# //
+# //  Copyright 1991-2018 Mentor Graphics Corporation
+# //  All Rights Reserved.
+# //
+# //  ModelSim SE-64 and its associated documentation contain trade
+# //  secrets and commercial or financial information that are the property of
+# //  Mentor Graphics Corporation and are privileged, confidential,
+# //  and exempt from disclosure under the Freedom of Information Act,
+# //  5 U.S.C. Section 552. Furthermore, this information
+# //  is prohibited from disclosure under the Trade Secrets Act,
+# //  18 U.S.C. Section 1905.
+# //
+# Loading work.tb_dvp_sync_mon(fast)
+# do run.do
+# tb_dvp_sync_mon PASS skipped=8 each_pixels=35 tested_offsets=0,1,2 both_leads=1 drop_latch_clear=2 zero_line_skew_cycles=5 glitches=0 timeout_recovered=1
+# ** Note: $finish    : sim/tb_dvp_sync_mon.v(99)
+#    Time: 15663400 ps  Iteration: 0  Instance: /tb_dvp_sync_mon
+# Break at sim/tb_dvp_sync_mon.v line 99
+# Stopped at sim/tb_dvp_sync_mon.v line 99
+# End time: 14:33:13 on Nov 22,2026, Elapsed time: 0:00:02
+# Errors: 0, Warnings: 0
+Reading C:/Library/modelsim/tcl/vsim/pref.tcl
+
+# 10.6e
+
+# vsim -c -t 1ps -onfinish stop work.tb_warp_bilinear -do "run.do" 
+# Start time: 14:33:14 on Nov 22,2026
+# ** Note: (vsim-3812) Design is being optimized...
+# //  ModelSim SE-64 10.6e Jun 23 2018
+# //
+# //  Copyright 1991-2018 Mentor Graphics Corporation
+# //  All Rights Reserved.
+# //
+# //  ModelSim SE-64 and its associated documentation contain trade
+# //  secrets and commercial or financial information that are the property of
+# //  Mentor Graphics Corporation and are privileged, confidential,
+# //  and exempt from disclosure under the Freedom of Information Act,
+# //  5 U.S.C. Section 552. Furthermore, this information
+# //  is prohibited from disclosure under the Trade Secrets Act,
+# //  18 U.S.C. Section 1905.
+# //
+# Loading work.tb_warp_bilinear(fast)
+# do run.do
+# tb_warp_bilinear PASS pixels=24192 valid_eye_samples=21843 max_rgb_lsb=0 tilt_span=27 tilt_samples=1669 black_holes=0
+# ** Note: $finish    : sim/tb_warp_bilinear.v(308)
+#    Time: 1019280 ns  Iteration: 1  Instance: /tb_warp_bilinear
+# Break at sim/tb_warp_bilinear.v line 308
+# Stopped at sim/tb_warp_bilinear.v line 308
+# End time: 14:33:16 on Nov 22,2026, Elapsed time: 0:00:02
+# Errors: 0, Warnings: 0
+Reading C:/Library/modelsim/tcl/vsim/pref.tcl
+
+# 10.6e
+
+# vsim -c -t 1ps -onfinish stop work.tb_dp_color_blend -do "run.do" 
+# Start time: 14:33:17 on Nov 22,2026
+# ** Note: (vsim-3812) Design is being optimized...
+# //  ModelSim SE-64 10.6e Jun 23 2018
+# //
+# //  Copyright 1991-2018 Mentor Graphics Corporation
+# //  All Rights Reserved.
+# //
+# //  ModelSim SE-64 and its associated documentation contain trade
+# //  secrets and commercial or financial information that are the property of
+# //  Mentor Graphics Corporation and are privileged, confidential,
+# //  and exempt from disclosure under the Freedom of Information Act,
+# //  5 U.S.C. Section 552. Furthermore, this information
+# //  is prohibited from disclosure under the Trade Secrets Act,
+# //  18 U.S.C. Section 1905.
+# //
+# Loading work.tb_dp_color_blend(fast)
+# do run.do
+# tb_dp_color_blend PASS signs=2 raw_luma_delta=82 residual=0 max_gray_jump=0 DP_ghost=0 alpha_ghost=1536 disparity_samples=1536 rows=64 seam_range=126..130 fallback=15749 wide_span=260 exact_pixels=261 q8_holds=4
+# ** Note: $finish    : sim/tb_dp_color_blend.v(159)
+#    Time: 2399561 ns  Iteration: 0  Instance: /tb_dp_color_blend
+# Break at sim/tb_dp_color_blend.v line 159
+# Stopped at sim/tb_dp_color_blend.v line 159
+# End time: 14:33:18 on Nov 22,2026, Elapsed time: 0:00:01
+# Errors: 0, Warnings: 0
+Reading C:/Library/modelsim/tcl/vsim/pref.tcl
+
+# 10.6e
+
+# vsim -c -t 1ps -onfinish stop work.tb_eth_udp_tx -do "run.do" 
+# Start time: 14:33:20 on Nov 22,2026
+# ** Note: (vsim-3812) Design is being optimized...
+# //  ModelSim SE-64 10.6e Jun 23 2018
+# //
+# //  Copyright 1991-2018 Mentor Graphics Corporation
+# //  All Rights Reserved.
+# //
+# //  ModelSim SE-64 and its associated documentation contain trade
+# //  secrets and commercial or financial information that are the property of
+# //  Mentor Graphics Corporation and are privileged, confidential,
+# //  and exempt from disclosure under the Freedom of Information Act,
+# //  5 U.S.C. Section 552. Furthermore, this information
+# //  is prohibited from disclosure under the Trade Secrets Act,
+# //  18 U.S.C. Section 1905.
+# //
+# Loading work.tb_eth_udp_tx(fast)
+# do run.do
+# tb_eth_udp_tx PASS packets=6 payload=1032 FCS_ok=6 input_pixels=7168 overflow_recovered=1 reset_ticks=1500000 reset_ms=12 fpga_txc_delay_ns=0 phy_sample_delay_ns=2
+# ** Note: $finish    : sim/tb_eth_udp_tx.v(125)
+#    Time: 12000116 ns  Iteration: 4  Instance: /tb_eth_udp_tx
+# Break at sim/tb_eth_udp_tx.v line 125
+# Stopped at sim/tb_eth_udp_tx.v line 125
+# End time: 14:33:22 on Nov 22,2026, Elapsed time: 0:00:02
+# Errors: 0, Warnings: 0
+Reading C:/Library/modelsim/tcl/vsim/pref.tcl
+
+# 10.6e
+
+# vsim -c -t 1ps -onfinish stop work.tb_full_system -do "run.do" 
+# Start time: 14:33:23 on Nov 22,2026
+# ** Note: (vsim-3812) Design is being optimized...
+# //  ModelSim SE-64 10.6e Jun 23 2018
+# //
+# //  Copyright 1991-2018 Mentor Graphics Corporation
+# //  All Rights Reserved.
+# //
+# //  ModelSim SE-64 and its associated documentation contain trade
+# //  secrets and commercial or financial information that are the property of
+# //  Mentor Graphics Corporation and are privileged, confidential,
+# //  and exempt from disclosure under the Freedom of Information Act,
+# //  5 U.S.C. Section 552. Furthermore, this information
+# //  is prohibited from disclosure under the Trade Secrets Act,
+# //  18 U.S.C. Section 1905.
+# //
+# Loading work.tb_full_system(fast)
+# do run.do
+# tb_full_system PASS frames=13 views=4 blends=3 pano_pixels=216320 bar_pixels=432640 glyph_pixels=21294 distinct_changes=13 bank_changes=17 bursts64=3747 bursts4=3746 UDP_packets=720 dp_pixels=4953 UART_crc_commit=1 queued_commits=2 rejected_bad_pair=1 midframe_switches=11 default_raster_clocks=818688 MS7210_writes=49 burst_lengths=64 BCD_values=256 SCCB_kHz=200 diag_snapshots=20 osd_green=188 osd_yellow=224 osd_red=262 blind_box=272 balanced_pixels=15219
+# ** Note: $finish    : sim/tb_full_system.v(435)
+#    Time: 23937960 ns  Iteration: 1  Instance: /tb_full_system
+# Break at sim/tb_full_system.v line 435
+# Stopped at sim/tb_full_system.v line 435
+# End time: 14:33:34 on Nov 22,2026, Elapsed time: 0:00:11
+# Errors: 0, Warnings: 0
+host wire oracle: 2 IPv4 checksums, 2 Ethernet FCS, 1024 ordered RGB565 pixels
+HDMI frame view0 416x120
+HDMI frame view1 416x120
+HDMI frame view2 416x120
+HDMI frame view3 416x120
+HDMI frame view0_osd 416x120
+MES50HP pin audit: 156 physical bits, balls, I/O standards and bank voltages match
+Clock tree: PLL=4 cascade_hops=1 PFD_MHz=50,50,24,25 VCO_MHz=1200,1200,984,1000
+STATIC PASS rtl=21 runtime_divmod=0 ddr_ref=clk_50m ddr_pads=15 root=mes50hp_board_top artifacts=0
+PASS 6 testbench(es). Temporary library and transcript removed.

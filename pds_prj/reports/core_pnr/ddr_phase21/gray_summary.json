@@ -1,0 +1,17 @@
+{
+  "routed_sha256": "190594dc48f7edd1a56297555e8c0487e70aa317fdc41c0e609422035baa8e29",
+  "corners": {
+    "slow": {
+      "bits": 94,
+      "bundles": 10,
+      "worst_delay_ps": 1441,
+      "worst_spread_ps": 760
+    },
+    "fast": {
+      "bits": 94,
+      "bundles": 10,
+      "worst_delay_ps": 955,
+      "worst_spread_ps": 525
+    }
+  }
+}

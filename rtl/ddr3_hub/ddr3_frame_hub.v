@@ -1,18 +1,4 @@
-//==============================================================================
-// Module     : ddr3_frame_hub
-// Owner      : Member A (Capture & Memory Subsystem)
-// Status     : SKELETON (纯空壳框架 - 端口已冻结)
-// Clocks     : cam_l_pclk, cam_r_pclk, clk_ddr_ui (100MHz), clk_vout (49.20MHz, 60.1Hz)
-// Description: 4-Port AXI 读写仲裁 + 双目绑定三缓冲原子切页 + 读写 AFIFO 封装。
-//              向成员 B 暴露单一 clk_vout 域的顺序行预取接口 pf_l_* / pf_r_*。
-// TODO [Member A]:
-//   1. 例化左右写端异步 FIFO (16b->64b, cam_*_pclk -> clk_ddr_ui)
-//   2. 例化盘古50 HMSS DDR3 IP 及 4-Port AXI4 仲裁器 (写优先, Burst Len = 64)
-//   3. 实现双目绑定三缓冲: W_L / W_R 同写一 Bank，均 EOF 后原子更新 latest_bank，
-//      收到 scan_frame_sof 后原子切换读端 rd_bank (防撕裂)
-//   4. 例化左右读端异步 FIFO (64b->16b, clk_ddr_ui -> clk_vout)，响应 pf_l_*/pf_r_*
-//      顺序整行吐出 RGB565 像素流 (详见 docs/IMPLEMENTATION_GUIDE.md)
-//==============================================================================
+// ddr3_frame_hub | PGL50H stereo stitching
 `timescale 1ns / 1ps
 `include "stitch_params.vh"
 
@@ -68,24 +54,488 @@ module ddr3_frame_hub #(
     output wire [9:0]  pf_r_pix_row,
     output wire        pf_r_row_done,
 
+    input wire ddr_calibrated,
+    output wire [27:0] ui_awaddr,
+    output wire [3:0] ui_awlen,
+    output wire ui_awvalid,
+    input wire ui_awready,
+    output wire [255:0] ui_wdata,
+    output wire [31:0] ui_wstrb,
+    input wire ui_wready,
+    input wire ui_wlast,
+    output wire [27:0] ui_araddr,
+    output wire [3:0] ui_arlen,
+    output wire ui_arvalid,
+    input wire ui_arready,
+    input wire [255:0] ui_rdata,
+    input wire ui_rvalid,
+    input wire ui_rlast,
     output wire        ddr_init_done
 );
 
-    // TODO: 接入 HMSS DDR3 IP、三缓冲控制与读写 AFIFO (物理 DDR3 引脚端口按 IP 扩展)
-    assign pf_l_ack        = 1'b0;
-    assign pf_l_pix_valid  = 1'b0;
-    assign pf_l_pix_rgb565 = 16'd0;
-    assign pf_l_pix_col    = 10'd0;
-    assign pf_l_pix_row    = 10'd0;
-    assign pf_l_row_done   = 1'b0;
+    localparam WORDS=(CAM_W+3)/4;
+    wire [81:0] token_l,token_r;
+    wire empty_l,empty_r,pop_l,pop_r;
+    wire [9:0] level_l,level_r;
+    stitch_capture_fifo #(CAM_W) capture_l(cam_l_pclk,rst_caml_n,
+        rx_l_pix_valid,rx_l_pix_rgb565,rx_l_pix_col,rx_l_frame_sof,rx_l_frame_eof,
+        clk_ddr_ui,rst_ddr_n,pop_l,token_l,empty_l,level_l);
+    stitch_capture_fifo #(CAM_W) capture_r(cam_r_pclk,rst_camr_n,
+        rx_r_pix_valid,rx_r_pix_rgb565,rx_r_pix_col,rx_r_frame_sof,rx_r_frame_eof,
+        clk_ddr_ui,rst_ddr_n,pop_r,token_r,empty_r,level_r);
+    wire mark_l=!empty_l && token_l[81],mark_r=!empty_r && token_r[81];
+    wire [15:0] skew=token_l[79:64]-token_r[79:64];
+    reg [1:0] wr_bank,rd_bank,latest_bank;
+    reg have_latest,have_read,epoch,epoch_ack;
+    reg [1:0] epoch_ui,ack_video,valid_video;
+    wire page_ready=epoch==ack_video[1] && valid_video[1];
+    always @(posedge clk_vout or negedge rst_vout_n)
+        if (!rst_vout_n) begin epoch<=0; ack_video<=0; valid_video<=0; end
+        else begin
+            if (scan_frame_sof) epoch<=!epoch;
+            ack_video<={ack_video[0],epoch_ack};
+            valid_video<={valid_video[0],have_read};
+        end
+    // Byte addressing: the high bits select a 4 MiB slot; each row has a 2 KiB stride.
+    function [27:0] address;
+        input eye; input [1:0] bank; input [9:0] row_num; input [8:0] word_num;
+        reg [2:0] slot;
+        begin
+            slot=eye ? 3'd3+bank : bank;
+            address=({25'd0,slot}<<22) | ({18'd0,row_num}<<`DDR_LINE_SHIFT) | ({19'd0,word_num}<<3);
+        end
+    endfunction
+    localparam FULL_BURST_WORDS=(WORDS/64)*64, TAIL_WORDS=WORDS%64;
+    function [6:0] beats;
+        input [8:0] word_num;
+        // Every burst starts on a 64-word boundary within its row.
+        begin beats=word_num<FULL_BURST_WORDS ? 7'd64 : TAIL_WORDS; end
+    endfunction
+    wire [63:0] wdata,rdata;
+    wire [7:0] wstrb;
+    wire awready,wready,bvalid,arready,rvalid,rlast;
+    wire [1:0] bresp,rresp;
+    reg [27:0] awaddr,araddr;
+    reg [7:0] awlen,arlen;
+    localparam ALIGN=0,SELECT_WRITE=1,AW=2,WDATA=3,BRESP=4,PREPARE_WRITE=5;
+    localparam READ_IDLE=0,AR=1,RDATA=2;
+    reg [2:0] ws;
+    reg [1:0] rs;
+    wire switch_page=epoch_ui[1]!=epoch_ack && rs==READ_IDLE;
+    wire [1:0] pinned=switch_page && have_latest ? latest_bank : rd_bank;
+    wire [1:0] next_bank=(wr_bank!=0 && pinned!=0) ? 0 : (wr_bank!=1 && pinned!=1) ? 1 : 2;
+    reg [15:0] sequence_id;
+    reg bad_pair,write_eye,last_eye;
+    reg [9:0] write_row [0:1];
+    reg [8:0] write_word [0:1];
+    reg [6:0] sent,burst_size;
+    wire paired=ws==ALIGN && mark_l && mark_r && skew==0;
+    wire [81:0] selected=write_eye ? token_r : token_l;
+    wire available=write_eye ? !empty_r : !empty_l;
+    wire wvalid=ws==WDATA && available;
+    wire wlast=sent+1'b1==burst_size;
+    wire consume=wvalid && wready && !selected[81];
+    wire excess_l=ws==SELECT_WRITE && !empty_l && !mark_l && write_row[0]>=CAM_H;
+    wire excess_r=ws==SELECT_WRITE && !empty_r && !mark_r && write_row[1]>=CAM_H;
+    assign pop_l=(ws==ALIGN && !empty_l && (!mark_l || (mark_r && (paired || skew[15])))) ||
+                 (consume && !write_eye) || excess_l;
+    assign pop_r=(ws==ALIGN && !empty_r && (!mark_r || (mark_l && (paired || !skew[15])))) ||
+                 (consume && write_eye) || excess_r;
+    assign wdata=selected[63:0];
+    localparam [7:0] TAIL_MASK=CAM_W%4==0 ? 8'hff : (1<<(2*(CAM_W%4)))-1;
+    assign wstrb=selected[81] ? 8'd0 : write_word[write_eye]+sent==WORDS-1 ? TAIL_MASK : 8'hff;
+    wire can_l=!empty_l && !mark_l && write_row[0]<CAM_H;
+    wire can_r=!empty_r && !mark_r && write_row[1]<CAM_H;
+    // Wait for an entire burst where possible. The other eye may progress
+    // while its peer is blanked. Short/malformed bursts finish with zero strobes.
+    reg burst_ready_l,burst_ready_r;
+    always @(posedge clk_ddr_ui or negedge rst_ddr_n)
+        if(!rst_ddr_n) begin burst_ready_l<=0; burst_ready_r<=0; end
+        else begin
+            burst_ready_l<=level_l>=beats(write_word[0]);
+            burst_ready_r<=level_r>=beats(write_word[1]);
+        end
+    wire choose_r=can_r && (!can_l || (burst_ready_r && (!burst_ready_l || !last_eye)));
+    wire awvalid=ws==AW,bready=ws==BRESP;
+    always @(posedge clk_ddr_ui or negedge rst_ddr_n) begin
+        if (!rst_ddr_n) begin
+            ws<=ALIGN; wr_bank<=1; rd_bank<=0; latest_bank<=0;
+            {have_latest,have_read,epoch_ui,epoch_ack,sequence_id,bad_pair,write_eye,last_eye}<=0;
+            {sent,burst_size,awaddr,awlen,write_row[0],write_row[1],write_word[0],write_word[1]}<=0;
+        end else begin
+            epoch_ui<={epoch_ui[0],epoch};
+            if (switch_page) begin rd_bank<=pinned; have_read<=have_latest; epoch_ack<=epoch_ui[1]; end
+            case(ws)
+                ALIGN: if (paired) begin
+                    sequence_id<=token_l[79:64]; bad_pair<=0;
+                    {write_row[0],write_row[1],write_word[0],write_word[1]}<=0;
+                    ws<=SELECT_WRITE;
+                end
+                SELECT_WRITE: begin
+                    if (excess_l || excess_r) bad_pair<=1;
+                    if (mark_l && mark_r) begin
+                        if (!bad_pair && token_l[80] && token_r[80] && skew==0 &&
+                            token_l[79:64]==sequence_id+1'b1 && write_row[0]==CAM_H && write_row[1]==CAM_H) begin
+                            latest_bank<=wr_bank; have_latest<=1; wr_bank<=next_bank;
+                        end
+                        ws<=ALIGN;
+                    end else if (can_l || can_r) begin
+                        write_eye<=choose_r; last_eye<=choose_r;
+                        ws<=PREPARE_WRITE;
+                    end
+                end
+                PREPARE_WRITE: begin
+                    awaddr<=address(write_eye,wr_bank,write_row[write_eye],write_word[write_eye]);
+                    burst_size<=beats(write_word[write_eye]); awlen<=beats(write_word[write_eye])-1'b1;
+                    sent<=0; ws<=AW;
+                end
+                AW: if (awready) ws<=WDATA;
+                WDATA: if (wvalid && wready) begin
+                    if (selected[81]) bad_pair<=1;
+                    if (wlast) ws<=BRESP; else sent<=sent+1'b1;
+                end
+                BRESP: if (bvalid) begin
+                    if (bresp!=0) bad_pair<=1;
+                    if (write_word[write_eye]+burst_size==WORDS) begin
+                        write_word[write_eye]<=0; write_row[write_eye]<=write_row[write_eye]+1'b1;
+                    end else write_word[write_eye]<=write_word[write_eye]+burst_size;
+                    ws<=SELECT_WRITE;
+                end
+                default: ws<=ALIGN;
+            endcase
+        end
+    end
 
-    assign pf_r_ack        = 1'b0;
-    assign pf_r_pix_valid  = 1'b0;
-    assign pf_r_pix_rgb565 = 16'd0;
-    assign pf_r_pix_col    = 10'd0;
-    assign pf_r_pix_row    = 10'd0;
-    assign pf_r_row_done   = 1'b0;
-
-    assign ddr_init_done   = rst_ddr_n;
-
+    wire read_req_l,read_req_r,full_l,full_r;
+    wire [9:0] row_l,row_r;
+    reg read_eye,last_read;
+    reg [9:0] read_row;
+    reg [8:0] read_word;
+    reg [1:0] read_bank;
+    wire [63:0] read_payload=rresp==0 ? rdata : 64'd0;
+    wire select_r=read_req_r && (!read_req_l || !last_read);
+    wire take=rs==READ_IDLE && !switch_page && have_read && (read_req_l || read_req_r);
+    wire read_ack_l=take && !select_r, read_ack_r=take && select_r;
+    wire arvalid=rs==AR,rready=rs==RDATA && !(read_eye ? full_r : full_l);
+    wire return_l=rvalid && rready && !read_eye, return_r=rvalid && rready && read_eye;
+    stitch_line_reader #(CAM_W) fetch_l(clk_vout,rst_vout_n,clk_ddr_ui,rst_ddr_n,
+        scan_frame_sof,page_ready,pf_l_req,pf_l_row_idx,pf_l_ack,pf_l_pix_valid,
+        pf_l_pix_rgb565,pf_l_pix_col,pf_l_pix_row,pf_l_row_done,
+        read_req_l,row_l,read_ack_l,return_l,read_payload,full_l);
+    stitch_line_reader #(CAM_W) fetch_r(clk_vout,rst_vout_n,clk_ddr_ui,rst_ddr_n,
+        scan_frame_sof,page_ready,pf_r_req,pf_r_row_idx,pf_r_ack,pf_r_pix_valid,
+        pf_r_pix_rgb565,pf_r_pix_col,pf_r_pix_row,pf_r_row_done,
+        read_req_r,row_r,read_ack_r,return_r,read_payload,full_r);
+    always @(posedge clk_ddr_ui or negedge rst_ddr_n) begin
+        if (!rst_ddr_n) begin
+            {rs,read_eye,last_read,read_row,read_word,read_bank,araddr,arlen}<=0;
+        end else case(rs)
+            READ_IDLE: if (take) begin
+                read_eye<=select_r; last_read<=select_r; read_bank<=rd_bank;
+                read_row<=select_r ? row_r : row_l; read_word<=0;
+                araddr<=address(select_r,rd_bank,select_r ? row_r : row_l,9'd0);
+                arlen<=beats(0)-1'b1; rs<=AR;
+            end
+            AR: if (arready) rs<=RDATA;
+            RDATA: if (rready && rvalid) begin
+                read_word<=read_word+1'b1;
+                if (rlast) begin
+                    if (read_word==WORDS-1) rs<=READ_IDLE;
+                    else begin
+                        araddr<=address(read_eye,read_bank,read_row,read_word+1'b1);
+                        arlen<=beats(read_word+1'b1)-1'b1; rs<=AR;
+                    end
+                end
+            end
+            default: rs<=READ_IDLE;
+        endcase
+    end
+    pgl50h_hmss_axi64 memory(
+        .calibrated(ddr_calibrated),
+        .ui_awaddr(ui_awaddr),
+        .ui_awlen(ui_awlen),
+        .ui_awvalid(ui_awvalid),
+        .ui_awready(ui_awready),
+        .ui_wdata(ui_wdata),
+        .ui_wstrb(ui_wstrb),
+        .ui_wready(ui_wready),
+        .ui_wlast(ui_wlast),
+        .ui_araddr(ui_araddr),
+        .ui_arlen(ui_arlen),
+        .ui_arvalid(ui_arvalid),
+        .ui_arready(ui_arready),
+        .ui_rdata(ui_rdata),
+        .ui_rvalid(ui_rvalid),
+        .ui_rlast(ui_rlast),
+        .aclk(clk_ddr_ui),.aresetn(rst_ddr_n),.init_done(ddr_init_done),
+        .awvalid(awvalid),.awready(awready),.awaddr(awaddr),.awlen(awlen),.awsize(3'd3),.awburst(2'b01),
+        .wvalid(wvalid),.wready(wready),.wdata(wdata),.wstrb(wstrb),.wlast(wlast),
+        .bvalid(bvalid),.bready(bready),.bresp(bresp),
+        .arvalid(arvalid),.arready(arready),.araddr(araddr),.arlen(arlen),.arsize(3'd3),.arburst(2'b01),
+        .rvalid(rvalid),.rready(rready),.rdata(rdata),.rlast(rlast),.rresp(rresp));
 endmodule
+
+module stitch_capture_fifo #(parameter CAM_W=640)(
+    input wire pclk,prst,valid,input wire [15:0] pixel,input wire [9:0] col,
+    input wire sof,eof,input wire uclk,urst,pop,output wire [81:0] token,
+    output wire empty,output wire [9:0] level
+);
+    reg [47:0] partial;
+    reg [15:0] seqno;
+    reg overflow,closed_ok;
+    wire full;
+    wire pack=valid && (col[1:0]==3 || col==CAM_W-1);
+    wire [63:0] packed_word=({48'd0,pixel}<<(16*col[1:0])) | {16'd0,partial};
+    wire [81:0] entry=sof ? {1'b1,(eof||closed_ok)&&!overflow,seqno,64'd0} :
+                            {18'd0,packed_word};
+    always @(posedge pclk or negedge prst) begin
+        if (!prst) begin {partial,seqno,overflow,closed_ok}<=0; end
+        else begin
+            if (sof) begin seqno<=seqno+1'b1; overflow<=full; closed_ok<=0; end
+            else if (eof) closed_ok<=1;
+            if (pack && full) overflow<=1;
+            if (sof || pack) partial<=0;
+            else if (valid) partial[col[1:0]*16+:16]<=pixel;
+        end
+    end
+    stitch_afifo #(82,9) buffer_mem(pclk,prst,sof||pack,entry,full,uclk,urst,pop,token,empty,level);
+endmodule
+
+module stitch_line_reader #(parameter CAM_W=640)(
+    input wire vc,vr,uc,ur,sof,page_ready,req,input wire [9:0] row_idx,
+    output reg ack,valid,output reg [15:0] pixel,output reg [9:0] col,row_num,output reg done,
+    output wire request,output wire [9:0] requested_row,input wire accept,push,
+    input wire [63:0] data,output wire full
+);
+    reg toggle,accepted,busy;
+    reg [1:0] synced;
+    reg [9:0] active_row,column;
+    wire [63:0] head;
+    wire empty;
+    wire pop=busy && !empty && (column[1:0]==3 || column==CAM_W-1);
+    assign request=synced[1]!=accepted;
+    assign requested_row=active_row;
+    always @(posedge uc or negedge ur)
+        if (!ur) begin synced<=0; accepted<=0; end
+        else begin synced<={synced[0],toggle}; if (accept) accepted<=synced[1]; end
+    always @(posedge vc or negedge vr) begin
+        if (!vr) begin {toggle,busy,active_row,column,ack,valid,pixel,col,row_num,done}<=0; end
+        else begin
+            ack<=0; valid<=0; done<=0;
+            if (req && !busy && !ack && page_ready && !sof) begin
+                toggle<=!toggle; busy<=1; active_row<=row_idx; column<=0; ack<=1;
+            end
+            if (busy && !empty) begin
+                valid<=1; pixel<=head[column[1:0]*16+:16]; col<=column; row_num<=active_row;
+                if (column==CAM_W-1) begin busy<=0; done<=1; end
+                else column<=column+1'b1;
+            end
+        end
+    end
+    stitch_afifo #(64,9) buffer_mem(uc,ur,push,data,full,vc,vr,pop,head,empty,);
+endmodule
+
+// Single clock from the HMIC UI. Buffer one complete burst per direction:
+// the native write channel has no WVALID and the read channel has no RREADY.
+module pgl50h_hmss_axi64(
+    input wire aclk,aresetn,calibrated,output wire init_done,
+    output wire [27:0] ui_awaddr,
+    output wire [3:0] ui_awlen,
+    output wire ui_awvalid,
+    input wire ui_awready,
+    output wire [255:0] ui_wdata,
+    output wire [31:0] ui_wstrb,
+    input wire ui_wready,
+    input wire ui_wlast,
+    output wire [27:0] ui_araddr,
+    output wire [3:0] ui_arlen,
+    output wire ui_arvalid,
+    input wire ui_arready,
+    input wire [255:0] ui_rdata,
+    input wire ui_rvalid,
+    input wire ui_rlast,
+    input wire awvalid,output wire awready,input wire [27:0] awaddr,input wire [7:0] awlen,
+    input wire [2:0] awsize,input wire [1:0] awburst,input wire wvalid,output wire wready,
+    input wire [63:0] wdata,input wire [7:0] wstrb,input wire wlast,output reg bvalid,
+    input wire bready,output wire [1:0] bresp,input wire arvalid,output wire arready,
+    input wire [27:0] araddr,input wire [7:0] arlen,input wire [2:0] arsize,input wire [1:0] arburst,
+    output reg rvalid,input wire rready,output wire [63:0] rdata,output wire rlast,output wire [1:0] rresp
+);
+    reg [1:0] calibration;
+    always @(posedge aclk or negedge aresetn)
+        if(!aresetn) calibration<=0; else calibration<={calibration[0],calibrated};
+    assign init_done=calibration[1];
+    localparam IDLE=0,WRITE_ADDR=1,WRITE_DATA=2,READ_ADDR=3,READ_DATA=4;
+    reg [2:0] state;
+    reg collecting,write_queued,read_queued,read_busy,deliver;
+    reg write_error,read_error;
+    reg [3:0] native_beat;
+    reg [5:0] wcount,rcount,wlen,rlen;
+    reg [27:0] wbase,rbase;
+    assign awready=init_done && !collecting && !write_queued && !bvalid;
+    assign arready=init_done && !read_busy;
+    assign wready=collecting;
+    assign rlast=rcount==rlen;
+    assign bresp={write_error,1'b0};
+    assign rresp={read_error,1'b0};
+    assign ui_awvalid=state==WRITE_ADDR;
+    assign ui_arvalid=state==READ_ADDR;
+    assign ui_awaddr=wbase;
+    assign ui_araddr=rbase;
+    assign ui_awlen=wlen[5:2];
+    assign ui_arlen=rlen[5:2];
+    wire write_accept=ui_wready && (state==WRITE_DATA || (ui_awvalid && ui_awready));
+    wire read_accept=ui_rvalid && (state==READ_DATA || (ui_arvalid && ui_arready));
+    wire issue_write=state==IDLE && write_queued;
+    wire prefetch_next=write_accept && !ui_wlast;
+    wire [3:0] write_index=issue_write ? 4'd0 : native_beat+1'b1;
+    reg [255:0] read_buf [0:15];
+    reg [255:0] host_word;
+    wire [255:0] native_word;
+    wire [31:0] native_mask;
+    // Each 64-bit host lane and its eight byte enables share one RAM word.
+    // Both ports use scalar enables, including the one-cycle native lookahead.
+    genvar lane;
+    generate for(lane=0;lane<4;lane=lane+1) begin : write_lane
+        reg [71:0] write_buf [0:15];
+        reg [71:0] data_and_mask;
+        always @(posedge aclk) begin
+            if(wvalid && wready && wcount[1:0]==lane) write_buf[wcount[5:2]]<={wstrb,wdata};
+            if(issue_write || prefetch_next) data_and_mask<=write_buf[write_index];
+        end
+        assign native_word[lane*64+:64]=data_and_mask[63:0];
+        assign native_mask[lane*8+:8]=data_and_mask[71:64];
+    end endgenerate
+    wire [31:0] tail_mask=32'hffffffff >> {~wlen[1:0],3'b000};
+    reg final_word;
+    always @(posedge aclk) begin
+        if(issue_write || prefetch_next) final_word<=write_index==ui_awlen;
+        if(read_accept) read_buf[native_beat]<=ui_rdata;
+    end
+    assign ui_wdata=native_word;
+    assign ui_wstrb=final_word ? native_mask & tail_mask : native_mask;
+    wire [5:0] next_count=rcount+1'b1;
+    wire [3:0] read_index=deliver ? 4'd0 : next_count[5:2];
+    always @(posedge aclk)
+        if(deliver || (rvalid && rready && !rlast && rcount[1:0]==3))
+            host_word<=read_buf[read_index];
+    assign rdata=rvalid ? host_word[rcount[1:0]*64+:64] : 64'd0;
+    always @(posedge aclk or negedge aresetn) begin
+        if(!aresetn) begin
+            state<=IDLE; native_beat<=0;
+            {collecting,write_queued,read_queued,read_busy,deliver,bvalid,rvalid}<=0;
+            {wcount,rcount,wlen,rlen,wbase,rbase,write_error,read_error}<=0;
+        end else begin
+            deliver<=0;
+            if(awvalid && awready) begin
+                wbase<=awaddr>>2; wlen<=awlen[5:0]; wcount<=0; collecting<=1;
+                write_error<=awaddr[4:0]!=0 || awlen>63 || awsize!=3 || awburst!=1;
+            end
+            if(wvalid && wready) begin
+                if(wlast!=(wcount==wlen)) write_error<=1;
+                if(wcount==wlen) begin write_queued<=1; collecting<=0; end
+                else wcount<=wcount+1'b1;
+            end
+            if(arvalid && arready) begin
+                rbase<=araddr>>2; rlen<=arlen[5:0]; rcount<=0; read_queued<=1; read_busy<=1;
+                read_error<=araddr[4:0]!=0 || arlen>63 || arsize!=3 || arburst!=1;
+            end
+            if(bvalid && bready) bvalid<=0;
+            if(deliver) rvalid<=1;
+            if(rvalid && rready) begin
+                if(rlast) begin rvalid<=0; read_busy<=0; end
+                else rcount<=next_count;
+            end
+            case(state)
+                IDLE: begin
+                    native_beat<=0;
+                    if(write_queued) state<=WRITE_ADDR;
+                    else if(read_queued) state<=READ_ADDR;
+                end
+                WRITE_ADDR: if(ui_awready) state<=WRITE_DATA;
+                READ_ADDR: if(ui_arready) state<=READ_DATA;
+                default: begin end
+            endcase
+            if(write_accept) begin
+                if(ui_wlast!=(native_beat==ui_awlen)) write_error<=1;
+                if(ui_wlast) begin state<=IDLE; write_queued<=0; bvalid<=1; end
+                else native_beat<=native_beat+1'b1;
+            end
+            if(read_accept) begin
+                if(ui_rlast!=(native_beat==ui_arlen)) read_error<=1;
+                if(ui_rlast) begin state<=IDLE; read_queued<=0; deliver<=1; end
+                else native_beat<=native_beat+1'b1;
+            end
+        end
+    end
+`ifdef SIM
+    always @(posedge aclk) if(aresetn && ((bvalid && bresp!=0) || (rvalid && rresp!=0))) begin
+        $display("FAIL AXI/native transaction length or alignment"); $finish;
+    end
+`endif
+endmodule
+
+`ifdef SIM
+module stitch_ddr3_sim #(parameter CAM_W=640,CAM_H=480)(
+    input wire resetn,output reg ddrphy_clkin,output wire calibrated,
+    input wire [27:0] ui_awaddr,
+    input wire [3:0] ui_awlen,
+    input wire ui_awvalid,
+    output wire ui_awready,
+    input wire [255:0] ui_wdata,
+    input wire [31:0] ui_wstrb,
+    output wire ui_wready,
+    output wire ui_wlast,
+    input wire [27:0] ui_araddr,
+    input wire [3:0] ui_arlen,
+    input wire ui_arvalid,
+    output wire ui_arready,
+    output wire [255:0] ui_rdata,
+    output wire ui_rvalid,
+    output wire ui_rlast
+);
+    initial ddrphy_clkin=0;
+    always #5 ddrphy_clkin=~ddrphy_clkin;
+    localparam LINE_BEATS=(CAM_W+15)>>4;
+    reg [255:0] memory [0:6*CAM_H*LINE_BEATS-1];
+    function integer phys_index;
+        input [27:0] word_address;
+        begin phys_index=(word_address[22:20]*CAM_H+word_address[18:9])*LINE_BEATS+word_address[8:3]; end
+    endfunction
+    reg [7:0] startup,timer;
+    reg native_write,native_read;
+    reg [3:0] remaining;
+    integer cursor,lane;
+    reg [255:0] read_word;
+    assign calibrated=&startup;
+    assign ui_awready=!native_write && !native_read && timer[1:0]!=0;
+    assign ui_arready=ui_awready;
+    assign ui_wready=native_write && timer[1:0]!=1;
+    assign ui_wlast=remaining==0;
+    assign ui_rvalid=native_read && timer[1:0]!=2;
+    assign ui_rlast=remaining==0;
+    assign ui_rdata=read_word;
+    always @(posedge ddrphy_clkin or negedge resetn) begin
+        if(!resetn) begin {startup,timer,native_write,native_read,remaining,read_word}<=0; cursor<=0; end
+        else begin
+            startup<={startup[6:0],1'b1}; timer<=timer+1'b1;
+            if(ui_awvalid && ui_awready) begin
+                cursor<=phys_index(ui_awaddr); remaining<=ui_awlen; native_write<=1;
+            end
+            if(ui_wready) begin
+                for(lane=0;lane<32;lane=lane+1)
+                    if(ui_wstrb[lane]) memory[cursor][lane*8+:8]<=ui_wdata[lane*8+:8];
+                cursor<=cursor+1; remaining<=remaining-1'b1; if(ui_wlast) native_write<=0;
+            end
+            if(ui_arvalid && ui_arready) begin
+                cursor<=phys_index(ui_araddr); remaining<=ui_arlen; native_read<=1;
+                read_word<=memory[phys_index(ui_araddr)];
+            end
+            if(ui_rvalid) begin
+                cursor<=cursor+1; remaining<=remaining-1'b1;
+                if(ui_rlast) native_read<=0; else read_word<=memory[cursor+1];
+            end
+        end
+    end
+endmodule
+`endif

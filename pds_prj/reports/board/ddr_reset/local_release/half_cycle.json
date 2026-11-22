@@ -1,0 +1,948 @@
+{
+  "defparam_rejected": {
+    "stage": "mes50hp_half_release_production_wnk6q3_u",
+    "source_sha256": {
+      "ip/DDR3_50H/DDR3_50H.v": "39125a1b5ca272c0e975d3dcd1595f0d96bef8b5d5855ab0f9c7ecf49c8ec9bf",
+      "ip/DDR3_50H/DDR3_50H_ddrphy_top.v": "a4818310b0f3de31339155a5c3e22a357c7c6663b0606f0f455adeaf142ed153",
+      "ip/DDR3_50H/rtl/ipsxb_rst_sync_v1_1.v": "fb53b32d254c4a66903032c06eded4127d547e697d6b05526bcc935f413f3568",
+      "ip/DDR3_50H/rtl/ddrphy/ipsxb_ddrphy_slice_top_v1_4.v": "674603e7131ec40d10bb16665c93585174b132139bcdf6dc846aa16da6171783",
+      "constraints/mes50hp_timing_template.fdc": "bbbfba1e169c2f2b7e513d6321facfb47b97b2b91dee1c6f614aec355ab5538a"
+    },
+    "native_error": "Verilog-4123"
+  },
+  "half_controllers_only": {
+    "stage": "mes50hp_ddr_half_default_wwg2t5do",
+    "source_sha256": {
+      "ip/DDR3_50H/DDR3_50H.v": "acab8d85d9a5218f7f10d25d69e6667e7800bd59fe5cf5403ea18041fe136d75",
+      "ip/DDR3_50H/DDR3_50H_ddrphy_top.v": "d2a0b83b0c021ceaac000ab9601c0241c5a0b940cb63c69b5cee9089acb64ebf",
+      "ip/DDR3_50H/rtl/ipsxb_rst_sync_v1_1.v": "35ea4f11d860751d5756ee542910631b02e203ef0f46f7c92efaebb398ea2e1f",
+      "ip/DDR3_50H/rtl/ddrphy/ipsxb_ddrphy_slice_top_v1_4.v": "e92368eceabf7215a8078148091216d44926d00efe4136324792ec817698c036",
+      "constraints/mes50hp_timing_template.fdc": "bbbfba1e169c2f2b7e513d6321facfb47b97b2b91dee1c6f614aec355ab5538a"
+    },
+    "routed_sha256": "14e4f840291843663f621a3e8314499608ffef2a428148d2f24d00d6664b3ae1",
+    "corners": {
+      "Slow_Setup": {
+        "wns_ns": -0.394,
+        "failing_endpoint_pairs": 5,
+        "negative_clock_pairs": [
+          {
+            "launch": "clk_eth_tx",
+            "capture": "rgmii_txc",
+            "slack_ns": -0.394,
+            "failing": 5
+          }
+        ]
+      },
+      "Slow_Hold": {
+        "wns_ns": -0.405,
+        "failing_endpoint_pairs": 5,
+        "negative_clock_pairs": [
+          {
+            "launch": "clk_eth_tx",
+            "capture": "rgmii_txc",
+            "slack_ns": -0.405,
+            "failing": 5
+          }
+        ]
+      },
+      "Slow_Recovery": {
+        "wns_ns": -4.861,
+        "failing_endpoint_pairs": 16,
+        "negative_clock_pairs": [
+          {
+            "launch": "clk_50m",
+            "capture": "ddr_ioclk0",
+            "slack_ns": -4.861,
+            "failing": 3
+          },
+          {
+            "launch": "ddr_gate_clk",
+            "capture": "ddr_ioclk0",
+            "slack_ns": -0.96,
+            "failing": 3
+          },
+          {
+            "launch": "clk_50m",
+            "capture": "ddr_ioclk1",
+            "slack_ns": -4.738,
+            "failing": 3
+          },
+          {
+            "launch": "ddr_gate_clk",
+            "capture": "ddr_ioclk1",
+            "slack_ns": -0.853,
+            "failing": 3
+          },
+          {
+            "launch": "clk_50m",
+            "capture": "ddr_ioclk2",
+            "slack_ns": -4.797,
+            "failing": 2
+          },
+          {
+            "launch": "ddr_gate_clk",
+            "capture": "ddr_ioclk2",
+            "slack_ns": -2.587,
+            "failing": 2
+          }
+        ]
+      },
+      "Slow_Removal": {
+        "wns_ns": -0.146,
+        "failing_endpoint_pairs": 1,
+        "negative_clock_pairs": [
+          {
+            "launch": "clk_50m",
+            "capture": "clk_ddr_ui",
+            "slack_ns": -0.146,
+            "failing": 1
+          }
+        ]
+      },
+      "Fast_Setup": {
+        "wns_ns": -0.255,
+        "failing_endpoint_pairs": 5,
+        "negative_clock_pairs": [
+          {
+            "launch": "clk_eth_tx",
+            "capture": "rgmii_txc",
+            "slack_ns": -0.255,
+            "failing": 5
+          }
+        ]
+      },
+      "Fast_Hold": {
+        "wns_ns": -0.232,
+        "failing_endpoint_pairs": 5,
+        "negative_clock_pairs": [
+          {
+            "launch": "clk_eth_tx",
+            "capture": "rgmii_txc",
+            "slack_ns": -0.232,
+            "failing": 5
+          }
+        ]
+      },
+      "Fast_Recovery": {
+        "wns_ns": -2.657,
+        "failing_endpoint_pairs": 10,
+        "negative_clock_pairs": [
+          {
+            "launch": "clk_50m",
+            "capture": "ddr_ioclk0",
+            "slack_ns": -2.657,
+            "failing": 3
+          },
+          {
+            "launch": "clk_50m",
+            "capture": "ddr_ioclk1",
+            "slack_ns": -2.553,
+            "failing": 3
+          },
+          {
+            "launch": "clk_50m",
+            "capture": "ddr_ioclk2",
+            "slack_ns": -2.602,
+            "failing": 2
+          },
+          {
+            "launch": "ddr_gate_clk",
+            "capture": "ddr_ioclk2",
+            "slack_ns": -0.908,
+            "failing": 2
+          }
+        ]
+      },
+      "Fast_Removal": {
+        "wns_ns": 0.465,
+        "failing_endpoint_pairs": 0,
+        "negative_clock_pairs": []
+      }
+    }
+  },
+  "half_with_driver_loc": {
+    "stage": "mes50hp_half_route_base_yca69uy5",
+    "source_sha256": {
+      "ip/DDR3_50H/DDR3_50H.v": "acab8d85d9a5218f7f10d25d69e6667e7800bd59fe5cf5403ea18041fe136d75",
+      "ip/DDR3_50H/DDR3_50H_ddrphy_top.v": "d2a0b83b0c021ceaac000ab9601c0241c5a0b940cb63c69b5cee9089acb64ebf",
+      "ip/DDR3_50H/rtl/ipsxb_rst_sync_v1_1.v": "35ea4f11d860751d5756ee542910631b02e203ef0f46f7c92efaebb398ea2e1f",
+      "ip/DDR3_50H/rtl/ddrphy/ipsxb_ddrphy_slice_top_v1_4.v": "e92368eceabf7215a8078148091216d44926d00efe4136324792ec817698c036",
+      "constraints/mes50hp_timing_template.fdc": "131ef995aeaa14d9eba5cf1c4f38f445a11941e97337ddeae978b096373b1f8f"
+    },
+    "routed_sha256": "48a5d920de69514a5c66d2dcb62f26cb9fa662610459b357bdc9ba1b9cebe9f2",
+    "corners": {
+      "Slow_Setup": {
+        "wns_ns": -0.394,
+        "failing_endpoint_pairs": 5,
+        "negative_clock_pairs": [
+          {
+            "launch": "clk_eth_tx",
+            "capture": "rgmii_txc",
+            "slack_ns": -0.394,
+            "failing": 5
+          }
+        ]
+      },
+      "Slow_Hold": {
+        "wns_ns": -0.405,
+        "failing_endpoint_pairs": 5,
+        "negative_clock_pairs": [
+          {
+            "launch": "clk_eth_tx",
+            "capture": "rgmii_txc",
+            "slack_ns": -0.405,
+            "failing": 5
+          }
+        ]
+      },
+      "Slow_Recovery": {
+        "wns_ns": -4.821,
+        "failing_endpoint_pairs": 16,
+        "negative_clock_pairs": [
+          {
+            "launch": "clk_50m",
+            "capture": "ddr_ioclk0",
+            "slack_ns": -4.821,
+            "failing": 3
+          },
+          {
+            "launch": "ddr_gate_clk",
+            "capture": "ddr_ioclk0",
+            "slack_ns": -1.036,
+            "failing": 3
+          },
+          {
+            "launch": "clk_50m",
+            "capture": "ddr_ioclk1",
+            "slack_ns": -4.704,
+            "failing": 3
+          },
+          {
+            "launch": "ddr_gate_clk",
+            "capture": "ddr_ioclk1",
+            "slack_ns": -1.03,
+            "failing": 3
+          },
+          {
+            "launch": "clk_50m",
+            "capture": "ddr_ioclk2",
+            "slack_ns": -4.763,
+            "failing": 2
+          },
+          {
+            "launch": "ddr_gate_clk",
+            "capture": "ddr_ioclk2",
+            "slack_ns": -2.599,
+            "failing": 2
+          }
+        ]
+      },
+      "Slow_Removal": {
+        "wns_ns": -2.21,
+        "failing_endpoint_pairs": 2,
+        "negative_clock_pairs": [
+          {
+            "launch": "clk_50m",
+            "capture": "clk_ddr_ui",
+            "slack_ns": -2.21,
+            "failing": 2
+          }
+        ]
+      },
+      "Fast_Setup": {
+        "wns_ns": -0.255,
+        "failing_endpoint_pairs": 5,
+        "negative_clock_pairs": [
+          {
+            "launch": "clk_eth_tx",
+            "capture": "rgmii_txc",
+            "slack_ns": -0.255,
+            "failing": 5
+          }
+        ]
+      },
+      "Fast_Hold": {
+        "wns_ns": -0.232,
+        "failing_endpoint_pairs": 5,
+        "negative_clock_pairs": [
+          {
+            "launch": "clk_eth_tx",
+            "capture": "rgmii_txc",
+            "slack_ns": -0.232,
+            "failing": 5
+          }
+        ]
+      },
+      "Fast_Recovery": {
+        "wns_ns": -2.821,
+        "failing_endpoint_pairs": 10,
+        "negative_clock_pairs": [
+          {
+            "launch": "clk_50m",
+            "capture": "ddr_ioclk0",
+            "slack_ns": -2.821,
+            "failing": 3
+          },
+          {
+            "launch": "clk_50m",
+            "capture": "ddr_ioclk1",
+            "slack_ns": -2.717,
+            "failing": 3
+          },
+          {
+            "launch": "clk_50m",
+            "capture": "ddr_ioclk2",
+            "slack_ns": -2.766,
+            "failing": 2
+          },
+          {
+            "launch": "ddr_gate_clk",
+            "capture": "ddr_ioclk2",
+            "slack_ns": -0.912,
+            "failing": 2
+          }
+        ]
+      },
+      "Fast_Removal": {
+        "wns_ns": -1.2,
+        "failing_endpoint_pairs": 2,
+        "negative_clock_pairs": [
+          {
+            "launch": "clk_50m",
+            "capture": "clk_ddr_ui",
+            "slack_ns": -1.2,
+            "failing": 2
+          }
+        ]
+      }
+    }
+  },
+  "isolated_combination": {
+    "stage": "mes50hp_ddr_half_interlock_nez6hnn9",
+    "source_sha256": {
+      "ip/DDR3_50H/DDR3_50H.v": "acab8d85d9a5218f7f10d25d69e6667e7800bd59fe5cf5403ea18041fe136d75",
+      "ip/DDR3_50H/DDR3_50H_ddrphy_top.v": "4fee7c297d8ccdf6422ab26ebf8e1b6533f425d6e9805bce46efb678f403176f",
+      "ip/DDR3_50H/rtl/ipsxb_rst_sync_v1_1.v": "35ea4f11d860751d5756ee542910631b02e203ef0f46f7c92efaebb398ea2e1f",
+      "ip/DDR3_50H/rtl/ddrphy/ipsxb_ddrphy_slice_top_v1_4.v": "9848d019946309e9a7840d1922abc4bf7fb6fd00cef464ca7727bbcf2a5ab637",
+      "constraints/mes50hp_timing_template.fdc": "e43ed68c746c0bc10d0cbe780aa330415c628c791885afd6a8cbc7ed509fa9e0"
+    },
+    "routed_sha256": "9b62695f6f5208ad982a7a6bb7860717eba544c5e39d9c2730fbf12016252068",
+    "corners": {
+      "Slow_Setup": {
+        "wns_ns": -0.394,
+        "failing_endpoint_pairs": 5,
+        "negative_clock_pairs": [
+          {
+            "launch": "clk_eth_tx",
+            "capture": "rgmii_txc",
+            "slack_ns": -0.394,
+            "failing": 5
+          }
+        ]
+      },
+      "Slow_Hold": {
+        "wns_ns": -0.405,
+        "failing_endpoint_pairs": 5,
+        "negative_clock_pairs": [
+          {
+            "launch": "clk_eth_tx",
+            "capture": "rgmii_txc",
+            "slack_ns": -0.405,
+            "failing": 5
+          }
+        ]
+      },
+      "Slow_Recovery": {
+        "wns_ns": -2.093,
+        "failing_endpoint_pairs": 8,
+        "negative_clock_pairs": [
+          {
+            "launch": "ddr_gate_clk",
+            "capture": "ddr_ioclk0",
+            "slack_ns": -1.523,
+            "failing": 3
+          },
+          {
+            "launch": "ddr_gate_clk",
+            "capture": "ddr_ioclk1",
+            "slack_ns": -1.612,
+            "failing": 3
+          },
+          {
+            "launch": "ddr_gate_clk",
+            "capture": "ddr_ioclk2",
+            "slack_ns": -2.093,
+            "failing": 2
+          }
+        ]
+      },
+      "Slow_Removal": {
+        "wns_ns": 0.062,
+        "failing_endpoint_pairs": 0,
+        "negative_clock_pairs": []
+      },
+      "Fast_Setup": {
+        "wns_ns": -0.255,
+        "failing_endpoint_pairs": 5,
+        "negative_clock_pairs": [
+          {
+            "launch": "clk_eth_tx",
+            "capture": "rgmii_txc",
+            "slack_ns": -0.255,
+            "failing": 5
+          }
+        ]
+      },
+      "Fast_Hold": {
+        "wns_ns": -0.232,
+        "failing_endpoint_pairs": 5,
+        "negative_clock_pairs": [
+          {
+            "launch": "clk_eth_tx",
+            "capture": "rgmii_txc",
+            "slack_ns": -0.232,
+            "failing": 5
+          }
+        ]
+      },
+      "Fast_Recovery": {
+        "wns_ns": -0.848,
+        "failing_endpoint_pairs": 8,
+        "negative_clock_pairs": [
+          {
+            "launch": "ddr_gate_clk",
+            "capture": "ddr_ioclk0",
+            "slack_ns": -0.511,
+            "failing": 3
+          },
+          {
+            "launch": "ddr_gate_clk",
+            "capture": "ddr_ioclk1",
+            "slack_ns": -0.538,
+            "failing": 3
+          },
+          {
+            "launch": "ddr_gate_clk",
+            "capture": "ddr_ioclk2",
+            "slack_ns": -0.848,
+            "failing": 2
+          }
+        ]
+      },
+      "Fast_Removal": {
+        "wns_ns": 0.112,
+        "failing_endpoint_pairs": 0,
+        "negative_clock_pairs": []
+      }
+    }
+  },
+  "first_compact_board": {
+    "stage": "mes50hp_board_7143c460522b4b4786b175bccab7b709",
+    "source_sha256": {
+      "ip/DDR3_50H/DDR3_50H.v": "acab8d85d9a5218f7f10d25d69e6667e7800bd59fe5cf5403ea18041fe136d75",
+      "ip/DDR3_50H/DDR3_50H_ddrphy_top.v": "a36577e66f84fbaf023cb4679f17ffd5074cff57b7115da1e3965fbf5083098f",
+      "ip/DDR3_50H/rtl/ipsxb_rst_sync_v1_1.v": "56b1fef39ce83288052de6b6aee883ff0ce74dd6ee35d5a730b32a0c51847bfd",
+      "ip/DDR3_50H/rtl/ddrphy/ipsxb_ddrphy_slice_top_v1_4.v": "de8eb3b575e7bf13c480b576ebdd09c8d9cac73f9e84bfcf457f945caae67e50",
+      "constraints/mes50hp_timing_template.fdc": "938eec2df85c8a333f95b8c688f3347ecfc3ae5e1ad7509ece3767d74804aab7"
+    },
+    "routed_sha256": "f79ad3b83449f39bf13fb5a06ed8bb3fe0eb216831c2b9eb99a640a3aa3059a1",
+    "corners": {
+      "Slow_Setup": {
+        "wns_ns": -0.394,
+        "failing_endpoint_pairs": 5,
+        "negative_clock_pairs": [
+          {
+            "launch": "clk_eth_tx",
+            "capture": "rgmii_txc",
+            "slack_ns": -0.394,
+            "failing": 5
+          }
+        ]
+      },
+      "Slow_Hold": {
+        "wns_ns": -0.405,
+        "failing_endpoint_pairs": 5,
+        "negative_clock_pairs": [
+          {
+            "launch": "clk_eth_tx",
+            "capture": "rgmii_txc",
+            "slack_ns": -0.405,
+            "failing": 5
+          }
+        ]
+      },
+      "Slow_Recovery": {
+        "wns_ns": -1.766,
+        "failing_endpoint_pairs": 8,
+        "negative_clock_pairs": [
+          {
+            "launch": "ddr_gate_clk",
+            "capture": "ddr_ioclk0",
+            "slack_ns": -1.524,
+            "failing": 3
+          },
+          {
+            "launch": "ddr_gate_clk",
+            "capture": "ddr_ioclk1",
+            "slack_ns": -1.766,
+            "failing": 3
+          },
+          {
+            "launch": "ddr_gate_clk",
+            "capture": "ddr_ioclk2",
+            "slack_ns": -1.649,
+            "failing": 2
+          }
+        ]
+      },
+      "Slow_Removal": {
+        "wns_ns": -0.064,
+        "failing_endpoint_pairs": 2,
+        "negative_clock_pairs": [
+          {
+            "launch": "clk_50m",
+            "capture": "clk_ddr_ui",
+            "slack_ns": -0.064,
+            "failing": 2
+          }
+        ]
+      },
+      "Fast_Setup": {
+        "wns_ns": -0.255,
+        "failing_endpoint_pairs": 5,
+        "negative_clock_pairs": [
+          {
+            "launch": "clk_eth_tx",
+            "capture": "rgmii_txc",
+            "slack_ns": -0.255,
+            "failing": 5
+          }
+        ]
+      },
+      "Fast_Hold": {
+        "wns_ns": -0.232,
+        "failing_endpoint_pairs": 5,
+        "negative_clock_pairs": [
+          {
+            "launch": "clk_eth_tx",
+            "capture": "rgmii_txc",
+            "slack_ns": -0.232,
+            "failing": 5
+          }
+        ]
+      },
+      "Fast_Recovery": {
+        "wns_ns": -0.64,
+        "failing_endpoint_pairs": 8,
+        "negative_clock_pairs": [
+          {
+            "launch": "ddr_gate_clk",
+            "capture": "ddr_ioclk0",
+            "slack_ns": -0.515,
+            "failing": 3
+          },
+          {
+            "launch": "ddr_gate_clk",
+            "capture": "ddr_ioclk1",
+            "slack_ns": -0.64,
+            "failing": 3
+          },
+          {
+            "launch": "ddr_gate_clk",
+            "capture": "ddr_ioclk2",
+            "slack_ns": -0.561,
+            "failing": 2
+          }
+        ]
+      },
+      "Fast_Removal": {
+        "wns_ns": 0.112,
+        "failing_endpoint_pairs": 0,
+        "negative_clock_pairs": []
+      }
+    }
+  },
+  "logic_half": {
+    "stage": "mes50hp_final_logic_half_0bn33m0e",
+    "source_sha256": {
+      "ip/DDR3_50H/DDR3_50H.v": "acab8d85d9a5218f7f10d25d69e6667e7800bd59fe5cf5403ea18041fe136d75",
+      "ip/DDR3_50H/DDR3_50H_ddrphy_top.v": "a36577e66f84fbaf023cb4679f17ffd5074cff57b7115da1e3965fbf5083098f",
+      "ip/DDR3_50H/rtl/ipsxb_rst_sync_v1_1.v": "56b1fef39ce83288052de6b6aee883ff0ce74dd6ee35d5a730b32a0c51847bfd",
+      "ip/DDR3_50H/rtl/ddrphy/ipsxb_ddrphy_slice_top_v1_4.v": "da47d4a5f091417662e36b769332281ca3db70efe1e2d90c140183d59f539f47",
+      "constraints/mes50hp_timing_template.fdc": "938eec2df85c8a333f95b8c688f3347ecfc3ae5e1ad7509ece3767d74804aab7"
+    },
+    "routed_sha256": "2c3bdc96afa7f0a1bee1100fd4b5180c8fbf2176ba24249c7ed3b90f6965614b",
+    "corners": {
+      "Slow_Setup": {
+        "wns_ns": -0.394,
+        "failing_endpoint_pairs": 5,
+        "negative_clock_pairs": [
+          {
+            "launch": "clk_eth_tx",
+            "capture": "rgmii_txc",
+            "slack_ns": -0.394,
+            "failing": 5
+          }
+        ]
+      },
+      "Slow_Hold": {
+        "wns_ns": -0.405,
+        "failing_endpoint_pairs": 5,
+        "negative_clock_pairs": [
+          {
+            "launch": "clk_eth_tx",
+            "capture": "rgmii_txc",
+            "slack_ns": -0.405,
+            "failing": 5
+          }
+        ]
+      },
+      "Slow_Recovery": {
+        "wns_ns": -1.727,
+        "failing_endpoint_pairs": 8,
+        "negative_clock_pairs": [
+          {
+            "launch": "ddr_gate_clk",
+            "capture": "ddr_ioclk0",
+            "slack_ns": -1.727,
+            "failing": 3
+          },
+          {
+            "launch": "ddr_gate_clk",
+            "capture": "ddr_ioclk1",
+            "slack_ns": -1.423,
+            "failing": 3
+          },
+          {
+            "launch": "ddr_gate_clk",
+            "capture": "ddr_ioclk2",
+            "slack_ns": -1.651,
+            "failing": 2
+          }
+        ]
+      },
+      "Slow_Removal": {
+        "wns_ns": 0.01,
+        "failing_endpoint_pairs": 0,
+        "negative_clock_pairs": []
+      },
+      "Fast_Setup": {
+        "wns_ns": -0.255,
+        "failing_endpoint_pairs": 5,
+        "negative_clock_pairs": [
+          {
+            "launch": "clk_eth_tx",
+            "capture": "rgmii_txc",
+            "slack_ns": -0.255,
+            "failing": 5
+          }
+        ]
+      },
+      "Fast_Hold": {
+        "wns_ns": -0.232,
+        "failing_endpoint_pairs": 5,
+        "negative_clock_pairs": [
+          {
+            "launch": "clk_eth_tx",
+            "capture": "rgmii_txc",
+            "slack_ns": -0.232,
+            "failing": 5
+          }
+        ]
+      },
+      "Fast_Recovery": {
+        "wns_ns": -0.639,
+        "failing_endpoint_pairs": 8,
+        "negative_clock_pairs": [
+          {
+            "launch": "ddr_gate_clk",
+            "capture": "ddr_ioclk0",
+            "slack_ns": -0.639,
+            "failing": 3
+          },
+          {
+            "launch": "ddr_gate_clk",
+            "capture": "ddr_ioclk1",
+            "slack_ns": -0.423,
+            "failing": 3
+          },
+          {
+            "launch": "ddr_gate_clk",
+            "capture": "ddr_ioclk2",
+            "slack_ns": -0.563,
+            "failing": 2
+          }
+        ]
+      },
+      "Fast_Removal": {
+        "wns_ns": 0.109,
+        "failing_endpoint_pairs": 0,
+        "negative_clock_pairs": []
+      }
+    }
+  },
+  "logic_driver_and_sinks": {
+    "stage": "mes50hp_final_logic_loc_9yhu5899",
+    "source_sha256": {
+      "ip/DDR3_50H/DDR3_50H.v": "acab8d85d9a5218f7f10d25d69e6667e7800bd59fe5cf5403ea18041fe136d75",
+      "ip/DDR3_50H/DDR3_50H_ddrphy_top.v": "a36577e66f84fbaf023cb4679f17ffd5074cff57b7115da1e3965fbf5083098f",
+      "ip/DDR3_50H/rtl/ipsxb_rst_sync_v1_1.v": "56b1fef39ce83288052de6b6aee883ff0ce74dd6ee35d5a730b32a0c51847bfd",
+      "ip/DDR3_50H/rtl/ddrphy/ipsxb_ddrphy_slice_top_v1_4.v": "de8eb3b575e7bf13c480b576ebdd09c8d9cac73f9e84bfcf457f945caae67e50",
+      "constraints/mes50hp_timing_template.fdc": "1002a50f0c48bc9078f39bbd89df26f7b0a1bfd5e808f57367eb22356dc100bf"
+    },
+    "routed_sha256": "37ee0c90b8e8cd1a21241e9877ba3f9cab560e7864e7d67fd90175d7b71751b2",
+    "corners": {
+      "Slow_Setup": {
+        "wns_ns": -0.394,
+        "failing_endpoint_pairs": 6,
+        "negative_clock_pairs": [
+          {
+            "launch": "clk_ddr_ui",
+            "capture": "clk_ddr_ui",
+            "slack_ns": -0.05,
+            "failing": 1
+          },
+          {
+            "launch": "clk_eth_tx",
+            "capture": "rgmii_txc",
+            "slack_ns": -0.394,
+            "failing": 5
+          }
+        ]
+      },
+      "Slow_Hold": {
+        "wns_ns": -0.405,
+        "failing_endpoint_pairs": 5,
+        "negative_clock_pairs": [
+          {
+            "launch": "clk_eth_tx",
+            "capture": "rgmii_txc",
+            "slack_ns": -0.405,
+            "failing": 5
+          }
+        ]
+      },
+      "Slow_Recovery": {
+        "wns_ns": -1.649,
+        "failing_endpoint_pairs": 8,
+        "negative_clock_pairs": [
+          {
+            "launch": "ddr_gate_clk",
+            "capture": "ddr_ioclk0",
+            "slack_ns": -1.53,
+            "failing": 3
+          },
+          {
+            "launch": "ddr_gate_clk",
+            "capture": "ddr_ioclk1",
+            "slack_ns": -1.602,
+            "failing": 3
+          },
+          {
+            "launch": "ddr_gate_clk",
+            "capture": "ddr_ioclk2",
+            "slack_ns": -1.649,
+            "failing": 2
+          }
+        ]
+      },
+      "Slow_Removal": {
+        "wns_ns": -0.064,
+        "failing_endpoint_pairs": 2,
+        "negative_clock_pairs": [
+          {
+            "launch": "clk_50m",
+            "capture": "clk_ddr_ui",
+            "slack_ns": -0.064,
+            "failing": 2
+          }
+        ]
+      },
+      "Fast_Setup": {
+        "wns_ns": -0.255,
+        "failing_endpoint_pairs": 5,
+        "negative_clock_pairs": [
+          {
+            "launch": "clk_eth_tx",
+            "capture": "rgmii_txc",
+            "slack_ns": -0.255,
+            "failing": 5
+          }
+        ]
+      },
+      "Fast_Hold": {
+        "wns_ns": -0.232,
+        "failing_endpoint_pairs": 5,
+        "negative_clock_pairs": [
+          {
+            "launch": "clk_eth_tx",
+            "capture": "rgmii_txc",
+            "slack_ns": -0.232,
+            "failing": 5
+          }
+        ]
+      },
+      "Fast_Recovery": {
+        "wns_ns": -0.561,
+        "failing_endpoint_pairs": 8,
+        "negative_clock_pairs": [
+          {
+            "launch": "ddr_gate_clk",
+            "capture": "ddr_ioclk0",
+            "slack_ns": -0.512,
+            "failing": 3
+          },
+          {
+            "launch": "ddr_gate_clk",
+            "capture": "ddr_ioclk1",
+            "slack_ns": -0.527,
+            "failing": 3
+          },
+          {
+            "launch": "ddr_gate_clk",
+            "capture": "ddr_ioclk2",
+            "slack_ns": -0.561,
+            "failing": 2
+          }
+        ]
+      },
+      "Fast_Removal": {
+        "wns_ns": 0.116,
+        "failing_endpoint_pairs": 0,
+        "negative_clock_pairs": []
+      }
+    }
+  },
+  "logic_sinks": {
+    "stage": "mes50hp_final_logic_sinks_ozz85s4d",
+    "source_sha256": {
+      "ip/DDR3_50H/DDR3_50H.v": "acab8d85d9a5218f7f10d25d69e6667e7800bd59fe5cf5403ea18041fe136d75",
+      "ip/DDR3_50H/DDR3_50H_ddrphy_top.v": "a36577e66f84fbaf023cb4679f17ffd5074cff57b7115da1e3965fbf5083098f",
+      "ip/DDR3_50H/rtl/ipsxb_rst_sync_v1_1.v": "56b1fef39ce83288052de6b6aee883ff0ce74dd6ee35d5a730b32a0c51847bfd",
+      "ip/DDR3_50H/rtl/ddrphy/ipsxb_ddrphy_slice_top_v1_4.v": "de8eb3b575e7bf13c480b576ebdd09c8d9cac73f9e84bfcf457f945caae67e50",
+      "constraints/mes50hp_timing_template.fdc": "eea004844c6185510ec7c7dcd2f044dc63f700243f8a71f87e3426aee475bbeb"
+    },
+    "routed_sha256": "5e8e684323c6b1cde76f6af936a4e9d99110a9b184e3aed97f73bd5cee1d0d30",
+    "corners": {
+      "Slow_Setup": {
+        "wns_ns": -0.394,
+        "failing_endpoint_pairs": 5,
+        "negative_clock_pairs": [
+          {
+            "launch": "clk_eth_tx",
+            "capture": "rgmii_txc",
+            "slack_ns": -0.394,
+            "failing": 5
+          }
+        ]
+      },
+      "Slow_Hold": {
+        "wns_ns": -0.405,
+        "failing_endpoint_pairs": 6,
+        "negative_clock_pairs": [
+          {
+            "launch": "clk_50m",
+            "capture": "clk_ddr_ui",
+            "slack_ns": -0.18,
+            "failing": 1
+          },
+          {
+            "launch": "clk_eth_tx",
+            "capture": "rgmii_txc",
+            "slack_ns": -0.405,
+            "failing": 5
+          }
+        ]
+      },
+      "Slow_Recovery": {
+        "wns_ns": -1.518,
+        "failing_endpoint_pairs": 8,
+        "negative_clock_pairs": [
+          {
+            "launch": "ddr_gate_clk",
+            "capture": "ddr_ioclk0",
+            "slack_ns": -1.518,
+            "failing": 3
+          },
+          {
+            "launch": "ddr_gate_clk",
+            "capture": "ddr_ioclk1",
+            "slack_ns": -1.415,
+            "failing": 3
+          },
+          {
+            "launch": "ddr_gate_clk",
+            "capture": "ddr_ioclk2",
+            "slack_ns": -1.504,
+            "failing": 2
+          }
+        ]
+      },
+      "Slow_Removal": {
+        "wns_ns": -0.014,
+        "failing_endpoint_pairs": 1,
+        "negative_clock_pairs": [
+          {
+            "launch": "clk_50m",
+            "capture": "clk_ddr_ui",
+            "slack_ns": -0.014,
+            "failing": 1
+          }
+        ]
+      },
+      "Fast_Setup": {
+        "wns_ns": -0.255,
+        "failing_endpoint_pairs": 5,
+        "negative_clock_pairs": [
+          {
+            "launch": "clk_eth_tx",
+            "capture": "rgmii_txc",
+            "slack_ns": -0.255,
+            "failing": 5
+          }
+        ]
+      },
+      "Fast_Hold": {
+        "wns_ns": -0.232,
+        "failing_endpoint_pairs": 5,
+        "negative_clock_pairs": [
+          {
+            "launch": "clk_eth_tx",
+            "capture": "rgmii_txc",
+            "slack_ns": -0.232,
+            "failing": 5
+          }
+        ]
+      },
+      "Fast_Recovery": {
+        "wns_ns": -0.507,
+        "failing_endpoint_pairs": 8,
+        "negative_clock_pairs": [
+          {
+            "launch": "ddr_gate_clk",
+            "capture": "ddr_ioclk0",
+            "slack_ns": -0.507,
+            "failing": 3
+          },
+          {
+            "launch": "ddr_gate_clk",
+            "capture": "ddr_ioclk1",
+            "slack_ns": -0.413,
+            "failing": 3
+          },
+          {
+            "launch": "ddr_gate_clk",
+            "capture": "ddr_ioclk2",
+            "slack_ns": -0.47,
+            "failing": 2
+          }
+        ]
+      },
+      "Fast_Removal": {
+        "wns_ns": 0.112,
+        "failing_endpoint_pairs": 0,
+        "negative_clock_pairs": []
+      }
+    }
+  }
+}

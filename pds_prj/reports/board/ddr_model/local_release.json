@@ -1,0 +1,288 @@
+{
+  "simulator": "ModelSim SE-64 10.6e",
+  "kit_sha256": "0d4dbec5da3a40d0cf1c4aea4e0516f9b052d3e65d3244f5003efbdd55a35a91",
+  "source_sha256": {
+    "DDR3_50H.v": "acab8d85d9a5218f7f10d25d69e6667e7800bd59fe5cf5403ea18041fe136d75",
+    "DDR3_50H_ddrphy_top.v": "a36577e66f84fbaf023cb4679f17ffd5074cff57b7115da1e3965fbf5083098f",
+    "rtl/ipsxb_rst_sync_v1_1.v": "16bf1c2e729f5ed2a92e877a7b20099cff1119ec8046e46d9265861b9c9c9818",
+    "rtl/ddrphy/ipsxb_ddrphy_slice_top_v1_4.v": "6ec88633442ce02a907a6e1a309861ac518fb408186b42ee1dab506394e56de4"
+  },
+  "monitor_sha256": "74578b63ee68504be6c7e722758065a08f78abf3155115457b07890dec483239",
+  "cases": {
+    "nominal": {
+      "temp_stage": "mes50hp_vendor_training_gt70wbxe",
+      "real_wait_counts": [
+        20000,
+        50000
+      ],
+      "command": "python -B pds_prj/diagnostics/run_vendor_ddr_sim.py --timing nominal",
+      "io_clock_restarts": [
+        {
+          "bank": 0,
+          "release": 1,
+          "release_ps": 5267514,
+          "previous_edge_ps": null,
+          "next_edge_ps": 5287530,
+          "gap_before_ps": null,
+          "gap_after_ps": 20016
+        },
+        {
+          "bank": 0,
+          "release": 2,
+          "release_ps": 21740682,
+          "previous_edge_ps": 21541773,
+          "next_edge_ps": 21903312,
+          "gap_before_ps": 198909,
+          "gap_after_ps": 162630
+        },
+        {
+          "bank": 0,
+          "release": 3,
+          "release_ps": 729426378,
+          "previous_edge_ps": 729217461,
+          "next_edge_ps": 729579000,
+          "gap_before_ps": 208917,
+          "gap_after_ps": 152622
+        },
+        {
+          "bank": 1,
+          "release": 1,
+          "release_ps": 5267514,
+          "previous_edge_ps": null,
+          "next_edge_ps": 5287530,
+          "gap_before_ps": null,
+          "gap_after_ps": 20016
+        },
+        {
+          "bank": 1,
+          "release": 2,
+          "release_ps": 21740682,
+          "previous_edge_ps": 21541773,
+          "next_edge_ps": 21903312,
+          "gap_before_ps": 198909,
+          "gap_after_ps": 162630
+        },
+        {
+          "bank": 1,
+          "release": 3,
+          "release_ps": 729426378,
+          "previous_edge_ps": 729217461,
+          "next_edge_ps": 729579000,
+          "gap_before_ps": 208917,
+          "gap_after_ps": 152622
+        },
+        {
+          "bank": 2,
+          "release": 1,
+          "release_ps": 5267514,
+          "previous_edge_ps": null,
+          "next_edge_ps": 5287530,
+          "gap_before_ps": null,
+          "gap_after_ps": 20016
+        },
+        {
+          "bank": 2,
+          "release": 2,
+          "release_ps": 21740682,
+          "previous_edge_ps": 21541773,
+          "next_edge_ps": 21903312,
+          "gap_before_ps": 198909,
+          "gap_after_ps": 162630
+        },
+        {
+          "bank": 2,
+          "release": 3,
+          "release_ps": 729426378,
+          "previous_edge_ps": 729217461,
+          "next_edge_ps": 729579000,
+          "gap_before_ps": 208917,
+          "gap_after_ps": 152622
+        }
+      ],
+      "driver_exit": 0,
+      "verdict": "PASS",
+      "calibration_ps": 1515159462,
+      "accepted_write_addresses": 69,
+      "returned_read_beats": 34,
+      "known_read_beats": 34,
+      "pre_init_memory_warnings": 92,
+      "post_init_memory_warnings": 0,
+      "protected_elaboration_warnings": 17,
+      "ddc_checked_gate_cycles": 150910,
+      "training_releases": 38,
+      "dqs_gated_releases": 3,
+      "controller_edges": {
+        "0": {
+          "edges": 150796,
+          "raw_assertions": 1
+        },
+        "1": {
+          "edges": 150797,
+          "raw_assertions": 2
+        },
+        "2": {
+          "edges": 150796,
+          "raw_assertions": 1
+        }
+      },
+      "post_bist_freeze": false
+    },
+    "post_bist_freeze": {
+      "temp_stage": "mes50hp_vendor_training_ja88eno3",
+      "real_wait_counts": [
+        20000,
+        50000
+      ],
+      "command": "python -B pds_prj/diagnostics/run_vendor_ddr_sim.py --timing nominal --exercise-dll-freeze",
+      "io_clock_restarts": [
+        {
+          "bank": 0,
+          "release": 1,
+          "release_ps": 5267514,
+          "previous_edge_ps": null,
+          "next_edge_ps": 5287530,
+          "gap_before_ps": null,
+          "gap_after_ps": 20016
+        },
+        {
+          "bank": 0,
+          "release": 2,
+          "release_ps": 21740682,
+          "previous_edge_ps": 21541773,
+          "next_edge_ps": 21903312,
+          "gap_before_ps": 198909,
+          "gap_after_ps": 162630
+        },
+        {
+          "bank": 0,
+          "release": 3,
+          "release_ps": 729426378,
+          "previous_edge_ps": 729217461,
+          "next_edge_ps": 729579000,
+          "gap_before_ps": 208917,
+          "gap_after_ps": 152622
+        },
+        {
+          "bank": 1,
+          "release": 1,
+          "release_ps": 5267514,
+          "previous_edge_ps": null,
+          "next_edge_ps": 5287530,
+          "gap_before_ps": null,
+          "gap_after_ps": 20016
+        },
+        {
+          "bank": 1,
+          "release": 2,
+          "release_ps": 21740682,
+          "previous_edge_ps": 21541773,
+          "next_edge_ps": 21903312,
+          "gap_before_ps": 198909,
+          "gap_after_ps": 162630
+        },
+        {
+          "bank": 1,
+          "release": 3,
+          "release_ps": 729426378,
+          "previous_edge_ps": 729217461,
+          "next_edge_ps": 729579000,
+          "gap_before_ps": 208917,
+          "gap_after_ps": 152622
+        },
+        {
+          "bank": 2,
+          "release": 1,
+          "release_ps": 5267514,
+          "previous_edge_ps": null,
+          "next_edge_ps": 5287530,
+          "gap_before_ps": null,
+          "gap_after_ps": 20016
+        },
+        {
+          "bank": 2,
+          "release": 2,
+          "release_ps": 21740682,
+          "previous_edge_ps": 21541773,
+          "next_edge_ps": 21903312,
+          "gap_before_ps": 198909,
+          "gap_after_ps": 162630
+        },
+        {
+          "bank": 2,
+          "release": 3,
+          "release_ps": 729426378,
+          "previous_edge_ps": 729217461,
+          "next_edge_ps": 729579000,
+          "gap_before_ps": 208917,
+          "gap_after_ps": 152622
+        }
+      ],
+      "driver_exit": 0,
+      "verdict": "PASS",
+      "calibration_ps": 1515159462,
+      "accepted_write_addresses": 69,
+      "returned_read_beats": 34,
+      "known_read_beats": 34,
+      "pre_init_memory_warnings": 92,
+      "post_init_memory_warnings": 0,
+      "protected_elaboration_warnings": 17,
+      "ddc_checked_gate_cycles": 150910,
+      "training_releases": 38,
+      "dqs_gated_releases": 3,
+      "controller_edges": {
+        "0": {
+          "edges": 150796,
+          "raw_assertions": 1
+        },
+        "1": {
+          "edges": 150797,
+          "raw_assertions": 2
+        },
+        "2": {
+          "edges": 150796,
+          "raw_assertions": 1
+        }
+      },
+      "post_bist_freeze": true
+    },
+    "early_ca1": {
+      "temp_stage": "mes50hp_vendor_training_vt4lc_un",
+      "real_wait_counts": [
+        20000,
+        50000
+      ],
+      "command": "python -B pds_prj/diagnostics/run_vendor_ddr_sim.py --timing nominal --fault early-ca1",
+      "driver_exit": 1,
+      "verdict": "FAIL",
+      "fault_time_ps": 22120987,
+      "actual_training_bits": "00100000",
+      "expected_training": 0
+    },
+    "early_ioclk": {
+      "temp_stage": "mes50hp_vendor_training_wnkf7q4m",
+      "real_wait_counts": [
+        20000,
+        50000
+      ],
+      "command": "python -B pds_prj/diagnostics/run_vendor_ddr_sim.py --timing nominal --fault early-ioclk",
+      "driver_exit": 1,
+      "verdict": "FAIL",
+      "fault_bank": 1,
+      "gap_ps": 1000
+    }
+  },
+  "accelerated_cli": {
+    "command": "python -B pds_prj/diagnostics/run_vendor_ddr_sim.py --timing accelerated",
+    "driver_exit": 0,
+    "stage": "mes50hp_vendor_training_5vdk8m_e",
+    "wait_counts": [
+      200,
+      500
+    ],
+    "writes": 69,
+    "reads": 34,
+    "known": 34,
+    "pre_init_memory_warnings": 100,
+    "post_init_memory_warnings": 0
+  }
+}

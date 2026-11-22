@@ -1,0 +1,418 @@
+{
+  "gate_code16": {
+    "stage": "mes50hp_vendor_training_l43qcc_q",
+    "raw_bist": [
+      69,
+      34,
+      34
+    ],
+    "model_log_sha256": "7909d5a556b636a237552fe02e26537a225ce48d2765a0c9acffaaf5c880fe26",
+    "memory_model_sha256": "55cc64087412dde7e628be6132d6f41252343f6f5b394defe8d0e73df76a354d",
+    "model_elaboration_warnings": 17,
+    "memory_issues": {},
+    "memory_errors": [],
+    "strict_runner_exit": 0,
+    "pre_calibration_warnings": 92
+  },
+  "gate_code32": {
+    "stage": "mes50hp_vendor_training_z929jsa2",
+    "raw_bist": [
+      69,
+      34,
+      34
+    ],
+    "model_log_sha256": "2685f13ce2dfae4d76f72236a367ad812d4b3fd6c0e9bb1b4647acf74881a4aa",
+    "memory_model_sha256": "55cc64087412dde7e628be6132d6f41252343f6f5b394defe8d0e73df76a354d",
+    "model_elaboration_warnings": 17,
+    "memory_issues": {},
+    "memory_errors": [],
+    "strict_runner_exit": 0,
+    "pre_calibration_warnings": 92,
+    "measured_shift_ps": [
+      1667
+    ]
+  },
+  "gate_code108": {
+    "stage": "mes50hp_vendor_training__5fqjoo_",
+    "raw_bist": [
+      69,
+      34,
+      34
+    ],
+    "model_log_sha256": "9bef91911bf007a19dbd87e96761ed4c629dba9dae2715f500a304903b9a5656",
+    "memory_model_sha256": "55cc64087412dde7e628be6132d6f41252343f6f5b394defe8d0e73df76a354d",
+    "model_elaboration_warnings": 17,
+    "memory_issues": {},
+    "memory_errors": [],
+    "strict_runner_exit": 0,
+    "pre_calibration_warnings": 92,
+    "measured_shift_ps": [
+      -424
+    ]
+  },
+  "gate_code60_inverted_consumers": {
+    "stage": "mes50hp_vendor_training_5o_15i2s",
+    "raw_bist": [
+      69,
+      34,
+      34
+    ],
+    "model_log_sha256": "6b9bfba1442ab028b6f7d67cc01678f9f490c57cd4c2bba729382ab18bcc6d79",
+    "memory_model_sha256": "55cc64087412dde7e628be6132d6f41252343f6f5b394defe8d0e73df76a354d",
+    "model_elaboration_warnings": 17,
+    "memory_issues": {},
+    "memory_errors": [],
+    "strict_runner_exit": 0,
+    "pre_calibration_warnings": 92
+  },
+  "ref50": {
+    "stage": "mes50hp_vendor_training_c65bqjjt",
+    "raw_bist": [
+      69,
+      34,
+      34
+    ],
+    "model_log_sha256": "edba3eb28847aa277c8dcd1b568f7f6086c75c4be8a9a3c5a86fbdff59a9bc91",
+    "memory_model_sha256": "55cc64087412dde7e628be6132d6f41252343f6f5b394defe8d0e73df76a354d",
+    "model_elaboration_warnings": 17,
+    "memory_issues": {},
+    "memory_errors": [],
+    "strict_runner_exit": 0,
+    "pre_calibration_warnings": 92
+  },
+  "common_625ps": {
+    "stage": "mes50hp_vendor_training_2heb_uxj",
+    "raw_bist": [
+      69,
+      34,
+      34
+    ],
+    "model_log_sha256": "592376a6faad380883be84017fd86df58e1450507b5378b503cbcfe6205f6fa3",
+    "memory_model_sha256": "55cc64087412dde7e628be6132d6f41252343f6f5b394defe8d0e73df76a354d",
+    "model_elaboration_warnings": 17,
+    "memory_issues": {},
+    "memory_errors": [],
+    "strict_runner_exit": 0,
+    "pre_calibration_warnings": 92,
+    "clock_shifts_ps": [
+      625
+    ],
+    "phase_comparisons": 15
+  },
+  "common_code19": {
+    "stage": "mes50hp_vendor_training_pxl_gpwt",
+    "raw_bist": [
+      69,
+      34,
+      34
+    ],
+    "model_log_sha256": "d294cf539f8f62f1d49c39a84d6f18bbbd3479f729554cf745da1cbec98b368b",
+    "memory_model_sha256": "55cc64087412dde7e628be6132d6f41252343f6f5b394defe8d0e73df76a354d",
+    "model_elaboration_warnings": 17,
+    "memory_issues": {},
+    "memory_errors": [],
+    "strict_runner_exit": 0,
+    "pre_calibration_warnings": 92,
+    "clock_shifts_ps": [
+      313
+    ],
+    "phase_comparisons": 15
+  },
+  "common_code20": {
+    "stage": "mes50hp_vendor_training_5bey8k2s",
+    "raw_bist": [
+      69,
+      34,
+      34
+    ],
+    "model_log_sha256": "38bddbddd0f04822c819cc53ff4cdb03b511c7abbeec59804794938400ab1c6f",
+    "memory_model_sha256": "55cc64087412dde7e628be6132d6f41252343f6f5b394defe8d0e73df76a354d",
+    "model_elaboration_warnings": 17,
+    "memory_issues": {},
+    "memory_errors": [],
+    "strict_runner_exit": 0,
+    "pre_calibration_warnings": 92,
+    "clock_shifts_ps": [
+      417
+    ],
+    "phase_comparisons": 15
+  },
+  "warm_production": {
+    "stage": "mes50hp_vendor_training_0p70gq77",
+    "raw_bist": [
+      138,
+      68,
+      68
+    ],
+    "model_log_sha256": "f8576fc8cf61105f1d4d3767cf80b8e6fca47e84a4c223a4c732d21359ac1cb6",
+    "memory_model_sha256": "55cc64087412dde7e628be6132d6f41252343f6f5b394defe8d0e73df76a354d",
+    "model_elaboration_warnings": 17,
+    "memory_issues": {
+      "first_initialization": {
+        "WARNING": 92,
+        "ERROR": 0,
+        "FATAL": 0
+      },
+      "first_traffic": {
+        "WARNING": 0,
+        "ERROR": 0,
+        "FATAL": 0
+      },
+      "second_initialization": {
+        "WARNING": 92,
+        "ERROR": 2,
+        "FATAL": 0
+      },
+      "second_traffic": {
+        "WARNING": 0,
+        "ERROR": 0,
+        "FATAL": 0
+      }
+    },
+    "memory_errors": [
+      [
+        1756656264,
+        "tRFC maximum violation during No Op"
+      ],
+      [
+        1756656314,
+        "tRFC maximum violation during No Op"
+      ]
+    ],
+    "bist_per_epoch": [
+      [
+        1,
+        69,
+        34,
+        34
+      ],
+      [
+        2,
+        69,
+        34,
+        34
+      ]
+    ],
+    "strict_runner_exit": 1,
+    "gap_before_ps": [
+      997
+    ],
+    "gap_after_ps": [
+      0
+    ]
+  },
+  "warm_guard": {
+    "stage": "mes50hp_vendor_training_ysw4dz9b",
+    "raw_bist": [
+      138,
+      68,
+      68
+    ],
+    "model_log_sha256": "b2a228b257de386f64fa93ac5c61e766b4d29281f8d9a63672f9a209d00b65eb",
+    "memory_model_sha256": "55cc64087412dde7e628be6132d6f41252343f6f5b394defe8d0e73df76a354d",
+    "model_elaboration_warnings": 17,
+    "memory_issues": {
+      "first_initialization": {
+        "WARNING": 92,
+        "ERROR": 0,
+        "FATAL": 0
+      },
+      "first_traffic": {
+        "WARNING": 0,
+        "ERROR": 0,
+        "FATAL": 0
+      },
+      "second_initialization": {
+        "WARNING": 92,
+        "ERROR": 2,
+        "FATAL": 0
+      },
+      "second_traffic": {
+        "WARNING": 0,
+        "ERROR": 0,
+        "FATAL": 0
+      }
+    },
+    "memory_errors": [
+      [
+        1756916248,
+        "tRFC maximum violation during No Op"
+      ],
+      [
+        1756916298,
+        "tRFC maximum violation during No Op"
+      ]
+    ],
+    "bist_per_epoch": [
+      [
+        1,
+        69,
+        34,
+        34
+      ],
+      [
+        2,
+        69,
+        34,
+        34
+      ]
+    ],
+    "strict_runner_exit": 1,
+    "gap_before_ps": [
+      53009
+    ],
+    "gap_after_ps": [
+      7315028
+    ]
+  },
+  "warm_oem": {
+    "stage": "mes50hp_vendor_training_0gekoixv",
+    "raw_bist": [
+      138,
+      68,
+      68
+    ],
+    "model_log_sha256": "d1d7cf662972212bfecd184b6df8eede084f3ffeb6095ed48e3c94f8ab2e6ddb",
+    "memory_model_sha256": "55cc64087412dde7e628be6132d6f41252343f6f5b394defe8d0e73df76a354d",
+    "model_elaboration_warnings": 24,
+    "memory_issues": {
+      "first_initialization": {
+        "WARNING": 92,
+        "ERROR": 0,
+        "FATAL": 0
+      },
+      "first_traffic": {
+        "WARNING": 0,
+        "ERROR": 0,
+        "FATAL": 0
+      },
+      "second_initialization": {
+        "WARNING": 92,
+        "ERROR": 2,
+        "FATAL": 0
+      },
+      "second_traffic": {
+        "WARNING": 0,
+        "ERROR": 0,
+        "FATAL": 0
+      }
+    },
+    "memory_errors": [
+      [
+        1754154000,
+        "tRFC maximum violation during No Op"
+      ],
+      [
+        1754154050,
+        "tRFC maximum violation during No Op"
+      ]
+    ],
+    "bist_per_epoch": [
+      [
+        1,
+        69,
+        34,
+        34
+      ],
+      [
+        2,
+        69,
+        34,
+        34
+      ]
+    ],
+    "strict_runner_exit": 1
+  },
+  "warm_memory_probe": {
+    "stage": "mes50hp_vendor_training_8vyzxt6n",
+    "raw_bist": [
+      138,
+      68,
+      68
+    ],
+    "model_log_sha256": "bb6088e14f172ca755e744716c9d92a2be1a5c076028f496bb65e0ac1be07dac",
+    "memory_model_sha256": "55cc64087412dde7e628be6132d6f41252343f6f5b394defe8d0e73df76a354d",
+    "model_elaboration_warnings": 17,
+    "memory_issues": {
+      "first_initialization": {
+        "WARNING": 92,
+        "ERROR": 0,
+        "FATAL": 0
+      },
+      "first_traffic": {
+        "WARNING": 0,
+        "ERROR": 0,
+        "FATAL": 0
+      },
+      "second_initialization": {
+        "WARNING": 92,
+        "ERROR": 2,
+        "FATAL": 0
+      },
+      "second_traffic": {
+        "WARNING": 0,
+        "ERROR": 0,
+        "FATAL": 0
+      }
+    },
+    "memory_errors": [
+      [
+        1756656264,
+        "tRFC maximum violation during No Op"
+      ],
+      [
+        1756656314,
+        "tRFC maximum violation during No Op"
+      ]
+    ],
+    "bist_per_epoch": [
+      [
+        1,
+        69,
+        34,
+        34
+      ],
+      [
+        2,
+        69,
+        34,
+        34
+      ]
+    ],
+    "strict_runner_exit": 1,
+    "gap_before_ps": [
+      997
+    ],
+    "gap_after_ps": [
+      0
+    ],
+    "memory_reset_observations": [
+      {
+        "chip": 0,
+        "reset_assert_ps": 1532391733,
+        "reset_release_ps": 1756656014,
+        "second_reset_assert_ps": 2263590000,
+        "second_reset_release_ps": 2464341710,
+        "error_ps": 1756656264,
+        "cke_at_error": 0,
+        "init_done_at_error": 0,
+        "old_refresh_ps": 1524615020,
+        "elapsed_ps": 232041244,
+        "model_limit_ps": 70200000
+      },
+      {
+        "chip": 1,
+        "reset_assert_ps": 1532391733,
+        "reset_release_ps": 1756656014,
+        "second_reset_assert_ps": 2263590000,
+        "second_reset_release_ps": 2464341710,
+        "error_ps": 1756656314,
+        "cke_at_error": 0,
+        "init_done_at_error": 0,
+        "old_refresh_ps": 1524615070,
+        "elapsed_ps": 232041244,
+        "model_limit_ps": 70200000
+      }
+    ]
+  }
+}

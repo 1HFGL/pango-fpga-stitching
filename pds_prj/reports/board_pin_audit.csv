@@ -1,0 +1,157 @@
+port,ball,bank_voltage_V,io_standard,source,schematic_signal
+clk_50m,P20,3.3,LVCMOS33,MES50HP section 2.2 clock,FPGA_GCLK_50M
+uart_rx,R8,3.3,LVCMOS33,MES50HP Table 3-5,UART0_RX
+uart_tx,R9,3.3,LVCMOS33,MES50HP Table 3-5,UART0_TX
+key_n[0],K18,3.3,LVCMOS33,MES50HP Table 3-8,KEY1
+key_n[1],L15,3.3,LVCMOS33,MES50HP Table 3-8,KEY2
+key_n[2],J17,3.3,LVCMOS33,MES50HP Table 3-8,KEY3
+sys_rst_n,K16,3.3,LVCMOS33,MES50HP Table 3-8,KEY4
+option_key_n[0],J16,3.3,LVCMOS33,MES50HP Table 3-8,KEY5
+option_key_n[1],J19,3.3,LVCMOS33,MES50HP Table 3-8,KEY6
+option_key_n[2],H20,3.3,LVCMOS33,MES50HP Table 3-8,KEY7
+option_key_n[3],H17,3.3,LVCMOS33,MES50HP Table 3-8,KEY8
+led[0],B2,3.3,LVCMOS33,MES50HP Table 3-9,LED1
+led[1],A2,3.3,LVCMOS33,MES50HP Table 3-9,LED2
+led[2],B3,3.3,LVCMOS33,MES50HP Table 3-9,LED3
+led[3],A3,3.3,LVCMOS33,MES50HP Table 3-9,LED4
+led[4],C5,3.3,LVCMOS33,MES50HP Table 3-9,LED5
+led[5],A5,3.3,LVCMOS33,MES50HP Table 3-9,LED6
+led[6],F7,3.3,LVCMOS33,MES50HP Table 3-9,LED7
+led[7],F8,3.3,LVCMOS33,MES50HP Table 3-9,LED8
+hdmi_pclk,M22,3.3,LVCMOS33,MES50HP Table 3-7,HD_TX_PCLK
+hdmi_de,Y22,3.3,LVCMOS33,MES50HP Table 3-7,HD_TX_DE
+hdmi_vsync,W20,3.3,LVCMOS33,MES50HP Table 3-7,HD_TX_VS
+hdmi_hsync,Y21,3.3,LVCMOS33,MES50HP Table 3-7,HD_TX_HS
+hdmi_rst_n,R17,3.3,LVCMOS33,MES50HP Table 3-7,HD_TX_RSTN
+hdmi_i2c_scl,P17,3.3,LVCMOS33,MES50HP Table 3-7,HDMI_TX_SCL
+hdmi_i2c_sda,P18,3.3,LVCMOS33,MES50HP Table 3-7,HDMI_TX_SDA
+hdmi_rgb[0],V21,3.3,LVCMOS33,MES50HP Table 3-7,HD_TX_D0
+hdmi_rgb[1],V22,3.3,LVCMOS33,MES50HP Table 3-7,HD_TX_D1
+hdmi_rgb[2],T21,3.3,LVCMOS33,MES50HP Table 3-7,HD_TX_D2
+hdmi_rgb[3],T22,3.3,LVCMOS33,MES50HP Table 3-7,HD_TX_D3
+hdmi_rgb[4],R20,3.3,LVCMOS33,MES50HP Table 3-7,HD_TX_D4
+hdmi_rgb[5],R22,3.3,LVCMOS33,MES50HP Table 3-7,HD_TX_D5
+hdmi_rgb[6],R19,3.3,LVCMOS33,MES50HP Table 3-7,HD_TX_D6
+hdmi_rgb[7],P19,3.3,LVCMOS33,MES50HP Table 3-7,HD_TX_D7
+hdmi_rgb[8],M21,3.3,LVCMOS33,MES50HP Table 3-7,HD_TX_D8
+hdmi_rgb[9],M17,3.3,LVCMOS33,MES50HP Table 3-7,HD_TX_D9
+hdmi_rgb[10],M18,3.3,LVCMOS33,MES50HP Table 3-7,HD_TX_D10
+hdmi_rgb[11],M16,3.3,LVCMOS33,MES50HP Table 3-7,HD_TX_D11
+hdmi_rgb[12],N15,3.3,LVCMOS33,MES50HP Table 3-7,HD_TX_D12
+hdmi_rgb[13],L19,3.3,LVCMOS33,MES50HP Table 3-7,HD_TX_D13
+hdmi_rgb[14],K20,3.3,LVCMOS33,MES50HP Table 3-7,HD_TX_D14
+hdmi_rgb[15],L17,3.3,LVCMOS33,MES50HP Table 3-7,HD_TX_D15
+hdmi_rgb[16],K17,3.3,LVCMOS33,MES50HP Table 3-7,HD_TX_D16
+hdmi_rgb[17],N19,3.3,LVCMOS33,MES50HP Table 3-7,HD_TX_D17
+hdmi_rgb[18],J22,3.3,LVCMOS33,MES50HP Table 3-7,HD_TX_D18
+hdmi_rgb[19],J20,3.3,LVCMOS33,MES50HP Table 3-7,HD_TX_D19
+hdmi_rgb[20],K22,3.3,LVCMOS33,MES50HP Table 3-7,HD_TX_D20
+hdmi_rgb[21],H21,3.3,LVCMOS33,MES50HP Table 3-7,HD_TX_D21
+hdmi_rgb[22],H22,3.3,LVCMOS33,MES50HP Table 3-7,HD_TX_D22
+hdmi_rgb[23],H19,3.3,LVCMOS33,MES50HP Table 3-7,HD_TX_D23
+cam_l_rst_n,W10,3.3,LVCMOS33,DOUBLE-DVP-OV5640-1113 J17 / MES50HP Table 3-12,CAM1_REST / pin 12 / EX_IO_15P
+cam_l_pclk,T12,3.3,LVCMOS33,DOUBLE-DVP-OV5640-1113 J17 / MES50HP Table 3-12,CAM1_PCLK / pin 18 / EX_IO_8P
+cam_l_vsync,U12,3.3,LVCMOS33,DOUBLE-DVP-OV5640-1113 J17 / MES50HP Table 3-12,CAM1_VSYNC / pin 17 / EX_IO_8N
+cam_l_href,AB10,3.3,LVCMOS33,DOUBLE-DVP-OV5640-1113 J17 / MES50HP Table 3-12,CAM1_HREF / pin 9 / EX_IO_12N
+cam_l_scl,Y11,3.3,LVCMOS33,DOUBLE-DVP-OV5640-1113 J17 / MES50HP Table 3-12,CAM1_SCL / pin 6 / EX_IO_9P
+cam_l_sda,Y13,3.3,LVCMOS33,DOUBLE-DVP-OV5640-1113 J17 / MES50HP Table 3-12,CAM1_SDA / pin 4 / EX_IO_11P
+cam_l_data[0],V11,3.3,LVCMOS33,DOUBLE-DVP-OV5640-1113 J17 / MES50HP Table 3-12,CAM1_D0 / pin 8 / EX_IO_10P
+cam_l_data[1],Y10,3.3,LVCMOS33,DOUBLE-DVP-OV5640-1113 J17 / MES50HP Table 3-12,CAM1_D1 / pin 11 / EX_IO_15N
+cam_l_data[2],T11,3.3,LVCMOS33,DOUBLE-DVP-OV5640-1113 J17 / MES50HP Table 3-12,CAM1_D2/MDN0 / pin 13 / EX_IO_16N
+cam_l_data[3],R11,3.3,LVCMOS33,DOUBLE-DVP-OV5640-1113 J17 / MES50HP Table 3-12,CAM1_D3/MDP0 / pin 14 / EX_IO_16P
+cam_l_data[4],W11,3.3,LVCMOS33,DOUBLE-DVP-OV5640-1113 J17 / MES50HP Table 3-12,CAM1_D4/MCN / pin 7 / EX_IO_10N
+cam_l_data[5],AB11,3.3,LVCMOS33,DOUBLE-DVP-OV5640-1113 J17 / MES50HP Table 3-12,CAM1_D5/MCP / pin 5 / EX_IO_9N
+cam_l_data[6],AA10,3.3,LVCMOS33,DOUBLE-DVP-OV5640-1113 J17 / MES50HP Table 3-12,CAM1_D6/MDN1 / pin 10 / EX_IO_12P
+cam_l_data[7],AB13,3.3,LVCMOS33,DOUBLE-DVP-OV5640-1113 J17 / MES50HP Table 3-12,CAM1_D7/MDP1 / pin 3 / EX_IO_11N
+cam_r_rst_n,AB4,3.3,LVCMOS33,DOUBLE-DVP-OV5640-1113 J17 / MES50HP Table 3-12,CAM2_REST / pin 35 / EX_IO_1N
+cam_r_pclk,W6,3.3,LVCMOS33,DOUBLE-DVP-OV5640-1113 J17 / MES50HP Table 3-12,CAM2_PCLK / pin 32 / EX_IO_5P
+cam_r_vsync,Y5,3.3,LVCMOS33,DOUBLE-DVP-OV5640-1113 J17 / MES50HP Table 3-12,CAM2_VSYNC / pin 34 / EX_IO_2P
+cam_r_href,AB5,3.3,LVCMOS33,DOUBLE-DVP-OV5640-1113 J17 / MES50HP Table 3-12,CAM2_HREF / pin 33 / EX_IO_2N
+cam_r_scl,V9,3.3,LVCMOS33,DOUBLE-DVP-OV5640-1113 J17 / MES50HP Table 3-12,CAM2_SCL / pin 23 / EX_IO_17N
+cam_r_sda,T10,3.3,LVCMOS33,DOUBLE-DVP-OV5640-1113 J17 / MES50HP Table 3-12,CAM2_SDA / pin 20 / EX_IO_14P
+cam_r_data[0],Y6,3.3,LVCMOS33,DOUBLE-DVP-OV5640-1113 J17 / MES50HP Table 3-12,CAM2_D0 / pin 31 / EX_IO_5N
+cam_r_data[1],U8,3.3,LVCMOS33,DOUBLE-DVP-OV5640-1113 J17 / MES50HP Table 3-12,CAM2_D1 / pin 25 / EX_IO_3N
+cam_r_data[2],T8,3.3,LVCMOS33,DOUBLE-DVP-OV5640-1113 J17 / MES50HP Table 3-12,CAM2_D2/MDN0 / pin 26 / EX_IO_3P
+cam_r_data[3],U9,3.3,LVCMOS33,DOUBLE-DVP-OV5640-1113 J17 / MES50HP Table 3-12,CAM2_D3/MDP0 / pin 24 / EX_IO_17P
+cam_r_data[4],W8,3.3,LVCMOS33,DOUBLE-DVP-OV5640-1113 J17 / MES50HP Table 3-12,CAM2_D4/MCN / pin 27 / EX_IO_4N
+cam_r_data[5],AB8,3.3,LVCMOS33,DOUBLE-DVP-OV5640-1113 J17 / MES50HP Table 3-12,CAM2_D5/MCP / pin 29 / EX_IO_6N
+cam_r_data[6],Y9,3.3,LVCMOS33,DOUBLE-DVP-OV5640-1113 J17 / MES50HP Table 3-12,CAM2_D6/MDN1 / pin 22 / EX_IO_13P
+cam_r_data[7],AB9,3.3,LVCMOS33,DOUBLE-DVP-OV5640-1113 J17 / MES50HP Table 3-12,CAM2_D7/MDP1 / pin 21 / EX_IO_13N
+eth_txc,G16,3.3,LVCMOS33,MES50HP Table 3-1 / Ethernet 1,TX_CLK
+eth_tx_ctl,B18,3.3,LVCMOS33,MES50HP Table 3-1 / Ethernet 1,TX_CTRL
+eth_txd[0],F17,3.3,LVCMOS33,MES50HP Table 3-1 / Ethernet 1,TXD[0]
+eth_txd[1],D17,3.3,LVCMOS33,MES50HP Table 3-1 / Ethernet 1,TXD[1]
+eth_txd[2],C18,3.3,LVCMOS33,MES50HP Table 3-1 / Ethernet 1,TXD[2]
+eth_txd[3],A18,3.3,LVCMOS33,MES50HP Table 3-1 / Ethernet 1,TXD[3]
+eth_rst_n,B20,3.3,LVCMOS33,MES50HP Table 3-1 / Ethernet 1,RSTN
+mem_a[0],N6,1.5,SSTL15_I,MES50HP Table 2-4,ddr3_addr[0]
+mem_a[1],R4,1.5,SSTL15_I,MES50HP Table 2-4,ddr3_addr[1]
+mem_a[2],P6,1.5,SSTL15_I,MES50HP Table 2-4,ddr3_addr[2]
+mem_a[3],F3,1.5,SSTL15_I,MES50HP Table 2-4,ddr3_addr[3]
+mem_a[4],V5,1.5,SSTL15_I,MES50HP Table 2-4,ddr3_addr[4]
+mem_a[5],E4,1.5,SSTL15_I,MES50HP Table 2-4,ddr3_addr[5]
+mem_a[6],V3,1.5,SSTL15_I,MES50HP Table 2-4,ddr3_addr[6]
+mem_a[7],D2,1.5,SSTL15_I,MES50HP Table 2-4,ddr3_addr[7]
+mem_a[8],U4,1.5,SSTL15_I,MES50HP Table 2-4,ddr3_addr[8]
+mem_a[9],P5,1.5,SSTL15_I,MES50HP Table 2-4,ddr3_addr[9]
+mem_a[10],P8,1.5,SSTL15_I,MES50HP Table 2-4,ddr3_addr[10]
+mem_a[11],T4,1.5,SSTL15_I,MES50HP Table 2-4,ddr3_addr[11]
+mem_a[12],P7,1.5,SSTL15_I,MES50HP Table 2-4,ddr3_addr[12]
+mem_a[13],P4,1.5,SSTL15_I,MES50HP Table 2-4,ddr3_addr[13]
+mem_a[14],T3,1.5,SSTL15_I,MES50HP Table 2-4,ddr3_addr[14]
+mem_ba[0],F5,1.5,SSTL15_I,MES50HP Table 2-4,ddr3_ba[0]
+mem_ba[1],W4,1.5,SSTL15_I,MES50HP Table 2-4,ddr3_ba[1]
+mem_ba[2],N7,1.5,SSTL15_I,MES50HP Table 2-4,ddr3_ba[2]
+mem_cas_n,H8,1.5,SSTL15_I,MES50HP Table 2-4,ddr3_cas_n
+mem_ck,T6,1.5,SSTL15D_I,MES50HP Table 2-4,ddr3_ck_p
+mem_ck_n,T5,1.5,SSTL15D_I,MES50HP Table 2-4,ddr3_ck_n
+mem_cke,Y3,1.5,SSTL15_I,MES50HP Table 2-4,ddr3_cke
+mem_cs_n,G6,1.5,SSTL15_I,MES50HP Table 2-4,ddr3_cs_n
+mem_dm[0],W3,1.5,SSTL15_I,MES50HP Table 2-4,ddr3_dm[0]
+mem_dm[1],L1,1.5,SSTL15_I,MES50HP Table 2-4,ddr3_dm[1]
+mem_dm[2],K2,1.5,SSTL15_I,MES50HP Table 2-4,ddr3_dm[2]
+mem_dm[3],G1,1.5,SSTL15_I,MES50HP Table 2-4,ddr3_dm[3]
+mem_dq[0],U1,1.5,SSTL15_I,MES50HP Table 2-4,ddr3_dq[0]
+mem_dq[1],U3,1.5,SSTL15_I,MES50HP Table 2-4,ddr3_dq[1]
+mem_dq[2],T2,1.5,SSTL15_I,MES50HP Table 2-4,ddr3_dq[2]
+mem_dq[3],Y2,1.5,SSTL15_I,MES50HP Table 2-4,ddr3_dq[3]
+mem_dq[4],T1,1.5,SSTL15_I,MES50HP Table 2-4,ddr3_dq[4]
+mem_dq[5],Y1,1.5,SSTL15_I,MES50HP Table 2-4,ddr3_dq[5]
+mem_dq[6],M7,1.5,SSTL15_I,MES50HP Table 2-4,ddr3_dq[6]
+mem_dq[7],W1,1.5,SSTL15_I,MES50HP Table 2-4,ddr3_dq[7]
+mem_dq[8],P1,1.5,SSTL15_I,MES50HP Table 2-4,ddr3_dq[8]
+mem_dq[9],M2,1.5,SSTL15_I,MES50HP Table 2-4,ddr3_dq[9]
+mem_dq[10],R1,1.5,SSTL15_I,MES50HP Table 2-4,ddr3_dq[10]
+mem_dq[11],M1,1.5,SSTL15_I,MES50HP Table 2-4,ddr3_dq[11]
+mem_dq[12],P2,1.5,SSTL15_I,MES50HP Table 2-4,ddr3_dq[12]
+mem_dq[13],L3,1.5,SSTL15_I,MES50HP Table 2-4,ddr3_dq[13]
+mem_dq[14],P3,1.5,SSTL15_I,MES50HP Table 2-4,ddr3_dq[14]
+mem_dq[15],N4,1.5,SSTL15_I,MES50HP Table 2-4,ddr3_dq[15]
+mem_dq[16],K4,1.5,SSTL15_I,MES50HP Table 2-4,ddr3_dq[16]
+mem_dq[17],K1,1.5,SSTL15_I,MES50HP Table 2-4,ddr3_dq[17]
+mem_dq[18],J3,1.5,SSTL15_I,MES50HP Table 2-4,ddr3_dq[18]
+mem_dq[19],L4,1.5,SSTL15_I,MES50HP Table 2-4,ddr3_dq[19]
+mem_dq[20],K3,1.5,SSTL15_I,MES50HP Table 2-4,ddr3_dq[20]
+mem_dq[21],M3,1.5,SSTL15_I,MES50HP Table 2-4,ddr3_dq[21]
+mem_dq[22],J1,1.5,SSTL15_I,MES50HP Table 2-4,ddr3_dq[22]
+mem_dq[23],M4,1.5,SSTL15_I,MES50HP Table 2-4,ddr3_dq[23]
+mem_dq[24],J6,1.5,SSTL15_I,MES50HP Table 2-4,ddr3_dq[24]
+mem_dq[25],F1,1.5,SSTL15_I,MES50HP Table 2-4,ddr3_dq[25]
+mem_dq[26],K7,1.5,SSTL15_I,MES50HP Table 2-4,ddr3_dq[26]
+mem_dq[27],F2,1.5,SSTL15_I,MES50HP Table 2-4,ddr3_dq[27]
+mem_dq[28],H5,1.5,SSTL15_I,MES50HP Table 2-4,ddr3_dq[28]
+mem_dq[29],H3,1.5,SSTL15_I,MES50HP Table 2-4,ddr3_dq[29]
+mem_dq[30],J4,1.5,SSTL15_I,MES50HP Table 2-4,ddr3_dq[30]
+mem_dq[31],G3,1.5,SSTL15_I,MES50HP Table 2-4,ddr3_dq[31]
+mem_dqs_n[0],V1,1.5,SSTL15D_I,MES50HP Table 2-4,ddr3_dqs_n[0]
+mem_dqs_n[1],N1,1.5,SSTL15D_I,MES50HP Table 2-4,ddr3_dqs_n[1]
+mem_dqs_n[2],L6,1.5,SSTL15D_I,MES50HP Table 2-4,ddr3_dqs_n[2]
+mem_dqs_n[3],E1,1.5,SSTL15D_I,MES50HP Table 2-4,ddr3_dqs_n[3]
+mem_dqs[0],V2,1.5,SSTL15D_I,MES50HP Table 2-4,ddr3_dqs_p[0]
+mem_dqs[1],N3,1.5,SSTL15D_I,MES50HP Table 2-4,ddr3_dqs_p[1]
+mem_dqs[2],M6,1.5,SSTL15D_I,MES50HP Table 2-4,ddr3_dqs_P[2]
+mem_dqs[3],E3,1.5,SSTL15D_I,MES50HP Table 2-4,ddr3_dqs_P[3]
+mem_odt,G7,1.5,SSTL15_I,MES50HP Table 2-4,ddr3_odt
+mem_ras_n,J7,1.5,SSTL15_I,MES50HP Table 2-4,ddr3_ras_n
+mem_rst_n,C1,1.5,SSTL15_I,MES50HP Table 2-4,ddr3_reset_n
+mem_we_n,H6,1.5,SSTL15_I,MES50HP Table 2-4,ddr3_we_n

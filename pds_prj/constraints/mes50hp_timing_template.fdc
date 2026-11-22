@@ -1,40 +1,80 @@
-#==============================================================================
-# File       : mes50hp_timing_template.fdc
-# Target     : Pango Logos PGL50H-6FBG484 (MES50HP / 盘古50)
-# Display    : CLB7INH 7寸 1024x600@60.1Hz HDMI屏 + 板载千兆以太网 RGMII
-# Note       : 时钟与跨时钟域约束模板。物理引脚 LOC 请按手头盘古50板卡版本原理图
-#              与官方例程核对后填入，切勿盲目套用不同批次硬件管脚！
-#==============================================================================
-
-# 1. 主晶振输入时钟 (50 MHz, 周期 20.0 ns)
+# MES50HP / PGL50H-6FBG484. Periods and edge shifts are in nanoseconds.
+# The common oscillator reaches both PHY PLLs through phy.u_clkbufg.
 create_clock -name {clk_50m} [get_ports {clk_50m}] -period {20.000} -waveform {0.000 10.000}
-
-# 2. 双目 OV5640 随路像素时钟 (VGA@60fps 约 48 MHz -> 按 50 MHz 留余量约束)
 create_clock -name {cam_l_pclk} [get_ports {cam_l_pclk}] -period {20.000} -waveform {0.000 10.000}
 create_clock -name {cam_r_pclk} [get_ports {cam_r_pclk}] -period {20.000} -waveform {0.000 10.000}
 
-# 3. 衍生时钟占位 (接入 PDS PLL / HMSS DDR3 IP / RGMII PHY 后按实际网名核对)
-# create_generated_clock -name {clk_vout}    ... (49.20 MHz, period 20.325 ns, 驱动 1024x600@60.1Hz)
-# create_generated_clock -name {clk_ddr_ui}  ... (100.00 MHz, period 10.000 ns)
-# create_generated_clock -name {eth_tx_clk}  ... (125.00 MHz, period 8.000 ns, 驱动千兆 RGMII)
+create_generated_clock -name {clk_ctrl} -source [get_ports {clk_50m}] [get_pins {core.u_sys_clk_rst.master_pll.pll/CLKOUT1}] -master_clock [get_clocks {clk_50m}] -multiply_by {1} -divide_by {1}
+create_generated_clock -name {clk_cam24} -source [get_ports {clk_50m}] [get_pins {core.u_sys_clk_rst.xclk_global/CLKOUT}] -master_clock [get_clocks {clk_50m}] -multiply_by {12} -divide_by {25}
+create_generated_clock -name {clk_ddr_ui} -source [get_ports {clk_50m}] [get_pins {phy.I_GTP_CLKDIV/CLKDIVOUT}] -master_clock [get_clocks {clk_50m}] -edges {1 2 3} -edge_shift {0.521 -4.479 -9.479}
+create_generated_clock -name {ddr_ioclk0} -source [get_ports {clk_50m}] [get_pins {phy.I_GTP_IOCLKBUF_0/CLKOUT}] -master_clock [get_clocks {clk_50m}] -edges {1 2 3} -edge_shift {0.521 -8.229 -16.979}
+create_generated_clock -name {ddr_ioclk1} -source [get_ports {clk_50m}] [get_pins {phy.I_GTP_IOCLKBUF_1/CLKOUT}] -master_clock [get_clocks {clk_50m}] -edges {1 2 3} -edge_shift {0.521 -8.229 -16.979}
+create_generated_clock -name {ddr_ioclk2} -source [get_ports {clk_50m}] [get_pins {phy.I_GTP_IOCLKBUF_2/CLKOUT}] -master_clock [get_clocks {clk_50m}] -edges {1 2 3} -edge_shift {0.521 -8.229 -16.979}
+create_generated_clock -name {ddr_gate_clk} -source [get_ports {clk_50m}] [get_pins {phy.u_clkbufg_gate/CLKOUT}] -master_clock [get_clocks {clk_50m}] -edges {1 2 3} -edge_shift {0.521 -4.479 -9.479}
+create_generated_clock -name {clk_eth_tx} -source [get_ports {clk_50m}] [get_pins {core.u_sys_clk_rst.ethernet_pll.pll/CLKOUT0}] -master_clock [get_clocks {clk_50m}] -multiply_by {5} -divide_by {2}
+create_generated_clock -name {clk_vout} -source [get_pins {core.u_sys_clk_rst.xclk_global/CLKOUT}] [get_pins {core.u_sys_clk_rst.video_pll.pll/CLKOUT0}] -master_clock [get_clocks {clk_cam24}] -multiply_by {41} -divide_by {20}
+# Reference edges 0,10,20 ns become 2,6,10 ns (8 ns period, quarter cycle offset).
+create_generated_clock -name {clk_eth_tx90} -source [get_ports {clk_50m}] [get_pins {core.u_sys_clk_rst.ethernet_pll.pll/CLKOUT1}] -master_clock [get_clocks {clk_50m}] -edges {1 2 3} -edge_shift {2 -4 -10}
+create_generated_clock -name {rgmii_txc} -source [get_pins {core.u_sys_clk_rst.ethernet_pll.pll/CLKOUT0}] [get_ports {eth_txc}] -master_clock [get_clocks {clk_eth_tx}] -divide_by {1}
+create_generated_clock -name {hdmi_pclk} -source [get_pins {core.u_sys_clk_rst.video_pll.pll/CLKOUT0}] [get_ports {hdmi_pclk}] -master_clock [get_clocks {clk_vout}] -divide_by {1} -invert
 
-# 4. 显式异步时钟域分组 (所有跨时钟域数据均已走 AFIFO / 2-FF / VSYNC 影子寄存器)
+# Application domains exchange data through FIFOs or held-data handshakes.
+# Keep each source-synchronous interface and all DDR training clocks together.
 set_clock_groups -asynchronous \
-    -group [get_clocks {clk_50m}] \
-    -group [get_clocks {cam_l_pclk}] \
-    -group [get_clocks {cam_r_pclk}]
+    -group [get_clocks {clk_50m clk_ctrl clk_cam24 clk_ddr_ui ddr_ioclk0 ddr_ioclk1 ddr_ioclk2 ddr_gate_clk}] \
+    -group [get_clocks {clk_vout hdmi_pclk}] \
+    -group [get_clocks {clk_eth_tx clk_eth_tx90 rgmii_txc}] \
+    -group [get_clocks {cam_l_pclk}] -group [get_clocks {cam_r_pclk}]
 
-# 5. 低速人机交互与复位伪路径
-set_false_path -from [get_ports {sys_rst_n}]
 set_false_path -from [get_ports {key_n[*]}]
-set_false_path -from [get_ports {sw[*]}]
-set_false_path -to   [get_ports {led[*]}]
-set_false_path -to   [get_ports {seg_sel[*] seg_data[*]}]
-set_false_path -to   [get_ports {eth_rst_n}]
+set_false_path -from [get_ports {option_key_n[*]}]
+set_false_path -to [get_ports {led[*]}]
+set_false_path -to [get_ports {eth_rst_n}]
 
-# 6. TODO [成员 A]: 按盘古50官方原理图补全以下物理引脚约束 (PAP_IO_LOC / PAP_IO_VCCIO)
-# - clk_50m, sys_rst_n, uart_rx, uart_tx, key_n[3:0], sw[3:0], led[7:0], seg_*
-# - cam_l_* (40-pin J1 扩展口), cam_r_* (40-pin J2 扩展口)
-# - hdmi_* (板载 MS7210 / Sil9134 HDMI TX 接口 + I2C)
-# - eth_rst_n, eth_txc, eth_tx_ctl, eth_txd[3:0] (板载 RGMII 千兆以太网 PHY)
-# - DDR3 管脚由 PDS HMSS IP 自动生成约束文件引入
+# MES50HP reference design locations for the two Bank 3 PLLs and PHY gate.
+define_attribute {i:phy.u_ipsxb_ddrphy_pll_0.u_pll_e3} {PAP_LOC} {PLL_158_199}
+define_attribute {i:core.u_sys_clk_rst.master_pll.pll} {PAP_LOC} {PLL_158_179}
+define_attribute {i:phy.u_ddrphy_top.ddrphy_reset_ctrl.ddrphy_ioclk_gate} {PAP_LOC} {CLMA_150_192:FF3}
+# W6 is wired to the right camera PCLK on the double-DVP header.
+# The reference design uses ordinary input routing only for this external clock.
+define_attribute {n:cam_r_pclk} {PAP_CLOCK_DEDICATED_ROUTE} {FALSE}
+# External timing budgets and outstanding OV5640 measurements are in mes50hp_io.fdc.
+
+# Locations for the reset crossing in the shared-PLL board implementation.
+define_attribute {i:phy.u_ddrphy_top.ddrphy_reset_ctrl.ddrphy_rst_n_rg} {PAP_LOC} {CLMS_78_165:FF2}
+define_attribute {i:phy.u_ddrphy_top.ddrphy_reset_ctrl.u_ddrphy_rstn_sync.sig_async_r1[0]} {PAP_LOC} {CLMS_78_193:FF0}
+define_attribute {i:phy.u_ddrphy_top.ddrphy_reset_ctrl.u_ddrphy_rstn_sync.sig_async_r2[0]} {PAP_LOC} {CLMS_78_193:FF2}
+
+# Place each gate-clock release next to its physical DDC in Bank 3.
+define_attribute {i:phy.u_ddrphy_top.ddrphy_slice_top.dq0_training_release} {PAP_LOC} {CLMA_10_152:FF0}
+define_attribute {i:phy.u_ddrphy_top.ddrphy_slice_top.dq1_training_release} {PAP_LOC} {CLMA_10_180:FF0}
+define_attribute {i:phy.u_ddrphy_top.ddrphy_slice_top.dq2_training_release} {PAP_LOC} {CLMA_10_224:FF0}
+define_attribute {i:phy.u_ddrphy_top.ddrphy_slice_top.dq3_training_release} {PAP_LOC} {CLMA_10_276:FF0}
+define_attribute {i:phy.u_ddrphy_top.ddrphy_slice_top.ca0_training_release} {PAP_LOC} {CLMA_10_28:FF0}
+define_attribute {i:phy.u_ddrphy_top.ddrphy_slice_top.ca1_training_release} {PAP_LOC} {CLMA_10_348:FF0}
+define_attribute {i:phy.u_ddrphy_top.ddrphy_slice_top.ca2_training_release} {PAP_LOC} {CLMA_10_100:FF0}
+define_attribute {i:phy.u_ddrphy_top.ddrphy_slice_top.ca3_training_release} {PAP_LOC} {CLMA_10_304:FF0}
+
+define_attribute {i:phy.u_ddrphy_top.ddrphy_slice_top.dq0_dqs_release} {PAP_LOC} {CLMS_14_153:FF0}
+define_attribute {i:phy.u_ddrphy_top.ddrphy_slice_top.dq1_dqs_release} {PAP_LOC} {CLMS_14_181:FF0}
+define_attribute {i:phy.u_ddrphy_top.ddrphy_slice_top.dq2_dqs_release} {PAP_LOC} {CLMS_14_225:FF0}
+define_attribute {i:phy.u_ddrphy_top.ddrphy_slice_top.dq3_dqs_release} {PAP_LOC} {CLMS_18_273:FF0}
+define_attribute {i:phy.u_ddrphy_top.ddrphy_slice_top.ca0_dqs_release} {PAP_LOC} {CLMS_14_29:FF0}
+define_attribute {i:phy.u_ddrphy_top.ddrphy_slice_top.ca1_dqs_release} {PAP_LOC} {CLMS_18_345:FF0}
+define_attribute {i:phy.u_ddrphy_top.ddrphy_slice_top.ca2_dqs_release} {PAP_LOC} {CLMS_14_101:FF0}
+define_attribute {i:phy.u_ddrphy_top.ddrphy_slice_top.ca3_dqs_release} {PAP_LOC} {CLMS_18_301:FF0}
+define_attribute {i:phy.u_ddrphy_top.ddrphy_reset_ctrl.u_ddrphy_rstn_sync.align_release.release_on_fall} {PAP_LOC} {CLMS_62_241:FF0}
+define_attribute {i:phy.u_ddrphy_top.ddrphy_reset_ctrl.u_dll_rst_sync.align_release.release_on_fall} {PAP_LOC} {CLMS_62_245:FF0}
+define_attribute {i:phy.u_ddrphy_top.ddrphy_slice_top.i_dqs_group[0].u_ddrphy_data_slice.data_slice_dqs_gate_cal.gatecal.gate_check_error} {PAP_LOC} {CLMS_94_193:FF2}
+define_attribute {i:phy.u_ddrphy_top.ddrphy_slice_top.i_dqs_group[1].u_ddrphy_data_slice.data_slice_dqs_gate_cal.gatecal.gate_check_error} {PAP_LOC} {CLMS_98_193:FF2}
+define_attribute {i:phy.u_ddrphy_top.ddrphy_slice_top.i_dqs_group[2].u_ddrphy_data_slice.data_slice_dqs_gate_cal.gatecal.gate_check_error} {PAP_LOC} {CLMS_98_197:FF2}
+define_attribute {i:phy.u_ddrphy_top.ddrphy_slice_top.i_dqs_group[3].u_ddrphy_data_slice.data_slice_dqs_gate_cal.gatecal.gate_check_error} {PAP_LOC} {CLMS_102_193:FF2}
+
+define_attribute {i:phy.u_ddrphy_top.ddrphy_slice_top.i_dqs_group[0].u_ddrphy_data_slice.u_ddc_dqs} {PAP_LOC} {DQSL_6_152}
+define_attribute {i:phy.u_ddrphy_top.ddrphy_slice_top.i_dqs_group[1].u_ddrphy_data_slice.u_ddc_dqs} {PAP_LOC} {DQSL_6_180}
+define_attribute {i:phy.u_ddrphy_top.ddrphy_slice_top.i_dqs_group[2].u_ddrphy_data_slice.u_ddc_dqs} {PAP_LOC} {DQSL_6_224}
+define_attribute {i:phy.u_ddrphy_top.ddrphy_slice_top.i_dqs_group[3].u_ddrphy_data_slice.u_ddc_dqs} {PAP_LOC} {DQSL_6_276}
+define_attribute {i:phy.u_ddrphy_top.ddrphy_slice_top.i_ca_group[0].u_ddc_ca} {PAP_LOC} {DQSL_6_28}
+define_attribute {i:phy.u_ddrphy_top.ddrphy_slice_top.i_ca_group[1].u_ddc_ca} {PAP_LOC} {DQSL_6_348}
+define_attribute {i:phy.u_ddrphy_top.ddrphy_slice_top.i_ca_group[2].u_ddc_ca} {PAP_LOC} {DQSL_6_100}
+define_attribute {i:phy.u_ddrphy_top.ddrphy_slice_top.i_ca_group[3].u_ddc_ca} {PAP_LOC} {DQSL_6_304}

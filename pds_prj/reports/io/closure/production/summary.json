@@ -1,0 +1,77 @@
+{
+  "profile": "board",
+  "target": "mes50hp_io_probe",
+  "routed_db_sha256": "c49c78c02f599c70f50c103ec8b4be26b4c624a808a02418d9bf09375908ea69",
+  "post_route_status": "Some Constraints Violated.",
+  "physical_io_bits": 52,
+  "edge_corner_checks": 228,
+  "unconstrained_ports": [
+    "led[0]",
+    "led[1]",
+    "sys_rst_n"
+  ],
+  "interface": {
+    "DVP_l": {
+      "bits": 10,
+      "setup_ns": 1.176,
+      "hold_ns": 0.934,
+      "common_from_ns": -5.934,
+      "common_to_ns": 10.176,
+      "setup_failing_bits": 0,
+      "hold_failing_bits": 0
+    },
+    "DVP_r": {
+      "bits": 10,
+      "setup_ns": 1.662,
+      "hold_ns": 0.315,
+      "common_from_ns": -5.315,
+      "common_to_ns": 10.662,
+      "setup_failing_bits": 0,
+      "hold_failing_bits": 0
+    },
+    "HDMI": {
+      "bits": 27,
+      "setup_ns": 7.13,
+      "hold_ns": 8.673,
+      "common_from_ns": -8.673,
+      "common_to_ns": 7.13,
+      "setup_failing_bits": 0,
+      "hold_failing_bits": 0
+    },
+    "RGMII": {
+      "bits": 5,
+      "setup_ns": -0.003,
+      "hold_ns": -0.346,
+      "common_from_ns": 0.346,
+      "common_to_ns": -0.003,
+      "setup_failing_bits": 2,
+      "hold_failing_bits": 5
+    }
+  },
+  "whole_probe": {
+    "setup_slow": {
+      "launch_clock": "clk_eth_tx",
+      "capture_clock": "rgmii_txc",
+      "slack_ns": -0.003
+    },
+    "hold_slow": {
+      "launch_clock": "clk_eth_tx",
+      "capture_clock": "rgmii_txc",
+      "slack_ns": -0.346
+    },
+    "setup_fast": {
+      "launch_clock": "clk_eth_tx",
+      "capture_clock": "rgmii_txc",
+      "slack_ns": 0.157
+    },
+    "hold_fast": {
+      "launch_clock": "clk_eth_tx",
+      "capture_clock": "rgmii_txc",
+      "slack_ns": -0.169
+    }
+  },
+  "constraint_editor_diagnostics": {
+    "C: ConstraintEditor-2002": 19,
+    "C: ConstraintEditor-2005": 60
+  }
+}

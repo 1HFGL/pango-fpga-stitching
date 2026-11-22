@@ -13,16 +13,10 @@ module tb_top_skeleton;
     reg        uart_rx;
     wire       uart_tx;
 
-    reg  [3:0] key_n;
-    reg  [3:0] sw;
+    reg  [2:0] key_n;
+    reg  [3:0] option_key_n;
     wire [7:0] led;
-    wire [5:0] seg_sel;
-    wire [7:0] seg_data;
-
-    wire       cam_rst_n;
-    wire       cam_pwdn;
-
-    wire       cam_l_xclk;
+    wire       cam_l_rst_n,cam_r_rst_n,hdmi_rst_n;
     reg        cam_l_pclk;
     reg        cam_l_vsync;
     reg        cam_l_href;
@@ -30,7 +24,6 @@ module tb_top_skeleton;
     wire       cam_l_scl;
     wire       cam_l_sda;
 
-    wire       cam_r_xclk;
     reg        cam_r_pclk;
     reg        cam_r_vsync;
     reg        cam_r_href;
@@ -61,26 +54,46 @@ module tb_top_skeleton;
     initial cam_r_pclk = 1'b0;
     always #10.4 cam_r_pclk = ~cam_r_pclk;
 
-    top_dual_stitch u_dut (
+    wire mem_rst_n,mem_ck,mem_ck_n,mem_cke,mem_cs_n,mem_ras_n,mem_cas_n,mem_we_n,mem_odt;
+    wire [14:0] mem_a;
+    wire [2:0] mem_ba;
+    wire [3:0] mem_dqs,mem_dqs_n,mem_dm;
+    wire [31:0] mem_dq;
+    wire hdmi_scl;
+    tri1 hdmi_sda;
+    mes50hp_board_top u_dut (
+        .mem_rst_n(mem_rst_n),
+            .mem_ck(mem_ck),
+            .mem_ck_n(mem_ck_n),
+            .mem_cke(mem_cke),
+            .mem_cs_n(mem_cs_n),
+            .mem_ras_n(mem_ras_n),
+            .mem_cas_n(mem_cas_n),
+            .mem_we_n(mem_we_n),
+            .mem_odt(mem_odt),
+            .mem_a(mem_a),
+            .mem_ba(mem_ba),
+            .mem_dm(mem_dm),
+            .mem_dqs(mem_dqs),
+            .mem_dqs_n(mem_dqs_n),
+            .mem_dq(mem_dq),
+        .hdmi_i2c_scl(hdmi_scl),.hdmi_i2c_sda(hdmi_sda),
         .clk_50m      (clk_50m),
         .sys_rst_n    (sys_rst_n),
         .uart_rx      (uart_rx),
         .uart_tx      (uart_tx),
         .key_n        (key_n),
-        .sw           (sw),
+        .option_key_n (option_key_n),
         .led          (led),
-        .seg_sel      (seg_sel),
-        .seg_data     (seg_data),
-        .cam_rst_n    (cam_rst_n),
-        .cam_pwdn     (cam_pwdn),
-        .cam_l_xclk   (cam_l_xclk),
+        .cam_l_rst_n  (cam_l_rst_n),
+        .cam_r_rst_n  (cam_r_rst_n),
+        .hdmi_rst_n   (hdmi_rst_n),
         .cam_l_pclk   (cam_l_pclk),
         .cam_l_vsync  (cam_l_vsync),
         .cam_l_href   (cam_l_href),
         .cam_l_data   (cam_l_data),
         .cam_l_scl    (cam_l_scl),
         .cam_l_sda    (cam_l_sda),
-        .cam_r_xclk   (cam_r_xclk),
         .cam_r_pclk   (cam_r_pclk),
         .cam_r_vsync  (cam_r_vsync),
         .cam_r_href   (cam_r_href),
@@ -101,8 +114,8 @@ module tb_top_skeleton;
     initial begin
         sys_rst_n   = 1'b0;
         uart_rx     = 1'b1;
-        key_n       = 4'hF;
-        sw          = 4'hF;
+        key_n       = 3'b111;
+        option_key_n= 4'hF;
         cam_l_vsync = 1'b0;
         cam_l_href  = 1'b0;
         cam_l_data  = 8'h00;

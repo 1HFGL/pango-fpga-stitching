@@ -1,0 +1,138 @@
+{
+  "production_source_zip": {
+    "sha256": "54da59116ec1aa1032aef1494b4baab68731b903d4c88df7ec0f2c78afb3f909",
+    "source_files": 97,
+    "encrypted_ip_files": 57
+  },
+  "board_bitstream": {
+    "timing_met": false,
+    "routed_sha256": "4D5BDEBD8F61E398FD1F521C70BA2082376253B66552D996AA02FFA629D68C26",
+    "sbit_sha256": "BD65D5B9AEDA226C3AF8B62C09DC9B702EC348092D4A344D46651020A469851B",
+    "bytes": 2101696,
+    "file": "mes50hp_board_top.sbit"
+  },
+  "independent_routed_databases": {
+    "project_entry": {
+      "routed_sha256": "4d5bdebd8f61e398fd1f521c70ba2082376253b66552d996aa02ffa629d68c26",
+      "matching_clock_pair_rows": 132
+    },
+    "from_archive": {
+      "routed_sha256": "d354790ea9277c7674f2919338082527c634da9e1b2421e1c64fc3950474f585",
+      "matching_clock_pair_rows": 132
+    },
+    "port_stable_trial": {
+      "routed_sha256": "9af97527e0e74f3d72b351c5e3ccc2bee0317f1e7cb22033a5288e4b0c3508f3",
+      "matching_clock_pair_rows": 132
+    },
+    "native_route_widget_trial": {
+      "routed_sha256": "26e6e2a72bbca31ffb1c2d4b792b68b2749ca4f9bc0063b81bc701e8c3e1fdfd",
+      "matching_clock_pair_rows": 132
+    },
+    "split_map_route_trial": {
+      "routed_sha256": "7d19ca31bf1858606bdc1110880f9f5e17872ab3e2734211517be5f7dc57d6c5",
+      "matching_clock_pair_rows": 132
+    }
+  },
+  "matching_detailed_rows": {
+    "ddc": 160,
+    "iserdes": 128
+  },
+  "matching_route_trees": 8,
+  "scopes": {
+    "clocks": {
+      "strict_exit": 0,
+      "design_status": "All Constraints Met."
+    },
+    "pins": {
+      "strict_exit": 0,
+      "design_status": "All Constraints Met."
+    },
+    "strip": {
+      "strict_exit": 0,
+      "design_status": "All Constraints Met."
+    },
+    "dp": {
+      "strict_exit": 0,
+      "design_status": "All Constraints Met."
+    },
+    "io": {
+      "strict_exit": 2,
+      "design_status": "Some Constraints Violated."
+    },
+    "zero": {
+      "strict_exit": 2,
+      "design_status": "Some Constraints Violated."
+    },
+    "core": {
+      "strict_exit": 2,
+      "design_status": "Some Constraints Violated."
+    },
+    "board": {
+      "strict_exit": 2,
+      "design_status": "Some Constraints Violated."
+    },
+    "oem": {
+      "strict_exit": 2,
+      "design_status": "Some Constraints Violated."
+    }
+  },
+  "io_table": {
+    "cam_l_": {
+      "checks": 40,
+      "failures": 0,
+      "margins_ns": {
+        "slow_setup": 1.916,
+        "slow_hold": 0.883,
+        "fast_setup": 1.18,
+        "fast_hold": 2.584
+      }
+    },
+    "cam_r_": {
+      "checks": 40,
+      "failures": 0,
+      "margins_ns": {
+        "slow_setup": 2.389,
+        "slow_hold": 0.146,
+        "fast_setup": 1.596,
+        "fast_hold": 2.054
+      }
+    },
+    "hdmi_": {
+      "checks": 108,
+      "failures": 0,
+      "margins_ns": {
+        "slow_setup": 6.54,
+        "slow_hold": 9.501,
+        "fast_setup": 7.412,
+        "fast_hold": 9.289
+      }
+    },
+    "eth_": {
+      "checks": 40,
+      "failures": 40,
+      "margins_ns": {
+        "slow_setup": -0.394,
+        "slow_hold": -0.405,
+        "fast_setup": -0.255,
+        "fast_hold": -0.232
+      }
+    }
+  },
+  "missing_external_delay_ports": {
+    "DDR": 71,
+    "other": 28,
+    "of_52_high_speed": 0
+  },
+  "frozen_files_normalized_sha256": {
+    "rtl/top_dual_stitch.v": "840915cc3bbdff2f76e1d18bab0b8e7f0b2cee59034eda6f7d3d2227c9f326c2",
+    "rtl/include/stitch_params.vh": "1354aad816671e68fac372130de833d86a299b002e10002d6962cbed7b5d0fb6",
+    "\u8d5b\u9898\u8981\u6c42.md": "cd3780b6199b3ef3060fed300b7bb22583552c02e4e9275a2b00d4501d791a88"
+  },
+  "public_core_port_lists_verified": 18,
+  "checker_negative_cases": [
+    "native PLL phase",
+    "declared falling edge",
+    "strip page primitive",
+    "DP predecessor primitive"
+  ]
+}

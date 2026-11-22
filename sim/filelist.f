@@ -1,8 +1,10 @@
 //==============================================================================
 // File List  : filelist.f
-// Description: 全工程 Verilog-2001 空壳模块 (17 类) + 冻结顶层 + 空壳联编测试台
+// Description: Verilog-2001 design sources, MES50HP board root and skeleton smoke test
 //==============================================================================
 +incdir+../rtl/include
+../rtl/common/stitch_primitives.v
+../rtl/board/mes50hp_ms7210_init.v
 ../rtl/clk_rst/sys_clk_rst.v
 ../rtl/capture/sccb_dual_master.v
 ../rtl/capture/dvp_rx_channel.v
@@ -21,4 +23,5 @@
 ../rtl/display/hdmi_tx_packer.v
 ../rtl/display/board_hmi_ctrl.v
 ../rtl/top_dual_stitch.v
+../rtl/board/mes50hp_board_top.v
 tb_top_skeleton.v

@@ -1,0 +1,1940 @@
+{
+  "control625": {
+    "routed_sha256": "fc4539bd62c316380e4039c9fd3b80819092aea3852fe4ad57291bc5601ed403",
+    "native_status": "Some Constraints Violated.",
+    "resources": {
+      "FF": 15325,
+      "LUT": 16326,
+      "APM": 43.5,
+      "DRM": 60.5,
+      "IO": 156.0,
+      "PLL": 4.0
+    },
+    "corners": {
+      "Slow_Setup": {
+        "all": {
+          "min_ps": -523,
+          "from_clock": "clk_ddr_ui",
+          "to_clock": "clk_50m",
+          "failed_endpoint_pairs": 18
+        },
+        "excluding_rgmii_txc": {
+          "min_ps": -523,
+          "from_clock": "clk_ddr_ui",
+          "to_clock": "clk_50m",
+          "failed_endpoint_pairs": 13
+        }
+      },
+      "Slow_Hold": {
+        "all": {
+          "min_ps": -405,
+          "from_clock": "clk_eth_tx",
+          "to_clock": "rgmii_txc",
+          "failed_endpoint_pairs": 5
+        },
+        "excluding_rgmii_txc": {
+          "min_ps": 147,
+          "from_clock": "clk_vout",
+          "to_clock": "clk_vout",
+          "failed_endpoint_pairs": 0
+        }
+      },
+      "Slow_Recovery": {
+        "all": {
+          "min_ps": 187,
+          "from_clock": "clk_50m",
+          "to_clock": "ddr_ioclk2",
+          "failed_endpoint_pairs": 0
+        },
+        "excluding_rgmii_txc": {
+          "min_ps": 187,
+          "from_clock": "clk_50m",
+          "to_clock": "ddr_ioclk2",
+          "failed_endpoint_pairs": 0
+        }
+      },
+      "Slow_Removal": {
+        "all": {
+          "min_ps": -424,
+          "from_clock": "clk_50m",
+          "to_clock": "clk_ddr_ui",
+          "failed_endpoint_pairs": 9
+        },
+        "excluding_rgmii_txc": {
+          "min_ps": -424,
+          "from_clock": "clk_50m",
+          "to_clock": "clk_ddr_ui",
+          "failed_endpoint_pairs": 9
+        }
+      },
+      "Fast_Setup": {
+        "all": {
+          "min_ps": -255,
+          "from_clock": "clk_eth_tx",
+          "to_clock": "rgmii_txc",
+          "failed_endpoint_pairs": 5
+        },
+        "excluding_rgmii_txc": {
+          "min_ps": 1328,
+          "from_clock": "cam_l_pclk",
+          "to_clock": "cam_l_pclk",
+          "failed_endpoint_pairs": 0
+        }
+      },
+      "Fast_Hold": {
+        "all": {
+          "min_ps": -232,
+          "from_clock": "clk_eth_tx",
+          "to_clock": "rgmii_txc",
+          "failed_endpoint_pairs": 5
+        },
+        "excluding_rgmii_txc": {
+          "min_ps": 105,
+          "from_clock": "clk_ddr_ui",
+          "to_clock": "clk_ddr_ui",
+          "failed_endpoint_pairs": 0
+        }
+      },
+      "Fast_Recovery": {
+        "all": {
+          "min_ps": 245,
+          "from_clock": "clk_50m",
+          "to_clock": "ddr_ioclk2",
+          "failed_endpoint_pairs": 0
+        },
+        "excluding_rgmii_txc": {
+          "min_ps": 245,
+          "from_clock": "clk_50m",
+          "to_clock": "ddr_ioclk2",
+          "failed_endpoint_pairs": 0
+        }
+      },
+      "Fast_Removal": {
+        "all": {
+          "min_ps": 135,
+          "from_clock": "clk_50m",
+          "to_clock": "ddr_ioclk0",
+          "failed_endpoint_pairs": 0
+        },
+        "excluding_rgmii_txc": {
+          "min_ps": 135,
+          "from_clock": "clk_50m",
+          "to_clock": "ddr_ioclk0",
+          "failed_endpoint_pairs": 0
+        }
+      }
+    },
+    "missing_external_delay_ports": 99,
+    "group_sites": [],
+    "ddc_negative": [
+      {
+        "group": "CA0",
+        "pin": "RST",
+        "corner": "Slow",
+        "check": "Removal",
+        "clk": "ddr_ioclk2",
+        "edge": "falling",
+        "slack_ps": -98
+      },
+      {
+        "group": "CA1",
+        "pin": "RST",
+        "corner": "Slow",
+        "check": "Removal",
+        "clk": "ddr_ioclk0",
+        "edge": "falling",
+        "slack_ps": -167
+      },
+      {
+        "group": "CA3",
+        "pin": "RST",
+        "corner": "Slow",
+        "check": "Removal",
+        "clk": "ddr_ioclk0",
+        "edge": "falling",
+        "slack_ps": -120
+      },
+      {
+        "group": "DQ0",
+        "pin": "RST",
+        "corner": "Slow",
+        "check": "Removal",
+        "clk": "ddr_ioclk1",
+        "edge": "falling",
+        "slack_ps": -61
+      },
+      {
+        "group": "DQ1",
+        "pin": "RST",
+        "corner": "Slow",
+        "check": "Removal",
+        "clk": "ddr_ioclk1",
+        "edge": "falling",
+        "slack_ps": -83
+      },
+      {
+        "group": "DQ2",
+        "pin": "RST",
+        "corner": "Slow",
+        "check": "Removal",
+        "clk": "ddr_ioclk1",
+        "edge": "falling",
+        "slack_ps": -87
+      },
+      {
+        "group": "DQ3",
+        "pin": "RST",
+        "corner": "Slow",
+        "check": "Removal",
+        "clk": "ddr_ioclk0",
+        "edge": "falling",
+        "slack_ps": -134
+      }
+    ]
+  },
+  "sample": {
+    "routed_sha256": "55b212189356e384835bd8989e7a1f69c9d4b23857066940a20eb095529dd918",
+    "native_status": "Some Constraints Violated.",
+    "resources": {
+      "FF": 15326,
+      "LUT": 16327,
+      "APM": 43.5,
+      "DRM": 60.5,
+      "IO": 156.0,
+      "PLL": 4.0
+    },
+    "corners": {
+      "Slow_Setup": {
+        "all": {
+          "min_ps": -1712,
+          "from_clock": "ddr_gate_clk",
+          "to_clock": "clk_50m",
+          "failed_endpoint_pairs": 40
+        },
+        "excluding_rgmii_txc": {
+          "min_ps": -1712,
+          "from_clock": "ddr_gate_clk",
+          "to_clock": "clk_50m",
+          "failed_endpoint_pairs": 35
+        }
+      },
+      "Slow_Hold": {
+        "all": {
+          "min_ps": -405,
+          "from_clock": "clk_eth_tx",
+          "to_clock": "rgmii_txc",
+          "failed_endpoint_pairs": 5
+        },
+        "excluding_rgmii_txc": {
+          "min_ps": 150,
+          "from_clock": "clk_ddr_ui",
+          "to_clock": "clk_ddr_ui",
+          "failed_endpoint_pairs": 0
+        }
+      },
+      "Slow_Recovery": {
+        "all": {
+          "min_ps": 288,
+          "from_clock": "clk_50m",
+          "to_clock": "ddr_ioclk1",
+          "failed_endpoint_pairs": 0
+        },
+        "excluding_rgmii_txc": {
+          "min_ps": 288,
+          "from_clock": "clk_50m",
+          "to_clock": "ddr_ioclk1",
+          "failed_endpoint_pairs": 0
+        }
+      },
+      "Slow_Removal": {
+        "all": {
+          "min_ps": -503,
+          "from_clock": "clk_50m",
+          "to_clock": "clk_ddr_ui",
+          "failed_endpoint_pairs": 10
+        },
+        "excluding_rgmii_txc": {
+          "min_ps": -503,
+          "from_clock": "clk_50m",
+          "to_clock": "clk_ddr_ui",
+          "failed_endpoint_pairs": 10
+        }
+      },
+      "Fast_Setup": {
+        "all": {
+          "min_ps": -255,
+          "from_clock": "clk_eth_tx",
+          "to_clock": "rgmii_txc",
+          "failed_endpoint_pairs": 5
+        },
+        "excluding_rgmii_txc": {
+          "min_ps": 357,
+          "from_clock": "ddr_gate_clk",
+          "to_clock": "clk_50m",
+          "failed_endpoint_pairs": 0
+        }
+      },
+      "Fast_Hold": {
+        "all": {
+          "min_ps": -232,
+          "from_clock": "clk_eth_tx",
+          "to_clock": "rgmii_txc",
+          "failed_endpoint_pairs": 5
+        },
+        "excluding_rgmii_txc": {
+          "min_ps": 104,
+          "from_clock": "clk_vout",
+          "to_clock": "clk_vout",
+          "failed_endpoint_pairs": 0
+        }
+      },
+      "Fast_Recovery": {
+        "all": {
+          "min_ps": 306,
+          "from_clock": "clk_50m",
+          "to_clock": "ddr_ioclk1",
+          "failed_endpoint_pairs": 0
+        },
+        "excluding_rgmii_txc": {
+          "min_ps": 306,
+          "from_clock": "clk_50m",
+          "to_clock": "ddr_ioclk1",
+          "failed_endpoint_pairs": 0
+        }
+      },
+      "Fast_Removal": {
+        "all": {
+          "min_ps": 119,
+          "from_clock": "clk_50m",
+          "to_clock": "ddr_ioclk1",
+          "failed_endpoint_pairs": 0
+        },
+        "excluding_rgmii_txc": {
+          "min_ps": 119,
+          "from_clock": "clk_50m",
+          "to_clock": "ddr_ioclk1",
+          "failed_endpoint_pairs": 0
+        }
+      }
+    },
+    "missing_external_delay_ports": 99,
+    "group_sites": [],
+    "ddc_negative": [
+      {
+        "group": "CA0",
+        "pin": "RST",
+        "corner": "Slow",
+        "check": "Removal",
+        "clk": "ddr_ioclk2",
+        "edge": "falling",
+        "slack_ps": -173
+      },
+      {
+        "group": "CA1",
+        "pin": "RST",
+        "corner": "Slow",
+        "check": "Removal",
+        "clk": "ddr_ioclk0",
+        "edge": "falling",
+        "slack_ps": -167
+      },
+      {
+        "group": "CA2",
+        "pin": "RST",
+        "corner": "Slow",
+        "check": "Removal",
+        "clk": "ddr_ioclk2",
+        "edge": "falling",
+        "slack_ps": -111
+      },
+      {
+        "group": "CA3",
+        "pin": "RST",
+        "corner": "Slow",
+        "check": "Removal",
+        "clk": "ddr_ioclk0",
+        "edge": "falling",
+        "slack_ps": -128
+      },
+      {
+        "group": "DQ0",
+        "pin": "RST",
+        "corner": "Slow",
+        "check": "Removal",
+        "clk": "ddr_ioclk1",
+        "edge": "falling",
+        "slack_ps": -183
+      },
+      {
+        "group": "DQ1",
+        "pin": "RST",
+        "corner": "Slow",
+        "check": "Removal",
+        "clk": "ddr_ioclk1",
+        "edge": "falling",
+        "slack_ps": -47
+      },
+      {
+        "group": "DQ2",
+        "pin": "RST",
+        "corner": "Slow",
+        "check": "Removal",
+        "clk": "ddr_ioclk1",
+        "edge": "falling",
+        "slack_ps": -26
+      },
+      {
+        "group": "DQ3",
+        "pin": "RST",
+        "corner": "Slow",
+        "check": "Removal",
+        "clk": "ddr_ioclk0",
+        "edge": "falling",
+        "slack_ps": -192
+      }
+    ]
+  },
+  "loc14": {
+    "routed_sha256": "74a2372ec439120064db37058158097ab5e26d88b2051d0f8b49b939a4467c78",
+    "native_status": "Some Constraints Violated.",
+    "resources": {
+      "FF": 15325,
+      "LUT": 16324,
+      "APM": 43.5,
+      "DRM": 60.5,
+      "IO": 156.0,
+      "PLL": 4.0
+    },
+    "corners": {
+      "Slow_Setup": {
+        "all": {
+          "min_ps": -1099,
+          "from_clock": "clk_ddr_ui",
+          "to_clock": "clk_50m",
+          "failed_endpoint_pairs": 26
+        },
+        "excluding_rgmii_txc": {
+          "min_ps": -1099,
+          "from_clock": "clk_ddr_ui",
+          "to_clock": "clk_50m",
+          "failed_endpoint_pairs": 21
+        }
+      },
+      "Slow_Hold": {
+        "all": {
+          "min_ps": -405,
+          "from_clock": "clk_eth_tx",
+          "to_clock": "rgmii_txc",
+          "failed_endpoint_pairs": 5
+        },
+        "excluding_rgmii_txc": {
+          "min_ps": 141,
+          "from_clock": "clk_vout",
+          "to_clock": "clk_vout",
+          "failed_endpoint_pairs": 0
+        }
+      },
+      "Slow_Recovery": {
+        "all": {
+          "min_ps": 118,
+          "from_clock": "clk_50m",
+          "to_clock": "ddr_ioclk2",
+          "failed_endpoint_pairs": 0
+        },
+        "excluding_rgmii_txc": {
+          "min_ps": 118,
+          "from_clock": "clk_50m",
+          "to_clock": "ddr_ioclk2",
+          "failed_endpoint_pairs": 0
+        }
+      },
+      "Slow_Removal": {
+        "all": {
+          "min_ps": -143,
+          "from_clock": "clk_50m",
+          "to_clock": "ddr_ioclk0",
+          "failed_endpoint_pairs": 3
+        },
+        "excluding_rgmii_txc": {
+          "min_ps": -143,
+          "from_clock": "clk_50m",
+          "to_clock": "ddr_ioclk0",
+          "failed_endpoint_pairs": 3
+        }
+      },
+      "Fast_Setup": {
+        "all": {
+          "min_ps": -255,
+          "from_clock": "clk_eth_tx",
+          "to_clock": "rgmii_txc",
+          "failed_endpoint_pairs": 5
+        },
+        "excluding_rgmii_txc": {
+          "min_ps": 1268,
+          "from_clock": "cam_l_pclk",
+          "to_clock": "cam_l_pclk",
+          "failed_endpoint_pairs": 0
+        }
+      },
+      "Fast_Hold": {
+        "all": {
+          "min_ps": -232,
+          "from_clock": "clk_eth_tx",
+          "to_clock": "rgmii_txc",
+          "failed_endpoint_pairs": 5
+        },
+        "excluding_rgmii_txc": {
+          "min_ps": 103,
+          "from_clock": "clk_ddr_ui",
+          "to_clock": "clk_ddr_ui",
+          "failed_endpoint_pairs": 0
+        }
+      },
+      "Fast_Recovery": {
+        "all": {
+          "min_ps": 160,
+          "from_clock": "clk_50m",
+          "to_clock": "ddr_ioclk2",
+          "failed_endpoint_pairs": 0
+        },
+        "excluding_rgmii_txc": {
+          "min_ps": 160,
+          "from_clock": "clk_50m",
+          "to_clock": "ddr_ioclk2",
+          "failed_endpoint_pairs": 0
+        }
+      },
+      "Fast_Removal": {
+        "all": {
+          "min_ps": 162,
+          "from_clock": "clk_50m",
+          "to_clock": "ddr_ioclk0",
+          "failed_endpoint_pairs": 0
+        },
+        "excluding_rgmii_txc": {
+          "min_ps": 162,
+          "from_clock": "clk_50m",
+          "to_clock": "ddr_ioclk0",
+          "failed_endpoint_pairs": 0
+        }
+      }
+    },
+    "missing_external_delay_ports": 99,
+    "group_sites": [],
+    "ddc_negative": [
+      {
+        "group": "CA1",
+        "pin": "RST",
+        "corner": "Slow",
+        "check": "Removal",
+        "clk": "ddr_ioclk0",
+        "edge": "falling",
+        "slack_ps": -133
+      },
+      {
+        "group": "CA3",
+        "pin": "RST",
+        "corner": "Slow",
+        "check": "Removal",
+        "clk": "ddr_ioclk0",
+        "edge": "falling",
+        "slack_ps": -143
+      },
+      {
+        "group": "DQ3",
+        "pin": "RST",
+        "corner": "Slow",
+        "check": "Removal",
+        "clk": "ddr_ioclk0",
+        "edge": "falling",
+        "slack_ps": -72
+      }
+    ]
+  },
+  "sample_loc18": {
+    "routed_sha256": "cd937a0d80c5734b5078117a56fef2792c65f31e1323cbb85506677ccc7cd3fc",
+    "native_status": "Some Constraints Violated.",
+    "resources": {
+      "FF": 15326,
+      "LUT": 16325,
+      "APM": 43.5,
+      "DRM": 60.5,
+      "IO": 156.0,
+      "PLL": 4.0
+    },
+    "corners": {
+      "Slow_Setup": {
+        "all": {
+          "min_ps": -1643,
+          "from_clock": "ddr_gate_clk",
+          "to_clock": "clk_50m",
+          "failed_endpoint_pairs": 31
+        },
+        "excluding_rgmii_txc": {
+          "min_ps": -1643,
+          "from_clock": "ddr_gate_clk",
+          "to_clock": "clk_50m",
+          "failed_endpoint_pairs": 26
+        }
+      },
+      "Slow_Hold": {
+        "all": {
+          "min_ps": -405,
+          "from_clock": "clk_eth_tx",
+          "to_clock": "rgmii_txc",
+          "failed_endpoint_pairs": 5
+        },
+        "excluding_rgmii_txc": {
+          "min_ps": 143,
+          "from_clock": "clk_vout",
+          "to_clock": "clk_vout",
+          "failed_endpoint_pairs": 0
+        }
+      },
+      "Slow_Recovery": {
+        "all": {
+          "min_ps": -32,
+          "from_clock": "ddr_gate_clk",
+          "to_clock": "ddr_ioclk1",
+          "failed_endpoint_pairs": 1
+        },
+        "excluding_rgmii_txc": {
+          "min_ps": -32,
+          "from_clock": "ddr_gate_clk",
+          "to_clock": "ddr_ioclk1",
+          "failed_endpoint_pairs": 1
+        }
+      },
+      "Slow_Removal": {
+        "all": {
+          "min_ps": -154,
+          "from_clock": "clk_50m",
+          "to_clock": "ddr_ioclk0",
+          "failed_endpoint_pairs": 6
+        },
+        "excluding_rgmii_txc": {
+          "min_ps": -154,
+          "from_clock": "clk_50m",
+          "to_clock": "ddr_ioclk0",
+          "failed_endpoint_pairs": 6
+        }
+      },
+      "Fast_Setup": {
+        "all": {
+          "min_ps": -255,
+          "from_clock": "clk_eth_tx",
+          "to_clock": "rgmii_txc",
+          "failed_endpoint_pairs": 5
+        },
+        "excluding_rgmii_txc": {
+          "min_ps": 421,
+          "from_clock": "ddr_gate_clk",
+          "to_clock": "clk_50m",
+          "failed_endpoint_pairs": 0
+        }
+      },
+      "Fast_Hold": {
+        "all": {
+          "min_ps": -232,
+          "from_clock": "clk_eth_tx",
+          "to_clock": "rgmii_txc",
+          "failed_endpoint_pairs": 5
+        },
+        "excluding_rgmii_txc": {
+          "min_ps": 102,
+          "from_clock": "clk_vout",
+          "to_clock": "clk_vout",
+          "failed_endpoint_pairs": 0
+        }
+      },
+      "Fast_Recovery": {
+        "all": {
+          "min_ps": 118,
+          "from_clock": "clk_50m",
+          "to_clock": "ddr_ioclk1",
+          "failed_endpoint_pairs": 0
+        },
+        "excluding_rgmii_txc": {
+          "min_ps": 118,
+          "from_clock": "clk_50m",
+          "to_clock": "ddr_ioclk1",
+          "failed_endpoint_pairs": 0
+        }
+      },
+      "Fast_Removal": {
+        "all": {
+          "min_ps": 145,
+          "from_clock": "clk_50m",
+          "to_clock": "ddr_ioclk0",
+          "failed_endpoint_pairs": 0
+        },
+        "excluding_rgmii_txc": {
+          "min_ps": 145,
+          "from_clock": "clk_50m",
+          "to_clock": "ddr_ioclk0",
+          "failed_endpoint_pairs": 0
+        }
+      }
+    },
+    "missing_external_delay_ports": 99,
+    "group_sites": [],
+    "ddc_negative": [
+      {
+        "group": "CA1",
+        "pin": "RST",
+        "corner": "Slow",
+        "check": "Removal",
+        "clk": "ddr_ioclk0",
+        "edge": "falling",
+        "slack_ps": -154
+      },
+      {
+        "group": "CA2",
+        "pin": "RST",
+        "corner": "Slow",
+        "check": "Removal",
+        "clk": "ddr_ioclk2",
+        "edge": "falling",
+        "slack_ps": -44
+      },
+      {
+        "group": "CA3",
+        "pin": "RST",
+        "corner": "Slow",
+        "check": "Removal",
+        "clk": "ddr_ioclk0",
+        "edge": "falling",
+        "slack_ps": -57
+      },
+      {
+        "group": "DQ0",
+        "pin": "RST",
+        "corner": "Slow",
+        "check": "Removal",
+        "clk": "ddr_ioclk1",
+        "edge": "falling",
+        "slack_ps": -85
+      },
+      {
+        "group": "DQ1",
+        "pin": "RST_TRAINING_N",
+        "corner": "Slow",
+        "check": "Recovery",
+        "clk": "ddr_ioclk1",
+        "edge": "rising",
+        "slack_ps": -32
+      },
+      {
+        "group": "DQ2",
+        "pin": "RST",
+        "corner": "Slow",
+        "check": "Removal",
+        "clk": "ddr_ioclk1",
+        "edge": "falling",
+        "slack_ps": -136
+      },
+      {
+        "group": "DQ3",
+        "pin": "RST",
+        "corner": "Slow",
+        "check": "Removal",
+        "clk": "ddr_ioclk0",
+        "edge": "falling",
+        "slack_ps": -91
+      }
+    ]
+  },
+  "group22": {
+    "routed_sha256": "7e2a98514ec2b6506de45e7258f0bff3b2e443a8bbee6118c0f633e1ca17902a",
+    "native_status": "Some Constraints Violated.",
+    "resources": {
+      "FF": 15325,
+      "LUT": 16322,
+      "APM": 43.5,
+      "DRM": 60.5,
+      "IO": 156.0,
+      "PLL": 4.0
+    },
+    "corners": {
+      "Slow_Setup": {
+        "all": {
+          "min_ps": -394,
+          "from_clock": "clk_eth_tx",
+          "to_clock": "rgmii_txc",
+          "failed_endpoint_pairs": 5
+        },
+        "excluding_rgmii_txc": {
+          "min_ps": 609,
+          "from_clock": "clk_ddr_ui",
+          "to_clock": "clk_50m",
+          "failed_endpoint_pairs": 0
+        }
+      },
+      "Slow_Hold": {
+        "all": {
+          "min_ps": -405,
+          "from_clock": "clk_eth_tx",
+          "to_clock": "rgmii_txc",
+          "failed_endpoint_pairs": 5
+        },
+        "excluding_rgmii_txc": {
+          "min_ps": 137,
+          "from_clock": "clk_ddr_ui",
+          "to_clock": "clk_ddr_ui",
+          "failed_endpoint_pairs": 0
+        }
+      },
+      "Slow_Recovery": {
+        "all": {
+          "min_ps": 100,
+          "from_clock": "clk_50m",
+          "to_clock": "ddr_ioclk0",
+          "failed_endpoint_pairs": 0
+        },
+        "excluding_rgmii_txc": {
+          "min_ps": 100,
+          "from_clock": "clk_50m",
+          "to_clock": "ddr_ioclk0",
+          "failed_endpoint_pairs": 0
+        }
+      },
+      "Slow_Removal": {
+        "all": {
+          "min_ps": -107,
+          "from_clock": "clk_50m",
+          "to_clock": "ddr_ioclk2",
+          "failed_endpoint_pairs": 5
+        },
+        "excluding_rgmii_txc": {
+          "min_ps": -107,
+          "from_clock": "clk_50m",
+          "to_clock": "ddr_ioclk2",
+          "failed_endpoint_pairs": 5
+        }
+      },
+      "Fast_Setup": {
+        "all": {
+          "min_ps": -255,
+          "from_clock": "clk_eth_tx",
+          "to_clock": "rgmii_txc",
+          "failed_endpoint_pairs": 5
+        },
+        "excluding_rgmii_txc": {
+          "min_ps": 1388,
+          "from_clock": "cam_l_pclk",
+          "to_clock": "cam_l_pclk",
+          "failed_endpoint_pairs": 0
+        }
+      },
+      "Fast_Hold": {
+        "all": {
+          "min_ps": -232,
+          "from_clock": "clk_eth_tx",
+          "to_clock": "rgmii_txc",
+          "failed_endpoint_pairs": 5
+        },
+        "excluding_rgmii_txc": {
+          "min_ps": 106,
+          "from_clock": "clk_ddr_ui",
+          "to_clock": "clk_ddr_ui",
+          "failed_endpoint_pairs": 0
+        }
+      },
+      "Fast_Recovery": {
+        "all": {
+          "min_ps": 160,
+          "from_clock": "clk_50m",
+          "to_clock": "ddr_ioclk0",
+          "failed_endpoint_pairs": 0
+        },
+        "excluding_rgmii_txc": {
+          "min_ps": 160,
+          "from_clock": "clk_50m",
+          "to_clock": "ddr_ioclk0",
+          "failed_endpoint_pairs": 0
+        }
+      },
+      "Fast_Removal": {
+        "all": {
+          "min_ps": 133,
+          "from_clock": "clk_50m",
+          "to_clock": "ddr_ioclk2",
+          "failed_endpoint_pairs": 0
+        },
+        "excluding_rgmii_txc": {
+          "min_ps": 133,
+          "from_clock": "clk_50m",
+          "to_clock": "ddr_ioclk2",
+          "failed_endpoint_pairs": 0
+        }
+      }
+    },
+    "missing_external_delay_ports": 99,
+    "group_sites": [
+      [
+        "0",
+        "CLMS_94_193",
+        "FF2"
+      ],
+      [
+        "1",
+        "CLMS_98_193",
+        "FF2"
+      ],
+      [
+        "2",
+        "CLMS_98_197",
+        "FF2"
+      ],
+      [
+        "3",
+        "CLMS_102_193",
+        "FF2"
+      ]
+    ],
+    "ddc_negative": [
+      {
+        "group": "CA1",
+        "pin": "RST",
+        "corner": "Slow",
+        "check": "Removal",
+        "clk": "ddr_ioclk0",
+        "edge": "falling",
+        "slack_ps": -101
+      },
+      {
+        "group": "CA2",
+        "pin": "RST",
+        "corner": "Slow",
+        "check": "Removal",
+        "clk": "ddr_ioclk2",
+        "edge": "falling",
+        "slack_ps": -107
+      },
+      {
+        "group": "CA3",
+        "pin": "RST",
+        "corner": "Slow",
+        "check": "Removal",
+        "clk": "ddr_ioclk0",
+        "edge": "falling",
+        "slack_ps": -79
+      },
+      {
+        "group": "DQ0",
+        "pin": "RST",
+        "corner": "Slow",
+        "check": "Removal",
+        "clk": "ddr_ioclk1",
+        "edge": "falling",
+        "slack_ps": -1
+      },
+      {
+        "group": "DQ2",
+        "pin": "RST",
+        "corner": "Slow",
+        "check": "Removal",
+        "clk": "ddr_ioclk1",
+        "edge": "falling",
+        "slack_ps": -61
+      }
+    ]
+  },
+  "warm_control_site": {
+    "routed_sha256": "b15da8e38b5d43aa6c26b39942a4e10b9d5ee41e7ca2d2d5732f80ce24e87de2",
+    "native_status": "Some Constraints Violated.",
+    "resources": {
+      "FF": 15332,
+      "LUT": 16324,
+      "APM": 43.5,
+      "DRM": 60.5,
+      "IO": 156.0,
+      "PLL": 4.0
+    },
+    "corners": {
+      "Slow_Setup": {
+        "all": {
+          "min_ps": -394,
+          "from_clock": "clk_eth_tx",
+          "to_clock": "rgmii_txc",
+          "failed_endpoint_pairs": 5
+        },
+        "excluding_rgmii_txc": {
+          "min_ps": 418,
+          "from_clock": "clk_ddr_ui",
+          "to_clock": "clk_ddr_ui",
+          "failed_endpoint_pairs": 0
+        }
+      },
+      "Slow_Hold": {
+        "all": {
+          "min_ps": -2532,
+          "from_clock": "clk_50m",
+          "to_clock": "clk_ddr_ui",
+          "failed_endpoint_pairs": 6
+        },
+        "excluding_rgmii_txc": {
+          "min_ps": -2532,
+          "from_clock": "clk_50m",
+          "to_clock": "clk_ddr_ui",
+          "failed_endpoint_pairs": 1
+        }
+      },
+      "Slow_Recovery": {
+        "all": {
+          "min_ps": -1943,
+          "from_clock": "ddr_gate_clk",
+          "to_clock": "ddr_ioclk2",
+          "failed_endpoint_pairs": 8
+        },
+        "excluding_rgmii_txc": {
+          "min_ps": -1943,
+          "from_clock": "ddr_gate_clk",
+          "to_clock": "ddr_ioclk2",
+          "failed_endpoint_pairs": 8
+        }
+      },
+      "Slow_Removal": {
+        "all": {
+          "min_ps": 204,
+          "from_clock": "clk_50m",
+          "to_clock": "clk_ddr_ui",
+          "failed_endpoint_pairs": 0
+        },
+        "excluding_rgmii_txc": {
+          "min_ps": 204,
+          "from_clock": "clk_50m",
+          "to_clock": "clk_ddr_ui",
+          "failed_endpoint_pairs": 0
+        }
+      },
+      "Fast_Setup": {
+        "all": {
+          "min_ps": -255,
+          "from_clock": "clk_eth_tx",
+          "to_clock": "rgmii_txc",
+          "failed_endpoint_pairs": 5
+        },
+        "excluding_rgmii_txc": {
+          "min_ps": 1284,
+          "from_clock": "cam_l_pclk",
+          "to_clock": "cam_l_pclk",
+          "failed_endpoint_pairs": 0
+        }
+      },
+      "Fast_Hold": {
+        "all": {
+          "min_ps": -1429,
+          "from_clock": "clk_50m",
+          "to_clock": "clk_ddr_ui",
+          "failed_endpoint_pairs": 6
+        },
+        "excluding_rgmii_txc": {
+          "min_ps": -1429,
+          "from_clock": "clk_50m",
+          "to_clock": "clk_ddr_ui",
+          "failed_endpoint_pairs": 1
+        }
+      },
+      "Fast_Recovery": {
+        "all": {
+          "min_ps": -741,
+          "from_clock": "ddr_gate_clk",
+          "to_clock": "ddr_ioclk2",
+          "failed_endpoint_pairs": 8
+        },
+        "excluding_rgmii_txc": {
+          "min_ps": -741,
+          "from_clock": "ddr_gate_clk",
+          "to_clock": "ddr_ioclk2",
+          "failed_endpoint_pairs": 8
+        }
+      },
+      "Fast_Removal": {
+        "all": {
+          "min_ps": 113,
+          "from_clock": "ddr_gate_clk",
+          "to_clock": "ddr_ioclk1",
+          "failed_endpoint_pairs": 0
+        },
+        "excluding_rgmii_txc": {
+          "min_ps": 113,
+          "from_clock": "ddr_gate_clk",
+          "to_clock": "ddr_ioclk1",
+          "failed_endpoint_pairs": 0
+        }
+      }
+    },
+    "missing_external_delay_ports": 99,
+    "group_sites": [],
+    "ddc_negative": [
+      {
+        "group": "CA0",
+        "pin": "RST",
+        "corner": "Fast",
+        "check": "Recovery",
+        "clk": "ddr_ioclk2",
+        "edge": "falling",
+        "slack_ps": -563
+      },
+      {
+        "group": "CA1",
+        "pin": "RST",
+        "corner": "Fast",
+        "check": "Recovery",
+        "clk": "ddr_ioclk0",
+        "edge": "falling",
+        "slack_ps": -504
+      },
+      {
+        "group": "CA2",
+        "pin": "RST",
+        "corner": "Fast",
+        "check": "Recovery",
+        "clk": "ddr_ioclk2",
+        "edge": "falling",
+        "slack_ps": -741
+      },
+      {
+        "group": "CA3",
+        "pin": "RST",
+        "corner": "Fast",
+        "check": "Recovery",
+        "clk": "ddr_ioclk0",
+        "edge": "falling",
+        "slack_ps": -417
+      },
+      {
+        "group": "DQ0",
+        "pin": "RST",
+        "corner": "Fast",
+        "check": "Recovery",
+        "clk": "ddr_ioclk1",
+        "edge": "falling",
+        "slack_ps": -437
+      },
+      {
+        "group": "DQ1",
+        "pin": "RST",
+        "corner": "Fast",
+        "check": "Recovery",
+        "clk": "ddr_ioclk1",
+        "edge": "falling",
+        "slack_ps": -557
+      },
+      {
+        "group": "DQ2",
+        "pin": "RST",
+        "corner": "Fast",
+        "check": "Recovery",
+        "clk": "ddr_ioclk1",
+        "edge": "falling",
+        "slack_ps": -421
+      },
+      {
+        "group": "DQ3",
+        "pin": "RST",
+        "corner": "Fast",
+        "check": "Recovery",
+        "clk": "ddr_ioclk0",
+        "edge": "falling",
+        "slack_ps": -544
+      },
+      {
+        "group": "CA0",
+        "pin": "RST",
+        "corner": "Slow",
+        "check": "Recovery",
+        "clk": "ddr_ioclk2",
+        "edge": "falling",
+        "slack_ps": -1651
+      },
+      {
+        "group": "CA0",
+        "pin": "RST",
+        "corner": "Slow",
+        "check": "Recovery",
+        "clk": "ddr_ioclk2",
+        "edge": "rising",
+        "slack_ps": -246
+      },
+      {
+        "group": "CA1",
+        "pin": "RST",
+        "corner": "Slow",
+        "check": "Recovery",
+        "clk": "ddr_ioclk0",
+        "edge": "falling",
+        "slack_ps": -1515
+      },
+      {
+        "group": "CA1",
+        "pin": "RST",
+        "corner": "Slow",
+        "check": "Recovery",
+        "clk": "ddr_ioclk0",
+        "edge": "rising",
+        "slack_ps": -85
+      },
+      {
+        "group": "CA2",
+        "pin": "RST",
+        "corner": "Slow",
+        "check": "Recovery",
+        "clk": "ddr_ioclk2",
+        "edge": "falling",
+        "slack_ps": -1943
+      },
+      {
+        "group": "CA2",
+        "pin": "RST",
+        "corner": "Slow",
+        "check": "Recovery",
+        "clk": "ddr_ioclk2",
+        "edge": "rising",
+        "slack_ps": -538
+      },
+      {
+        "group": "CA3",
+        "pin": "RST",
+        "corner": "Slow",
+        "check": "Recovery",
+        "clk": "ddr_ioclk0",
+        "edge": "falling",
+        "slack_ps": -1372
+      },
+      {
+        "group": "DQ0",
+        "pin": "RST",
+        "corner": "Slow",
+        "check": "Recovery",
+        "clk": "ddr_ioclk1",
+        "edge": "falling",
+        "slack_ps": -1444
+      },
+      {
+        "group": "DQ0",
+        "pin": "RST",
+        "corner": "Slow",
+        "check": "Recovery",
+        "clk": "ddr_ioclk1",
+        "edge": "rising",
+        "slack_ps": -14
+      },
+      {
+        "group": "DQ1",
+        "pin": "RST",
+        "corner": "Slow",
+        "check": "Recovery",
+        "clk": "ddr_ioclk1",
+        "edge": "falling",
+        "slack_ps": -1636
+      },
+      {
+        "group": "DQ1",
+        "pin": "RST",
+        "corner": "Slow",
+        "check": "Recovery",
+        "clk": "ddr_ioclk1",
+        "edge": "rising",
+        "slack_ps": -206
+      },
+      {
+        "group": "DQ2",
+        "pin": "RST",
+        "corner": "Slow",
+        "check": "Recovery",
+        "clk": "ddr_ioclk1",
+        "edge": "falling",
+        "slack_ps": -1420
+      },
+      {
+        "group": "DQ3",
+        "pin": "RST",
+        "corner": "Slow",
+        "check": "Recovery",
+        "clk": "ddr_ioclk0",
+        "edge": "falling",
+        "slack_ps": -1568
+      },
+      {
+        "group": "DQ3",
+        "pin": "RST",
+        "corner": "Slow",
+        "check": "Recovery",
+        "clk": "ddr_ioclk0",
+        "edge": "rising",
+        "slack_ps": -138
+      }
+    ]
+  },
+  "group21": {
+    "routed_sha256": "76778f58217d0b206f54c9dac69c2f352fb52a00db664f667e189b670898eca7",
+    "native_status": "Some Constraints Violated.",
+    "resources": {
+      "FF": 15325,
+      "LUT": 16326,
+      "APM": 43.5,
+      "DRM": 60.5,
+      "IO": 156.0,
+      "PLL": 4.0
+    },
+    "corners": {
+      "Slow_Setup": {
+        "all": {
+          "min_ps": -394,
+          "from_clock": "clk_eth_tx",
+          "to_clock": "rgmii_txc",
+          "failed_endpoint_pairs": 5
+        },
+        "excluding_rgmii_txc": {
+          "min_ps": 98,
+          "from_clock": "clk_ddr_ui",
+          "to_clock": "clk_ddr_ui",
+          "failed_endpoint_pairs": 0
+        }
+      },
+      "Slow_Hold": {
+        "all": {
+          "min_ps": -405,
+          "from_clock": "clk_eth_tx",
+          "to_clock": "rgmii_txc",
+          "failed_endpoint_pairs": 5
+        },
+        "excluding_rgmii_txc": {
+          "min_ps": 155,
+          "from_clock": "clk_ddr_ui",
+          "to_clock": "clk_ddr_ui",
+          "failed_endpoint_pairs": 0
+        }
+      },
+      "Slow_Recovery": {
+        "all": {
+          "min_ps": 252,
+          "from_clock": "clk_50m",
+          "to_clock": "ddr_ioclk0",
+          "failed_endpoint_pairs": 0
+        },
+        "excluding_rgmii_txc": {
+          "min_ps": 252,
+          "from_clock": "clk_50m",
+          "to_clock": "ddr_ioclk0",
+          "failed_endpoint_pairs": 0
+        }
+      },
+      "Slow_Removal": {
+        "all": {
+          "min_ps": -287,
+          "from_clock": "clk_50m",
+          "to_clock": "ddr_ioclk0",
+          "failed_endpoint_pairs": 7
+        },
+        "excluding_rgmii_txc": {
+          "min_ps": -287,
+          "from_clock": "clk_50m",
+          "to_clock": "ddr_ioclk0",
+          "failed_endpoint_pairs": 7
+        }
+      },
+      "Fast_Setup": {
+        "all": {
+          "min_ps": -255,
+          "from_clock": "clk_eth_tx",
+          "to_clock": "rgmii_txc",
+          "failed_endpoint_pairs": 5
+        },
+        "excluding_rgmii_txc": {
+          "min_ps": 1298,
+          "from_clock": "cam_l_pclk",
+          "to_clock": "cam_l_pclk",
+          "failed_endpoint_pairs": 0
+        }
+      },
+      "Fast_Hold": {
+        "all": {
+          "min_ps": -232,
+          "from_clock": "clk_eth_tx",
+          "to_clock": "rgmii_txc",
+          "failed_endpoint_pairs": 5
+        },
+        "excluding_rgmii_txc": {
+          "min_ps": 104,
+          "from_clock": "clk_ddr_ui",
+          "to_clock": "clk_ddr_ui",
+          "failed_endpoint_pairs": 0
+        }
+      },
+      "Fast_Recovery": {
+        "all": {
+          "min_ps": 218,
+          "from_clock": "clk_50m",
+          "to_clock": "ddr_ioclk0",
+          "failed_endpoint_pairs": 0
+        },
+        "excluding_rgmii_txc": {
+          "min_ps": 218,
+          "from_clock": "clk_50m",
+          "to_clock": "ddr_ioclk0",
+          "failed_endpoint_pairs": 0
+        }
+      },
+      "Fast_Removal": {
+        "all": {
+          "min_ps": 114,
+          "from_clock": "clk_50m",
+          "to_clock": "ddr_ioclk0",
+          "failed_endpoint_pairs": 0
+        },
+        "excluding_rgmii_txc": {
+          "min_ps": 114,
+          "from_clock": "clk_50m",
+          "to_clock": "ddr_ioclk0",
+          "failed_endpoint_pairs": 0
+        }
+      }
+    },
+    "missing_external_delay_ports": 99,
+    "group_sites": [
+      [
+        "0",
+        "CLMS_94_193",
+        "FF2"
+      ],
+      [
+        "1",
+        "CLMS_98_193",
+        "FF2"
+      ],
+      [
+        "2",
+        "CLMS_98_197",
+        "FF2"
+      ],
+      [
+        "3",
+        "CLMS_102_193",
+        "FF2"
+      ]
+    ],
+    "ddc_negative": [
+      {
+        "group": "CA0",
+        "pin": "RST",
+        "corner": "Slow",
+        "check": "Removal",
+        "clk": "ddr_ioclk2",
+        "edge": "falling",
+        "slack_ps": -177
+      },
+      {
+        "group": "CA2",
+        "pin": "RST",
+        "corner": "Slow",
+        "check": "Removal",
+        "clk": "ddr_ioclk2",
+        "edge": "falling",
+        "slack_ps": -132
+      },
+      {
+        "group": "CA3",
+        "pin": "RST",
+        "corner": "Slow",
+        "check": "Removal",
+        "clk": "ddr_ioclk0",
+        "edge": "falling",
+        "slack_ps": -287
+      },
+      {
+        "group": "CA3",
+        "pin": "RST",
+        "corner": "Slow",
+        "check": "Removal",
+        "clk": "ddr_ioclk0",
+        "edge": "rising",
+        "slack_ps": -28
+      },
+      {
+        "group": "DQ0",
+        "pin": "RST",
+        "corner": "Slow",
+        "check": "Removal",
+        "clk": "ddr_ioclk1",
+        "edge": "falling",
+        "slack_ps": -72
+      },
+      {
+        "group": "DQ1",
+        "pin": "RST",
+        "corner": "Slow",
+        "check": "Removal",
+        "clk": "ddr_ioclk1",
+        "edge": "falling",
+        "slack_ps": -52
+      },
+      {
+        "group": "DQ2",
+        "pin": "RST",
+        "corner": "Slow",
+        "check": "Removal",
+        "clk": "ddr_ioclk1",
+        "edge": "falling",
+        "slack_ps": -21
+      },
+      {
+        "group": "DQ3",
+        "pin": "RST",
+        "corner": "Slow",
+        "check": "Removal",
+        "clk": "ddr_ioclk0",
+        "edge": "falling",
+        "slack_ps": -268
+      },
+      {
+        "group": "DQ3",
+        "pin": "RST",
+        "corner": "Slow",
+        "check": "Removal",
+        "clk": "ddr_ioclk0",
+        "edge": "rising",
+        "slack_ps": -9
+      }
+    ]
+  },
+  "tune22": {
+    "routed_sha256": "7a2485820507643bbdf316fb28ed7506db51b8b4a6a14e4795ce2a6275962cfd",
+    "native_status": "Some Constraints Violated.",
+    "resources": {
+      "FF": 15325,
+      "LUT": 16321,
+      "APM": 43.5,
+      "DRM": 60.5,
+      "IO": 156.0,
+      "PLL": 4.0
+    },
+    "corners": {
+      "Slow_Setup": {
+        "all": {
+          "min_ps": -394,
+          "from_clock": "clk_eth_tx",
+          "to_clock": "rgmii_txc",
+          "failed_endpoint_pairs": 5
+        },
+        "excluding_rgmii_txc": {
+          "min_ps": 377,
+          "from_clock": "clk_ddr_ui",
+          "to_clock": "clk_50m",
+          "failed_endpoint_pairs": 0
+        }
+      },
+      "Slow_Hold": {
+        "all": {
+          "min_ps": -405,
+          "from_clock": "clk_eth_tx",
+          "to_clock": "rgmii_txc",
+          "failed_endpoint_pairs": 5
+        },
+        "excluding_rgmii_txc": {
+          "min_ps": 161,
+          "from_clock": "clk_vout",
+          "to_clock": "clk_vout",
+          "failed_endpoint_pairs": 0
+        }
+      },
+      "Slow_Recovery": {
+        "all": {
+          "min_ps": 176,
+          "from_clock": "clk_50m",
+          "to_clock": "ddr_ioclk1",
+          "failed_endpoint_pairs": 0
+        },
+        "excluding_rgmii_txc": {
+          "min_ps": 176,
+          "from_clock": "clk_50m",
+          "to_clock": "ddr_ioclk1",
+          "failed_endpoint_pairs": 0
+        }
+      },
+      "Slow_Removal": {
+        "all": {
+          "min_ps": -208,
+          "from_clock": "clk_50m",
+          "to_clock": "ddr_ioclk0",
+          "failed_endpoint_pairs": 7
+        },
+        "excluding_rgmii_txc": {
+          "min_ps": -208,
+          "from_clock": "clk_50m",
+          "to_clock": "ddr_ioclk0",
+          "failed_endpoint_pairs": 7
+        }
+      },
+      "Fast_Setup": {
+        "all": {
+          "min_ps": -255,
+          "from_clock": "clk_eth_tx",
+          "to_clock": "rgmii_txc",
+          "failed_endpoint_pairs": 5
+        },
+        "excluding_rgmii_txc": {
+          "min_ps": 1325,
+          "from_clock": "cam_l_pclk",
+          "to_clock": "cam_l_pclk",
+          "failed_endpoint_pairs": 0
+        }
+      },
+      "Fast_Hold": {
+        "all": {
+          "min_ps": -232,
+          "from_clock": "clk_eth_tx",
+          "to_clock": "rgmii_txc",
+          "failed_endpoint_pairs": 5
+        },
+        "excluding_rgmii_txc": {
+          "min_ps": 114,
+          "from_clock": "clk_ddr_ui",
+          "to_clock": "clk_ddr_ui",
+          "failed_endpoint_pairs": 0
+        }
+      },
+      "Fast_Recovery": {
+        "all": {
+          "min_ps": 163,
+          "from_clock": "clk_50m",
+          "to_clock": "ddr_ioclk1",
+          "failed_endpoint_pairs": 0
+        },
+        "excluding_rgmii_txc": {
+          "min_ps": 163,
+          "from_clock": "clk_50m",
+          "to_clock": "ddr_ioclk1",
+          "failed_endpoint_pairs": 0
+        }
+      },
+      "Fast_Removal": {
+        "all": {
+          "min_ps": 126,
+          "from_clock": "clk_50m",
+          "to_clock": "ddr_ioclk0",
+          "failed_endpoint_pairs": 0
+        },
+        "excluding_rgmii_txc": {
+          "min_ps": 126,
+          "from_clock": "clk_50m",
+          "to_clock": "ddr_ioclk0",
+          "failed_endpoint_pairs": 0
+        }
+      }
+    },
+    "missing_external_delay_ports": 99,
+    "group_sites": [
+      [
+        "0",
+        "CLMS_94_193",
+        "FF2"
+      ],
+      [
+        "1",
+        "CLMS_98_193",
+        "FF2"
+      ],
+      [
+        "2",
+        "CLMS_98_197",
+        "FF2"
+      ],
+      [
+        "3",
+        "CLMS_102_193",
+        "FF2"
+      ]
+    ],
+    "ddc_negative": [
+      {
+        "group": "CA0",
+        "pin": "RST",
+        "corner": "Slow",
+        "check": "Removal",
+        "clk": "ddr_ioclk2",
+        "edge": "falling",
+        "slack_ps": -151
+      },
+      {
+        "group": "CA1",
+        "pin": "RST",
+        "corner": "Slow",
+        "check": "Removal",
+        "clk": "ddr_ioclk0",
+        "edge": "falling",
+        "slack_ps": -208
+      },
+      {
+        "group": "CA2",
+        "pin": "RST",
+        "corner": "Slow",
+        "check": "Removal",
+        "clk": "ddr_ioclk2",
+        "edge": "falling",
+        "slack_ps": -22
+      },
+      {
+        "group": "CA3",
+        "pin": "RST",
+        "corner": "Slow",
+        "check": "Removal",
+        "clk": "ddr_ioclk0",
+        "edge": "falling",
+        "slack_ps": -103
+      },
+      {
+        "group": "DQ0",
+        "pin": "RST",
+        "corner": "Slow",
+        "check": "Removal",
+        "clk": "ddr_ioclk1",
+        "edge": "falling",
+        "slack_ps": -86
+      },
+      {
+        "group": "DQ2",
+        "pin": "RST",
+        "corner": "Slow",
+        "check": "Removal",
+        "clk": "ddr_ioclk1",
+        "edge": "falling",
+        "slack_ps": -4
+      },
+      {
+        "group": "DQ3",
+        "pin": "RST",
+        "corner": "Slow",
+        "check": "Removal",
+        "clk": "ddr_ioclk0",
+        "edge": "falling",
+        "slack_ps": -205
+      }
+    ]
+  },
+  "warm21": {
+    "routed_sha256": "0fb38016540a25d8c6951582acab2f26e7b06e3ea0a863af9a0eed8d3c0da4d2",
+    "native_status": "Some Constraints Violated.",
+    "resources": {
+      "FF": 15332,
+      "LUT": 16330,
+      "APM": 43.5,
+      "DRM": 60.5,
+      "IO": 156.0,
+      "PLL": 4.0
+    },
+    "corners": {
+      "Slow_Setup": {
+        "all": {
+          "min_ps": -394,
+          "from_clock": "clk_eth_tx",
+          "to_clock": "rgmii_txc",
+          "failed_endpoint_pairs": 5
+        },
+        "excluding_rgmii_txc": {
+          "min_ps": 200,
+          "from_clock": "clk_ddr_ui",
+          "to_clock": "clk_50m",
+          "failed_endpoint_pairs": 0
+        }
+      },
+      "Slow_Hold": {
+        "all": {
+          "min_ps": -405,
+          "from_clock": "clk_eth_tx",
+          "to_clock": "rgmii_txc",
+          "failed_endpoint_pairs": 5
+        },
+        "excluding_rgmii_txc": {
+          "min_ps": 137,
+          "from_clock": "clk_ddr_ui",
+          "to_clock": "clk_ddr_ui",
+          "failed_endpoint_pairs": 0
+        }
+      },
+      "Slow_Recovery": {
+        "all": {
+          "min_ps": 81,
+          "from_clock": "clk_50m",
+          "to_clock": "ddr_ioclk1",
+          "failed_endpoint_pairs": 0
+        },
+        "excluding_rgmii_txc": {
+          "min_ps": 81,
+          "from_clock": "clk_50m",
+          "to_clock": "ddr_ioclk1",
+          "failed_endpoint_pairs": 0
+        }
+      },
+      "Slow_Removal": {
+        "all": {
+          "min_ps": -265,
+          "from_clock": "clk_50m",
+          "to_clock": "ddr_ioclk0",
+          "failed_endpoint_pairs": 7
+        },
+        "excluding_rgmii_txc": {
+          "min_ps": -265,
+          "from_clock": "clk_50m",
+          "to_clock": "ddr_ioclk0",
+          "failed_endpoint_pairs": 7
+        }
+      },
+      "Fast_Setup": {
+        "all": {
+          "min_ps": -255,
+          "from_clock": "clk_eth_tx",
+          "to_clock": "rgmii_txc",
+          "failed_endpoint_pairs": 5
+        },
+        "excluding_rgmii_txc": {
+          "min_ps": 1327,
+          "from_clock": "cam_l_pclk",
+          "to_clock": "cam_l_pclk",
+          "failed_endpoint_pairs": 0
+        }
+      },
+      "Fast_Hold": {
+        "all": {
+          "min_ps": -232,
+          "from_clock": "clk_eth_tx",
+          "to_clock": "rgmii_txc",
+          "failed_endpoint_pairs": 5
+        },
+        "excluding_rgmii_txc": {
+          "min_ps": 104,
+          "from_clock": "clk_vout",
+          "to_clock": "clk_vout",
+          "failed_endpoint_pairs": 0
+        }
+      },
+      "Fast_Recovery": {
+        "all": {
+          "min_ps": 166,
+          "from_clock": "clk_50m",
+          "to_clock": "ddr_ioclk1",
+          "failed_endpoint_pairs": 0
+        },
+        "excluding_rgmii_txc": {
+          "min_ps": 166,
+          "from_clock": "clk_50m",
+          "to_clock": "ddr_ioclk1",
+          "failed_endpoint_pairs": 0
+        }
+      },
+      "Fast_Removal": {
+        "all": {
+          "min_ps": 133,
+          "from_clock": "clk_50m",
+          "to_clock": "ddr_ioclk0",
+          "failed_endpoint_pairs": 0
+        },
+        "excluding_rgmii_txc": {
+          "min_ps": 133,
+          "from_clock": "clk_50m",
+          "to_clock": "ddr_ioclk0",
+          "failed_endpoint_pairs": 0
+        }
+      }
+    },
+    "missing_external_delay_ports": 99,
+    "group_sites": [
+      [
+        "0",
+        "CLMS_94_193",
+        "FF2"
+      ],
+      [
+        "1",
+        "CLMS_98_193",
+        "FF2"
+      ],
+      [
+        "2",
+        "CLMS_98_197",
+        "FF2"
+      ],
+      [
+        "3",
+        "CLMS_102_193",
+        "FF2"
+      ]
+    ],
+    "ddc_negative": [
+      {
+        "group": "CA0",
+        "pin": "RST",
+        "corner": "Slow",
+        "check": "Removal",
+        "clk": "ddr_ioclk2",
+        "edge": "falling",
+        "slack_ps": -177
+      },
+      {
+        "group": "CA1",
+        "pin": "RST",
+        "corner": "Slow",
+        "check": "Removal",
+        "clk": "ddr_ioclk0",
+        "edge": "falling",
+        "slack_ps": -102
+      },
+      {
+        "group": "CA2",
+        "pin": "RST",
+        "corner": "Slow",
+        "check": "Removal",
+        "clk": "ddr_ioclk2",
+        "edge": "falling",
+        "slack_ps": -109
+      },
+      {
+        "group": "CA3",
+        "pin": "RST",
+        "corner": "Slow",
+        "check": "Removal",
+        "clk": "ddr_ioclk0",
+        "edge": "falling",
+        "slack_ps": -188
+      },
+      {
+        "group": "DQ1",
+        "pin": "RST",
+        "corner": "Slow",
+        "check": "Removal",
+        "clk": "ddr_ioclk1",
+        "edge": "falling",
+        "slack_ps": -64
+      },
+      {
+        "group": "DQ2",
+        "pin": "RST",
+        "corner": "Slow",
+        "check": "Removal",
+        "clk": "ddr_ioclk1",
+        "edge": "falling",
+        "slack_ps": -56
+      },
+      {
+        "group": "DQ3",
+        "pin": "RST",
+        "corner": "Slow",
+        "check": "Removal",
+        "clk": "ddr_ioclk0",
+        "edge": "falling",
+        "slack_ps": -265
+      },
+      {
+        "group": "DQ3",
+        "pin": "RST",
+        "corner": "Slow",
+        "check": "Removal",
+        "clk": "ddr_ioclk0",
+        "edge": "rising",
+        "slack_ps": -6
+      }
+    ]
+  }
+}

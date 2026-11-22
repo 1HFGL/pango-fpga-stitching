@@ -1,0 +1,1523 @@
+{
+  "timing_unit": "ns unless _ps",
+  "pds_build": 96435,
+  "target": "PGL50H-6 FBG484",
+  "trials": {
+    "production": {
+      "source_stage": "mes50hp_board_ecf0076e4e7148dc8421258afbd35d34",
+      "routed_sha256": "33358692f9724787c721d7e51e45daa35154fdf03d54ea1aaad1aade3af437de",
+      "native_status": "Some Constraints Violated.",
+      "corners": {
+        "Slow_Setup": {
+          "slack_ns": -0.394,
+          "failing_endpoint_pairs": 5,
+          "launch": "clk_eth_tx",
+          "capture": "rgmii_txc"
+        },
+        "Slow_Hold": {
+          "slack_ns": -0.405,
+          "failing_endpoint_pairs": 5,
+          "launch": "clk_eth_tx",
+          "capture": "rgmii_txc"
+        },
+        "Slow_Recovery": {
+          "slack_ns": -1.727,
+          "failing_endpoint_pairs": 8,
+          "launch": "ddr_gate_clk",
+          "capture": "ddr_ioclk0"
+        },
+        "Slow_Removal": {
+          "slack_ns": 0.01,
+          "failing_endpoint_pairs": 0,
+          "launch": "clk_50m",
+          "capture": "clk_ddr_ui"
+        },
+        "Fast_Setup": {
+          "slack_ns": -0.255,
+          "failing_endpoint_pairs": 5,
+          "launch": "clk_eth_tx",
+          "capture": "rgmii_txc"
+        },
+        "Fast_Hold": {
+          "slack_ns": -0.232,
+          "failing_endpoint_pairs": 5,
+          "launch": "clk_eth_tx",
+          "capture": "rgmii_txc"
+        },
+        "Fast_Recovery": {
+          "slack_ns": -0.639,
+          "failing_endpoint_pairs": 8,
+          "launch": "ddr_gate_clk",
+          "capture": "ddr_ioclk0"
+        },
+        "Fast_Removal": {
+          "slack_ns": 0.109,
+          "failing_endpoint_pairs": 0,
+          "launch": "ddr_gate_clk",
+          "capture": "ddr_ioclk1"
+        }
+      },
+      "ddc": {
+        "RST": {
+          "Slow_Recovery": {
+            "min_ps": -1727,
+            "negative_checks": 11,
+            "checks": 24,
+            "worst_group": "DQ3"
+          },
+          "Slow_Removal": {
+            "min_ps": 587,
+            "negative_checks": 0,
+            "checks": 24,
+            "worst_group": "CA2"
+          },
+          "Fast_Recovery": {
+            "min_ps": -639,
+            "negative_checks": 8,
+            "checks": 24,
+            "worst_group": "DQ3"
+          },
+          "Fast_Removal": {
+            "min_ps": 109,
+            "negative_checks": 0,
+            "checks": 24,
+            "worst_group": "DQ0"
+          }
+        },
+        "RST_TRAINING_N": {
+          "Slow_Recovery": {
+            "min_ps": 333,
+            "negative_checks": 0,
+            "checks": 16,
+            "worst_group": "CA0"
+          },
+          "Slow_Removal": {
+            "min_ps": 1175,
+            "negative_checks": 0,
+            "checks": 16,
+            "worst_group": "CA2"
+          },
+          "Fast_Recovery": {
+            "min_ps": 1194,
+            "negative_checks": 0,
+            "checks": 16,
+            "worst_group": "CA1"
+          },
+          "Fast_Removal": {
+            "min_ps": 576,
+            "negative_checks": 0,
+            "checks": 16,
+            "worst_group": "DQ0"
+          }
+        }
+      },
+      "clocks": [
+        "clk_ddr_ui               10.000       {0 5}          Generated (clk_50m)   5025           0  {phy/I_GTP_CLKDIV/gopclkdiv/CLKDIV}",
+        "ddr_ioclk0               2.500        {0 1.25}       Generated (clk_50m)     11           0  {phy/I_GTP_IOCLKBUF_0/gopclkgate/OUT}",
+        "ddr_ioclk1               2.500        {0 1.25}       Generated (clk_50m)     27           1  {phy/I_GTP_IOCLKBUF_1/gopclkgate/OUT}",
+        "ddr_ioclk2               2.500        {0 1.25}       Generated (clk_50m)      2           0  {phy/I_GTP_IOCLKBUF_2/gopclkgate/OUT}",
+        "ddr_gate_clk             10.000       {0 5}          Generated (clk_50m)     21           0  {phy/u_clkbufg_gate/gopclkbufg/CLKOUT}"
+      ],
+      "missing_external_delays": 99,
+      "dq3_slow_falling": {
+        "launch_clock": "ddr_gate_clk",
+        "launch_site": "CLMS_10_277/Q0",
+        "capture_site": "DQSL_6_276",
+        "logic_ps": 318,
+        "route_ps": 775,
+        "final_net_ps": 775,
+        "slack_ps": -1727
+      }
+    },
+    "ref50": {
+      "source_stage": "mes50hp_ref_release_ref_neg_7n1vwgvn",
+      "routed_sha256": "21f99bdc2038c5b8a1996ac250b5c707d542fc9fc09997c805b49a5339a19964",
+      "native_status": "Some Constraints Violated.",
+      "corners": {
+        "Slow_Setup": {
+          "slack_ns": -0.394,
+          "failing_endpoint_pairs": 5,
+          "launch": "clk_eth_tx",
+          "capture": "rgmii_txc"
+        },
+        "Slow_Hold": {
+          "slack_ns": -0.405,
+          "failing_endpoint_pairs": 5,
+          "launch": "clk_eth_tx",
+          "capture": "rgmii_txc"
+        },
+        "Slow_Recovery": {
+          "slack_ns": -4.967,
+          "failing_endpoint_pairs": 8,
+          "launch": "clk_50m",
+          "capture": "ddr_ioclk1"
+        },
+        "Slow_Removal": {
+          "slack_ns": -4.715,
+          "failing_endpoint_pairs": 21,
+          "launch": "clk_50m",
+          "capture": "clk_ddr_ui"
+        },
+        "Fast_Setup": {
+          "slack_ns": -0.255,
+          "failing_endpoint_pairs": 5,
+          "launch": "clk_eth_tx",
+          "capture": "rgmii_txc"
+        },
+        "Fast_Hold": {
+          "slack_ns": -0.232,
+          "failing_endpoint_pairs": 5,
+          "launch": "clk_eth_tx",
+          "capture": "rgmii_txc"
+        },
+        "Fast_Recovery": {
+          "slack_ns": -3.239,
+          "failing_endpoint_pairs": 8,
+          "launch": "clk_50m",
+          "capture": "ddr_ioclk1"
+        },
+        "Fast_Removal": {
+          "slack_ns": -2.795,
+          "failing_endpoint_pairs": 2,
+          "launch": "clk_50m",
+          "capture": "clk_ddr_ui"
+        }
+      },
+      "ddc": {
+        "RST": {
+          "Slow_Recovery": {
+            "min_ps": -4967,
+            "negative_checks": 16,
+            "checks": 24,
+            "worst_group": "DQ2"
+          },
+          "Slow_Removal": {
+            "min_ps": -190,
+            "negative_checks": 4,
+            "checks": 24,
+            "worst_group": "DQ3"
+          },
+          "Fast_Recovery": {
+            "min_ps": -3239,
+            "negative_checks": 16,
+            "checks": 24,
+            "worst_group": "DQ2"
+          },
+          "Fast_Removal": {
+            "min_ps": 138,
+            "negative_checks": 0,
+            "checks": 24,
+            "worst_group": "DQ0"
+          }
+        },
+        "RST_TRAINING_N": {
+          "Slow_Recovery": {
+            "min_ps": 169,
+            "negative_checks": 0,
+            "checks": 16,
+            "worst_group": "DQ2"
+          },
+          "Slow_Removal": {
+            "min_ps": 1176,
+            "negative_checks": 0,
+            "checks": 16,
+            "worst_group": "CA2"
+          },
+          "Fast_Recovery": {
+            "min_ps": 1121,
+            "negative_checks": 0,
+            "checks": 16,
+            "worst_group": "DQ2"
+          },
+          "Fast_Removal": {
+            "min_ps": 575,
+            "negative_checks": 0,
+            "checks": 16,
+            "worst_group": "DQ0"
+          }
+        }
+      },
+      "clocks": [
+        "clk_ddr_ui               10.000       {0 5}          Generated (clk_50m)   5025           0  {phy/I_GTP_CLKDIV/gopclkdiv/CLKDIV}",
+        "ddr_ioclk0               2.500        {0 1.25}       Generated (clk_50m)     11           0  {phy/I_GTP_IOCLKBUF_0/gopclkgate/OUT}",
+        "ddr_ioclk1               2.500        {0 1.25}       Generated (clk_50m)     27           1  {phy/I_GTP_IOCLKBUF_1/gopclkgate/OUT}",
+        "ddr_ioclk2               2.500        {0 1.25}       Generated (clk_50m)      2           0  {phy/I_GTP_IOCLKBUF_2/gopclkgate/OUT}",
+        "ddr_gate_clk             10.000       {0 5}          Generated (clk_50m)     10           0  {phy/u_clkbufg_gate/gopclkbufg/CLKOUT}"
+      ],
+      "missing_external_delays": 99,
+      "dq3_slow_falling": {
+        "launch_clock": "clk_50m",
+        "launch_site": "CLMS_10_277/Q0",
+        "capture_site": "DQSL_6_276",
+        "logic_ps": 287,
+        "route_ps": 6200,
+        "final_net_ps": 6200,
+        "slack_ps": -4257
+      }
+    },
+    "same_placement_default": {
+      "source_stage": "mes50hp_ddc_fixedplace_normal_apuhuo8f",
+      "routed_sha256": "44613eb85fa6ecb0db64f3145f6d490d37844b0861d124ce6098d783e0e21f42",
+      "native_status": "Some Constraints Violated.",
+      "corners": {
+        "Slow_Setup": {
+          "slack_ns": -0.394,
+          "failing_endpoint_pairs": 5,
+          "launch": "clk_eth_tx",
+          "capture": "rgmii_txc"
+        },
+        "Slow_Hold": {
+          "slack_ns": -0.405,
+          "failing_endpoint_pairs": 5,
+          "launch": "clk_eth_tx",
+          "capture": "rgmii_txc"
+        },
+        "Slow_Recovery": {
+          "slack_ns": -4.967,
+          "failing_endpoint_pairs": 8,
+          "launch": "clk_50m",
+          "capture": "ddr_ioclk1"
+        },
+        "Slow_Removal": {
+          "slack_ns": -4.715,
+          "failing_endpoint_pairs": 21,
+          "launch": "clk_50m",
+          "capture": "clk_ddr_ui"
+        },
+        "Fast_Setup": {
+          "slack_ns": -0.255,
+          "failing_endpoint_pairs": 5,
+          "launch": "clk_eth_tx",
+          "capture": "rgmii_txc"
+        },
+        "Fast_Hold": {
+          "slack_ns": -0.232,
+          "failing_endpoint_pairs": 5,
+          "launch": "clk_eth_tx",
+          "capture": "rgmii_txc"
+        },
+        "Fast_Recovery": {
+          "slack_ns": -3.239,
+          "failing_endpoint_pairs": 8,
+          "launch": "clk_50m",
+          "capture": "ddr_ioclk1"
+        },
+        "Fast_Removal": {
+          "slack_ns": -2.795,
+          "failing_endpoint_pairs": 2,
+          "launch": "clk_50m",
+          "capture": "clk_ddr_ui"
+        }
+      },
+      "ddc": {
+        "RST": {
+          "Slow_Recovery": {
+            "min_ps": -4967,
+            "negative_checks": 16,
+            "checks": 24,
+            "worst_group": "DQ2"
+          },
+          "Slow_Removal": {
+            "min_ps": -190,
+            "negative_checks": 4,
+            "checks": 24,
+            "worst_group": "DQ3"
+          },
+          "Fast_Recovery": {
+            "min_ps": -3239,
+            "negative_checks": 16,
+            "checks": 24,
+            "worst_group": "DQ2"
+          },
+          "Fast_Removal": {
+            "min_ps": 138,
+            "negative_checks": 0,
+            "checks": 24,
+            "worst_group": "DQ0"
+          }
+        },
+        "RST_TRAINING_N": {
+          "Slow_Recovery": {
+            "min_ps": 169,
+            "negative_checks": 0,
+            "checks": 16,
+            "worst_group": "DQ2"
+          },
+          "Slow_Removal": {
+            "min_ps": 1176,
+            "negative_checks": 0,
+            "checks": 16,
+            "worst_group": "CA2"
+          },
+          "Fast_Recovery": {
+            "min_ps": 1121,
+            "negative_checks": 0,
+            "checks": 16,
+            "worst_group": "DQ2"
+          },
+          "Fast_Removal": {
+            "min_ps": 575,
+            "negative_checks": 0,
+            "checks": 16,
+            "worst_group": "DQ0"
+          }
+        }
+      },
+      "clocks": [
+        "clk_ddr_ui               10.000       {0 5}          Generated (clk_50m)   5025           0  {phy/I_GTP_CLKDIV/gopclkdiv/CLKDIV}",
+        "ddr_ioclk0               2.500        {0 1.25}       Generated (clk_50m)     11           0  {phy/I_GTP_IOCLKBUF_0/gopclkgate/OUT}",
+        "ddr_ioclk1               2.500        {0 1.25}       Generated (clk_50m)     27           1  {phy/I_GTP_IOCLKBUF_1/gopclkgate/OUT}",
+        "ddr_ioclk2               2.500        {0 1.25}       Generated (clk_50m)      2           0  {phy/I_GTP_IOCLKBUF_2/gopclkgate/OUT}",
+        "ddr_gate_clk             10.000       {0 5}          Generated (clk_50m)     10           0  {phy/u_clkbufg_gate/gopclkbufg/CLKOUT}"
+      ],
+      "missing_external_delays": 99,
+      "dq3_slow_falling": {
+        "launch_clock": "clk_50m",
+        "launch_site": "CLMS_10_277/Q0",
+        "capture_site": "DQSL_6_276",
+        "logic_ps": 287,
+        "route_ps": 6200,
+        "final_net_ps": 6200,
+        "slack_ps": -4257
+      },
+      "input_placement_sha256": "a3840e0902974d5c3a3c06b4ed058fd23bcc9db89ba4a388ccff6c26d87dda1b"
+    },
+    "same_placement_without_hold_routing": {
+      "source_stage": "mes50hp_ddc_fixedplace_noopt_r2j6oms1",
+      "routed_sha256": "25b2452d57be1b91d48a4562eb0016748e81134769b8fa19038095c950750a4a",
+      "native_status": "Some Constraints Violated.",
+      "corners": {
+        "Slow_Setup": {
+          "slack_ns": -0.394,
+          "failing_endpoint_pairs": 5,
+          "launch": "clk_eth_tx",
+          "capture": "rgmii_txc"
+        },
+        "Slow_Hold": {
+          "slack_ns": -5.088,
+          "failing_endpoint_pairs": 11,
+          "launch": "clk_50m",
+          "capture": "clk_ddr_ui"
+        },
+        "Slow_Recovery": {
+          "slack_ns": 0.168,
+          "failing_endpoint_pairs": 0,
+          "launch": "ddr_gate_clk",
+          "capture": "ddr_ioclk1"
+        },
+        "Slow_Removal": {
+          "slack_ns": -5.032,
+          "failing_endpoint_pairs": 82,
+          "launch": "clk_50m",
+          "capture": "clk_ddr_ui"
+        },
+        "Fast_Setup": {
+          "slack_ns": -0.255,
+          "failing_endpoint_pairs": 5,
+          "launch": "clk_eth_tx",
+          "capture": "rgmii_txc"
+        },
+        "Fast_Hold": {
+          "slack_ns": -3.103,
+          "failing_endpoint_pairs": 11,
+          "launch": "clk_50m",
+          "capture": "clk_ddr_ui"
+        },
+        "Fast_Recovery": {
+          "slack_ns": 1.12,
+          "failing_endpoint_pairs": 0,
+          "launch": "ddr_gate_clk",
+          "capture": "ddr_ioclk1"
+        },
+        "Fast_Removal": {
+          "slack_ns": -3.012,
+          "failing_endpoint_pairs": 82,
+          "launch": "clk_50m",
+          "capture": "clk_ddr_ui"
+        }
+      },
+      "ddc": {
+        "RST": {
+          "Slow_Recovery": {
+            "min_ps": 1265,
+            "negative_checks": 0,
+            "checks": 24,
+            "worst_group": "DQ1"
+          },
+          "Slow_Removal": {
+            "min_ps": -5032,
+            "negative_checks": 21,
+            "checks": 24,
+            "worst_group": "CA0"
+          },
+          "Fast_Recovery": {
+            "min_ps": 1158,
+            "negative_checks": 0,
+            "checks": 24,
+            "worst_group": "DQ1"
+          },
+          "Fast_Removal": {
+            "min_ps": -3012,
+            "negative_checks": 16,
+            "checks": 24,
+            "worst_group": "CA1"
+          }
+        },
+        "RST_TRAINING_N": {
+          "Slow_Recovery": {
+            "min_ps": 168,
+            "negative_checks": 0,
+            "checks": 16,
+            "worst_group": "DQ2"
+          },
+          "Slow_Removal": {
+            "min_ps": 1176,
+            "negative_checks": 0,
+            "checks": 16,
+            "worst_group": "CA2"
+          },
+          "Fast_Recovery": {
+            "min_ps": 1120,
+            "negative_checks": 0,
+            "checks": 16,
+            "worst_group": "DQ2"
+          },
+          "Fast_Removal": {
+            "min_ps": 576,
+            "negative_checks": 0,
+            "checks": 16,
+            "worst_group": "DQ0"
+          }
+        }
+      },
+      "clocks": [
+        "clk_ddr_ui               10.000       {0 5}          Generated (clk_50m)   5025           0  {phy/I_GTP_CLKDIV/gopclkdiv/CLKDIV}",
+        "ddr_ioclk0               2.500        {0 1.25}       Generated (clk_50m)     11           0  {phy/I_GTP_IOCLKBUF_0/gopclkgate/OUT}",
+        "ddr_ioclk1               2.500        {0 1.25}       Generated (clk_50m)     27           1  {phy/I_GTP_IOCLKBUF_1/gopclkgate/OUT}",
+        "ddr_ioclk2               2.500        {0 1.25}       Generated (clk_50m)      2           0  {phy/I_GTP_IOCLKBUF_2/gopclkgate/OUT}",
+        "ddr_gate_clk             10.000       {0 5}          Generated (clk_50m)     10           0  {phy/u_clkbufg_gate/gopclkbufg/CLKOUT}"
+      ],
+      "missing_external_delays": 99,
+      "dq3_slow_falling": {
+        "launch_clock": "clk_50m",
+        "launch_site": "CLMS_10_277/Q0",
+        "capture_site": "DQSL_6_276",
+        "logic_ps": 318,
+        "route_ps": 571,
+        "final_net_ps": 571,
+        "slack_ps": 1341
+      },
+      "input_placement_sha256": "a3840e0902974d5c3a3c06b4ed058fd23bcc9db89ba4a388ccff6c26d87dda1b"
+    },
+    "gate_code32": {
+      "source_stage": "mes50hp_gatephase_32_lr8g7npr",
+      "routed_sha256": "eeb0ba8e44f19d52ac8564e96a73309102a103f806b73280c3800e8ebaaa5eee",
+      "native_status": "Some Constraints Violated.",
+      "corners": {
+        "Slow_Setup": {
+          "slack_ns": -0.416,
+          "failing_endpoint_pairs": 11,
+          "launch": "clk_ddr_ui",
+          "capture": "clk_50m"
+        },
+        "Slow_Hold": {
+          "slack_ns": -0.405,
+          "failing_endpoint_pairs": 5,
+          "launch": "clk_eth_tx",
+          "capture": "rgmii_txc"
+        },
+        "Slow_Recovery": {
+          "slack_ns": -1.837,
+          "failing_endpoint_pairs": 16,
+          "launch": "ddr_gate_clk",
+          "capture": "ddr_ioclk1"
+        },
+        "Slow_Removal": {
+          "slack_ns": 0.109,
+          "failing_endpoint_pairs": 0,
+          "launch": "clk_50m",
+          "capture": "clk_ddr_ui"
+        },
+        "Fast_Setup": {
+          "slack_ns": -0.255,
+          "failing_endpoint_pairs": 5,
+          "launch": "clk_eth_tx",
+          "capture": "rgmii_txc"
+        },
+        "Fast_Hold": {
+          "slack_ns": -0.232,
+          "failing_endpoint_pairs": 5,
+          "launch": "clk_eth_tx",
+          "capture": "rgmii_txc"
+        },
+        "Fast_Recovery": {
+          "slack_ns": -0.802,
+          "failing_endpoint_pairs": 16,
+          "launch": "ddr_gate_clk",
+          "capture": "ddr_ioclk1"
+        },
+        "Fast_Removal": {
+          "slack_ns": 0.488,
+          "failing_endpoint_pairs": 0,
+          "launch": "clk_vout",
+          "capture": "clk_vout"
+        }
+      },
+      "ddc": {
+        "RST": {
+          "Slow_Recovery": {
+            "min_ps": -1837,
+            "negative_checks": 16,
+            "checks": 24,
+            "worst_group": "DQ2"
+          },
+          "Slow_Removal": {
+            "min_ps": 1862,
+            "negative_checks": 0,
+            "checks": 24,
+            "worst_group": "CA2"
+          },
+          "Fast_Recovery": {
+            "min_ps": -802,
+            "negative_checks": 8,
+            "checks": 24,
+            "worst_group": "DQ2"
+          },
+          "Fast_Removal": {
+            "min_ps": 1201,
+            "negative_checks": 0,
+            "checks": 24,
+            "worst_group": "CA2"
+          }
+        },
+        "RST_TRAINING_N": {
+          "Slow_Recovery": {
+            "min_ps": -1332,
+            "negative_checks": 8,
+            "checks": 16,
+            "worst_group": "CA0"
+          },
+          "Slow_Removal": {
+            "min_ps": 2842,
+            "negative_checks": 0,
+            "checks": 16,
+            "worst_group": "CA2"
+          },
+          "Fast_Recovery": {
+            "min_ps": -474,
+            "negative_checks": 8,
+            "checks": 16,
+            "worst_group": "DQ3"
+          },
+          "Fast_Removal": {
+            "min_ps": 2245,
+            "negative_checks": 0,
+            "checks": 16,
+            "worst_group": "DQ2"
+          }
+        }
+      },
+      "clocks": [
+        "clk_ddr_ui               10.000       {0 5}          Generated (clk_50m)   5025           0  {phy/I_GTP_CLKDIV/gopclkdiv/CLKDIV}",
+        "ddr_ioclk0               2.500        {0 1.25}       Generated (clk_50m)     11           0  {phy/I_GTP_IOCLKBUF_0/gopclkgate/OUT}",
+        "ddr_ioclk1               2.500        {0 1.25}       Generated (clk_50m)     27           1  {phy/I_GTP_IOCLKBUF_1/gopclkgate/OUT}",
+        "ddr_ioclk2               2.500        {0 1.25}       Generated (clk_50m)      2           0  {phy/I_GTP_IOCLKBUF_2/gopclkgate/OUT}",
+        "ddr_gate_clk             10.000       {1.666 6.666}  Generated (clk_50m)     21           0  {phy/u_clkbufg_gate/gopclkbufg/CLKOUT}"
+      ],
+      "missing_external_delays": 99,
+      "dq3_slow_falling": {
+        "launch_clock": "ddr_gate_clk",
+        "launch_site": "CLMS_10_277/Q0",
+        "capture_site": "DQSL_6_276",
+        "logic_ps": 318,
+        "route_ps": 575,
+        "final_net_ps": 575,
+        "slack_ps": -693
+      }
+    },
+    "gate_code60_inverted_consumers": {
+      "source_stage": "mes50hp_gatephase_leafinv_60_pu71r482",
+      "routed_sha256": "f21844e068c9d9d383329075010a9f8a70bc1e7cde3fe669add386b757cbd444",
+      "native_status": "Some Constraints Violated.",
+      "corners": {
+        "Slow_Setup": {
+          "slack_ns": -0.394,
+          "failing_endpoint_pairs": 5,
+          "launch": "clk_eth_tx",
+          "capture": "rgmii_txc"
+        },
+        "Slow_Hold": {
+          "slack_ns": -0.405,
+          "failing_endpoint_pairs": 5,
+          "launch": "clk_eth_tx",
+          "capture": "rgmii_txc"
+        },
+        "Slow_Recovery": {
+          "slack_ns": -2.169,
+          "failing_endpoint_pairs": 16,
+          "launch": "ddr_gate_clk",
+          "capture": "ddr_ioclk0"
+        },
+        "Slow_Removal": {
+          "slack_ns": 0.001,
+          "failing_endpoint_pairs": 0,
+          "launch": "clk_50m",
+          "capture": "clk_ddr_ui"
+        },
+        "Fast_Setup": {
+          "slack_ns": -0.255,
+          "failing_endpoint_pairs": 5,
+          "launch": "clk_eth_tx",
+          "capture": "rgmii_txc"
+        },
+        "Fast_Hold": {
+          "slack_ns": -0.232,
+          "failing_endpoint_pairs": 5,
+          "launch": "clk_eth_tx",
+          "capture": "rgmii_txc"
+        },
+        "Fast_Recovery": {
+          "slack_ns": -1.203,
+          "failing_endpoint_pairs": 16,
+          "launch": "ddr_gate_clk",
+          "capture": "ddr_ioclk0"
+        },
+        "Fast_Removal": {
+          "slack_ns": 0.406,
+          "failing_endpoint_pairs": 0,
+          "launch": "clk_ddr_ui",
+          "capture": "clk_ddr_ui"
+        }
+      },
+      "ddc": {
+        "RST": {
+          "Slow_Recovery": {
+            "min_ps": -2169,
+            "negative_checks": 16,
+            "checks": 24,
+            "worst_group": "DQ3"
+          },
+          "Slow_Removal": {
+            "min_ps": 2236,
+            "negative_checks": 0,
+            "checks": 24,
+            "worst_group": "CA2"
+          },
+          "Fast_Recovery": {
+            "min_ps": -1203,
+            "negative_checks": 10,
+            "checks": 24,
+            "worst_group": "DQ3"
+          },
+          "Fast_Removal": {
+            "min_ps": 1563,
+            "negative_checks": 0,
+            "checks": 24,
+            "worst_group": "CA2"
+          }
+        },
+        "RST_TRAINING_N": {
+          "Slow_Recovery": {
+            "min_ps": -1717,
+            "negative_checks": 8,
+            "checks": 16,
+            "worst_group": "DQ1"
+          },
+          "Slow_Removal": {
+            "min_ps": 2284,
+            "negative_checks": 0,
+            "checks": 16,
+            "worst_group": "CA0"
+          },
+          "Fast_Recovery": {
+            "min_ps": -861,
+            "negative_checks": 8,
+            "checks": 16,
+            "worst_group": "CA1"
+          },
+          "Fast_Removal": {
+            "min_ps": 2614,
+            "negative_checks": 0,
+            "checks": 16,
+            "worst_group": "CA2"
+          }
+        }
+      },
+      "clocks": [
+        "clk_ddr_ui               10.000       {0 5}          Generated (clk_50m)   5025           0  {phy/I_GTP_CLKDIV/gopclkdiv/CLKDIV}",
+        "ddr_ioclk0               2.500        {0 1.25}       Generated (clk_50m)     11           0  {phy/I_GTP_IOCLKBUF_0/gopclkgate/OUT}",
+        "ddr_ioclk1               2.500        {0 1.25}       Generated (clk_50m)     27           1  {phy/I_GTP_IOCLKBUF_1/gopclkgate/OUT}",
+        "ddr_ioclk2               2.500        {0 1.25}       Generated (clk_50m)      2           0  {phy/I_GTP_IOCLKBUF_2/gopclkgate/OUT}",
+        "ddr_gate_clk             10.000       {4.583 9.583}  Generated (clk_50m)     21           0  {phy/u_clkbufg_gate/gopclkbufg/CLKOUT}"
+      ],
+      "missing_external_delays": 99,
+      "dq3_slow_falling": {
+        "launch_clock": "ddr_gate_clk",
+        "launch_site": "CLMS_10_277/Q0",
+        "capture_site": "DQSL_6_276",
+        "logic_ps": 289,
+        "route_ps": 612,
+        "final_net_ps": 612,
+        "slack_ps": -1099
+      }
+    },
+    "common_625ps": {
+      "source_stage": "mes50hp_ddr_commonphase_ref_neg_sjlhitww",
+      "routed_sha256": "fc4539bd62c316380e4039c9fd3b80819092aea3852fe4ad57291bc5601ed403",
+      "native_status": "Some Constraints Violated.",
+      "corners": {
+        "Slow_Setup": {
+          "slack_ns": -0.523,
+          "failing_endpoint_pairs": 18,
+          "launch": "clk_ddr_ui",
+          "capture": "clk_50m"
+        },
+        "Slow_Hold": {
+          "slack_ns": -0.405,
+          "failing_endpoint_pairs": 5,
+          "launch": "clk_eth_tx",
+          "capture": "rgmii_txc"
+        },
+        "Slow_Recovery": {
+          "slack_ns": 0.187,
+          "failing_endpoint_pairs": 0,
+          "launch": "clk_50m",
+          "capture": "ddr_ioclk2"
+        },
+        "Slow_Removal": {
+          "slack_ns": -0.424,
+          "failing_endpoint_pairs": 9,
+          "launch": "clk_50m",
+          "capture": "clk_ddr_ui"
+        },
+        "Fast_Setup": {
+          "slack_ns": -0.255,
+          "failing_endpoint_pairs": 5,
+          "launch": "clk_eth_tx",
+          "capture": "rgmii_txc"
+        },
+        "Fast_Hold": {
+          "slack_ns": -0.232,
+          "failing_endpoint_pairs": 5,
+          "launch": "clk_eth_tx",
+          "capture": "rgmii_txc"
+        },
+        "Fast_Recovery": {
+          "slack_ns": 0.245,
+          "failing_endpoint_pairs": 0,
+          "launch": "clk_50m",
+          "capture": "ddr_ioclk2"
+        },
+        "Fast_Removal": {
+          "slack_ns": 0.135,
+          "failing_endpoint_pairs": 0,
+          "launch": "clk_50m",
+          "capture": "ddr_ioclk0"
+        }
+      },
+      "ddc": {
+        "RST": {
+          "Slow_Recovery": {
+            "min_ps": 187,
+            "negative_checks": 0,
+            "checks": 24,
+            "worst_group": "CA2"
+          },
+          "Slow_Removal": {
+            "min_ps": -167,
+            "negative_checks": 7,
+            "checks": 24,
+            "worst_group": "CA1"
+          },
+          "Fast_Recovery": {
+            "min_ps": 245,
+            "negative_checks": 0,
+            "checks": 24,
+            "worst_group": "CA2"
+          },
+          "Fast_Removal": {
+            "min_ps": 135,
+            "negative_checks": 0,
+            "checks": 24,
+            "worst_group": "CA1"
+          }
+        },
+        "RST_TRAINING_N": {
+          "Slow_Recovery": {
+            "min_ps": 191,
+            "negative_checks": 0,
+            "checks": 16,
+            "worst_group": "DQ3"
+          },
+          "Slow_Removal": {
+            "min_ps": 1177,
+            "negative_checks": 0,
+            "checks": 16,
+            "worst_group": "CA2"
+          },
+          "Fast_Recovery": {
+            "min_ps": 1107,
+            "negative_checks": 0,
+            "checks": 16,
+            "worst_group": "DQ3"
+          },
+          "Fast_Removal": {
+            "min_ps": 575,
+            "negative_checks": 0,
+            "checks": 16,
+            "worst_group": "DQ0"
+          }
+        }
+      },
+      "clocks": [
+        "clk_ddr_ui               10.000       {0.625 5.625}  Generated (clk_50m)   5025           0  {phy/I_GTP_CLKDIV/gopclkdiv/CLKDIV}",
+        "ddr_ioclk0               2.500        {0.625 1.875}  Generated (clk_50m)     11           0  {phy/I_GTP_IOCLKBUF_0/gopclkgate/OUT}",
+        "ddr_ioclk1               2.500        {0.625 1.875}  Generated (clk_50m)     27           1  {phy/I_GTP_IOCLKBUF_1/gopclkgate/OUT}",
+        "ddr_ioclk2               2.500        {0.625 1.875}  Generated (clk_50m)      2           0  {phy/I_GTP_IOCLKBUF_2/gopclkgate/OUT}",
+        "ddr_gate_clk             10.000       {0.625 5.625}  Generated (clk_50m)     10           0  {phy/u_clkbufg_gate/gopclkbufg/CLKOUT}"
+      ],
+      "missing_external_delays": 99,
+      "dq3_slow_falling": {
+        "launch_clock": "clk_50m",
+        "launch_site": "CLMS_10_277/Q0",
+        "capture_site": "DQSL_6_276",
+        "logic_ps": 318,
+        "route_ps": 1068,
+        "final_net_ps": 1068,
+        "slack_ps": 1469
+      }
+    },
+    "warm_guard": {
+      "source_stage": "mes50hp_warm_assert_guard_rd8vtdc3",
+      "routed_sha256": "57ab948a427bd4bfac6a4940e6b2d35aa8bfdfa51b31fd2b2397bc7077b9e117",
+      "native_status": "Some Constraints Violated.",
+      "corners": {
+        "Slow_Setup": {
+          "slack_ns": -0.394,
+          "failing_endpoint_pairs": 5,
+          "launch": "clk_eth_tx",
+          "capture": "rgmii_txc"
+        },
+        "Slow_Hold": {
+          "slack_ns": -0.405,
+          "failing_endpoint_pairs": 5,
+          "launch": "clk_eth_tx",
+          "capture": "rgmii_txc"
+        },
+        "Slow_Recovery": {
+          "slack_ns": -1.733,
+          "failing_endpoint_pairs": 8,
+          "launch": "ddr_gate_clk",
+          "capture": "ddr_ioclk0"
+        },
+        "Slow_Removal": {
+          "slack_ns": -0.013,
+          "failing_endpoint_pairs": 1,
+          "launch": "clk_50m",
+          "capture": "clk_ddr_ui"
+        },
+        "Fast_Setup": {
+          "slack_ns": -0.255,
+          "failing_endpoint_pairs": 5,
+          "launch": "clk_eth_tx",
+          "capture": "rgmii_txc"
+        },
+        "Fast_Hold": {
+          "slack_ns": -0.232,
+          "failing_endpoint_pairs": 5,
+          "launch": "clk_eth_tx",
+          "capture": "rgmii_txc"
+        },
+        "Fast_Recovery": {
+          "slack_ns": -0.644,
+          "failing_endpoint_pairs": 8,
+          "launch": "ddr_gate_clk",
+          "capture": "ddr_ioclk0"
+        },
+        "Fast_Removal": {
+          "slack_ns": 0.125,
+          "failing_endpoint_pairs": 0,
+          "launch": "ddr_gate_clk",
+          "capture": "ddr_ioclk0"
+        }
+      },
+      "ddc": {
+        "RST": {
+          "Slow_Recovery": {
+            "min_ps": -1733,
+            "negative_checks": 15,
+            "checks": 24,
+            "worst_group": "DQ3"
+          },
+          "Slow_Removal": {
+            "min_ps": 600,
+            "negative_checks": 0,
+            "checks": 24,
+            "worst_group": "CA1"
+          },
+          "Fast_Recovery": {
+            "min_ps": -644,
+            "negative_checks": 8,
+            "checks": 24,
+            "worst_group": "DQ3"
+          },
+          "Fast_Removal": {
+            "min_ps": 125,
+            "negative_checks": 0,
+            "checks": 24,
+            "worst_group": "CA1"
+          }
+        },
+        "RST_TRAINING_N": {
+          "Slow_Recovery": {
+            "min_ps": 57,
+            "negative_checks": 0,
+            "checks": 16,
+            "worst_group": "DQ3"
+          },
+          "Slow_Removal": {
+            "min_ps": 1175,
+            "negative_checks": 0,
+            "checks": 16,
+            "worst_group": "CA2"
+          },
+          "Fast_Recovery": {
+            "min_ps": 1021,
+            "negative_checks": 0,
+            "checks": 16,
+            "worst_group": "DQ3"
+          },
+          "Fast_Removal": {
+            "min_ps": 576,
+            "negative_checks": 0,
+            "checks": 16,
+            "worst_group": "DQ2"
+          }
+        }
+      },
+      "clocks": [
+        "clk_ddr_ui               10.000       {0 5}          Generated (clk_50m)   5025           0  {phy/I_GTP_CLKDIV/gopclkdiv/CLKDIV}",
+        "ddr_ioclk0               2.500        {0 1.25}       Generated (clk_50m)     11           0  {phy/I_GTP_IOCLKBUF_0/gopclkgate/OUT}",
+        "ddr_ioclk1               2.500        {0 1.25}       Generated (clk_50m)     27           1  {phy/I_GTP_IOCLKBUF_1/gopclkgate/OUT}",
+        "ddr_ioclk2               2.500        {0 1.25}       Generated (clk_50m)      2           0  {phy/I_GTP_IOCLKBUF_2/gopclkgate/OUT}",
+        "ddr_gate_clk             10.000       {0 5}          Generated (clk_50m)     21           0  {phy/u_clkbufg_gate/gopclkbufg/CLKOUT}"
+      ],
+      "missing_external_delays": 99,
+      "dq3_slow_falling": {
+        "launch_clock": "ddr_gate_clk",
+        "launch_site": "CLMS_10_277/Q0",
+        "capture_site": "DQSL_6_276",
+        "logic_ps": 318,
+        "route_ps": 781,
+        "final_net_ps": 781,
+        "slack_ps": -1733
+      }
+    },
+    "common_code19": {
+      "source_stage": "mes50hp_ddr_tap19_ref_neg_6if8raff",
+      "routed_sha256": "f1abf7fc2a957e0634d2deee315feabfccd27ac95c11c6acd42292a34bf2bf24",
+      "native_status": "Some Constraints Violated.",
+      "corners": {
+        "Slow_Setup": {
+          "slack_ns": -0.394,
+          "failing_endpoint_pairs": 10,
+          "launch": "clk_eth_tx",
+          "capture": "rgmii_txc"
+        },
+        "Slow_Hold": {
+          "slack_ns": -0.405,
+          "failing_endpoint_pairs": 5,
+          "launch": "clk_eth_tx",
+          "capture": "rgmii_txc"
+        },
+        "Slow_Recovery": {
+          "slack_ns": 0.045,
+          "failing_endpoint_pairs": 0,
+          "launch": "ddr_gate_clk",
+          "capture": "ddr_ioclk0"
+        },
+        "Slow_Removal": {
+          "slack_ns": -0.37,
+          "failing_endpoint_pairs": 9,
+          "launch": "clk_50m",
+          "capture": "ddr_ioclk0"
+        },
+        "Fast_Setup": {
+          "slack_ns": -0.255,
+          "failing_endpoint_pairs": 5,
+          "launch": "clk_eth_tx",
+          "capture": "rgmii_txc"
+        },
+        "Fast_Hold": {
+          "slack_ns": -0.232,
+          "failing_endpoint_pairs": 5,
+          "launch": "clk_eth_tx",
+          "capture": "rgmii_txc"
+        },
+        "Fast_Recovery": {
+          "slack_ns": 0.274,
+          "failing_endpoint_pairs": 0,
+          "launch": "clk_50m",
+          "capture": "ddr_ioclk2"
+        },
+        "Fast_Removal": {
+          "slack_ns": 0.12,
+          "failing_endpoint_pairs": 0,
+          "launch": "clk_50m",
+          "capture": "ddr_ioclk1"
+        }
+      },
+      "ddc": {
+        "RST": {
+          "Slow_Recovery": {
+            "min_ps": 396,
+            "negative_checks": 0,
+            "checks": 24,
+            "worst_group": "CA2"
+          },
+          "Slow_Removal": {
+            "min_ps": -370,
+            "negative_checks": 12,
+            "checks": 24,
+            "worst_group": "CA1"
+          },
+          "Fast_Recovery": {
+            "min_ps": 274,
+            "negative_checks": 0,
+            "checks": 24,
+            "worst_group": "CA2"
+          },
+          "Fast_Removal": {
+            "min_ps": 120,
+            "negative_checks": 0,
+            "checks": 24,
+            "worst_group": "DQ0"
+          }
+        },
+        "RST_TRAINING_N": {
+          "Slow_Recovery": {
+            "min_ps": 45,
+            "negative_checks": 0,
+            "checks": 16,
+            "worst_group": "DQ3"
+          },
+          "Slow_Removal": {
+            "min_ps": 1176,
+            "negative_checks": 0,
+            "checks": 16,
+            "worst_group": "CA2"
+          },
+          "Fast_Recovery": {
+            "min_ps": 1013,
+            "negative_checks": 0,
+            "checks": 16,
+            "worst_group": "DQ3"
+          },
+          "Fast_Removal": {
+            "min_ps": 576,
+            "negative_checks": 0,
+            "checks": 16,
+            "worst_group": "DQ0"
+          }
+        }
+      },
+      "clocks": [
+        "clk_ddr_ui               10.000       {0.312 5.312}  Generated (clk_50m)   5025           0  {phy/I_GTP_CLKDIV/gopclkdiv/CLKDIV}",
+        "ddr_ioclk0               2.500        {0.312 1.562}  Generated (clk_50m)     11           0  {phy/I_GTP_IOCLKBUF_0/gopclkgate/OUT}",
+        "ddr_ioclk1               2.500        {0.312 1.562}  Generated (clk_50m)     27           1  {phy/I_GTP_IOCLKBUF_1/gopclkgate/OUT}",
+        "ddr_ioclk2               2.500        {0.312 1.562}  Generated (clk_50m)      2           0  {phy/I_GTP_IOCLKBUF_2/gopclkgate/OUT}",
+        "ddr_gate_clk             10.000       {0.312 5.312}  Generated (clk_50m)     10           0  {phy/u_clkbufg_gate/gopclkbufg/CLKOUT}"
+      ],
+      "missing_external_delays": 99,
+      "dq3_slow_falling": {
+        "launch_clock": "clk_50m",
+        "launch_site": "CLMS_10_277/Q0",
+        "capture_site": "DQSL_6_276",
+        "logic_ps": 318,
+        "route_ps": 572,
+        "final_net_ps": 572,
+        "slack_ps": 1652
+      }
+    },
+    "common_code20": {
+      "source_stage": "mes50hp_ddr_tap20_ref_neg_6jzqnm31",
+      "routed_sha256": "3f484bf4e70887bb3f8fc42cb6604fb7de547414d1c12cf01693a60dcc3755d9",
+      "native_status": "Some Constraints Violated.",
+      "corners": {
+        "Slow_Setup": {
+          "slack_ns": -0.416,
+          "failing_endpoint_pairs": 12,
+          "launch": "clk_ddr_ui",
+          "capture": "clk_50m"
+        },
+        "Slow_Hold": {
+          "slack_ns": -0.405,
+          "failing_endpoint_pairs": 5,
+          "launch": "clk_eth_tx",
+          "capture": "rgmii_txc"
+        },
+        "Slow_Recovery": {
+          "slack_ns": 0.227,
+          "failing_endpoint_pairs": 0,
+          "launch": "clk_50m",
+          "capture": "ddr_ioclk1"
+        },
+        "Slow_Removal": {
+          "slack_ns": -0.42,
+          "failing_endpoint_pairs": 8,
+          "launch": "clk_50m",
+          "capture": "clk_ddr_ui"
+        },
+        "Fast_Setup": {
+          "slack_ns": -0.255,
+          "failing_endpoint_pairs": 5,
+          "launch": "clk_eth_tx",
+          "capture": "rgmii_txc"
+        },
+        "Fast_Hold": {
+          "slack_ns": -0.232,
+          "failing_endpoint_pairs": 5,
+          "launch": "clk_eth_tx",
+          "capture": "rgmii_txc"
+        },
+        "Fast_Recovery": {
+          "slack_ns": 0.2,
+          "failing_endpoint_pairs": 0,
+          "launch": "clk_50m",
+          "capture": "ddr_ioclk1"
+        },
+        "Fast_Removal": {
+          "slack_ns": 0.118,
+          "failing_endpoint_pairs": 0,
+          "launch": "clk_50m",
+          "capture": "ddr_ioclk0"
+        }
+      },
+      "ddc": {
+        "RST": {
+          "Slow_Recovery": {
+            "min_ps": 227,
+            "negative_checks": 0,
+            "checks": 24,
+            "worst_group": "DQ2"
+          },
+          "Slow_Removal": {
+            "min_ps": -342,
+            "negative_checks": 8,
+            "checks": 24,
+            "worst_group": "DQ3"
+          },
+          "Fast_Recovery": {
+            "min_ps": 200,
+            "negative_checks": 0,
+            "checks": 24,
+            "worst_group": "DQ2"
+          },
+          "Fast_Removal": {
+            "min_ps": 118,
+            "negative_checks": 0,
+            "checks": 24,
+            "worst_group": "DQ3"
+          }
+        },
+        "RST_TRAINING_N": {
+          "Slow_Recovery": {
+            "min_ps": 333,
+            "negative_checks": 0,
+            "checks": 16,
+            "worst_group": "CA0"
+          },
+          "Slow_Removal": {
+            "min_ps": 1179,
+            "negative_checks": 0,
+            "checks": 16,
+            "worst_group": "CA2"
+          },
+          "Fast_Recovery": {
+            "min_ps": 1192,
+            "negative_checks": 0,
+            "checks": 16,
+            "worst_group": "DQ3"
+          },
+          "Fast_Removal": {
+            "min_ps": 575,
+            "negative_checks": 0,
+            "checks": 16,
+            "worst_group": "DQ0"
+          }
+        }
+      },
+      "clocks": [
+        "clk_ddr_ui               10.000       {0.417 5.417}  Generated (clk_50m)   5025           0  {phy/I_GTP_CLKDIV/gopclkdiv/CLKDIV}",
+        "ddr_ioclk0               2.500        {0.417 1.667}  Generated (clk_50m)     11           0  {phy/I_GTP_IOCLKBUF_0/gopclkgate/OUT}",
+        "ddr_ioclk1               2.500        {0.417 1.667}  Generated (clk_50m)     27           1  {phy/I_GTP_IOCLKBUF_1/gopclkgate/OUT}",
+        "ddr_ioclk2               2.500        {0.417 1.667}  Generated (clk_50m)      2           0  {phy/I_GTP_IOCLKBUF_2/gopclkgate/OUT}",
+        "ddr_gate_clk             10.000       {0.417 5.417}  Generated (clk_50m)     10           0  {phy/u_clkbufg_gate/gopclkbufg/CLKOUT}"
+      ],
+      "missing_external_delays": 99,
+      "dq3_slow_falling": {
+        "launch_clock": "clk_50m",
+        "launch_site": "CLMS_10_277/Q0",
+        "capture_site": "DQSL_6_276",
+        "logic_ps": 318,
+        "route_ps": 576,
+        "final_net_ps": 576,
+        "slack_ps": 1753
+      }
+    },
+    "same_placement_common_150ps": {
+      "source_stage": "mes50hp_common_holdtarget_150_hgdgay56",
+      "routed_sha256": "52af3e10236613359b0f1e9afa6fc9b03b9e1bd2dcce55dd10c20c6d61616dac",
+      "native_status": "Some Constraints Violated.",
+      "corners": {
+        "Slow_Setup": {
+          "slack_ns": -0.523,
+          "failing_endpoint_pairs": 18,
+          "launch": "clk_ddr_ui",
+          "capture": "clk_50m"
+        },
+        "Slow_Hold": {
+          "slack_ns": -0.405,
+          "failing_endpoint_pairs": 5,
+          "launch": "clk_eth_tx",
+          "capture": "rgmii_txc"
+        },
+        "Slow_Recovery": {
+          "slack_ns": 0.187,
+          "failing_endpoint_pairs": 0,
+          "launch": "clk_50m",
+          "capture": "ddr_ioclk2"
+        },
+        "Slow_Removal": {
+          "slack_ns": -0.424,
+          "failing_endpoint_pairs": 9,
+          "launch": "clk_50m",
+          "capture": "clk_ddr_ui"
+        },
+        "Fast_Setup": {
+          "slack_ns": -0.255,
+          "failing_endpoint_pairs": 5,
+          "launch": "clk_eth_tx",
+          "capture": "rgmii_txc"
+        },
+        "Fast_Hold": {
+          "slack_ns": -0.232,
+          "failing_endpoint_pairs": 5,
+          "launch": "clk_eth_tx",
+          "capture": "rgmii_txc"
+        },
+        "Fast_Recovery": {
+          "slack_ns": 0.245,
+          "failing_endpoint_pairs": 0,
+          "launch": "clk_50m",
+          "capture": "ddr_ioclk2"
+        },
+        "Fast_Removal": {
+          "slack_ns": 0.135,
+          "failing_endpoint_pairs": 0,
+          "launch": "clk_50m",
+          "capture": "ddr_ioclk0"
+        }
+      },
+      "ddc": {
+        "RST": {
+          "Slow_Recovery": {
+            "min_ps": 187,
+            "negative_checks": 0,
+            "checks": 24,
+            "worst_group": "CA2"
+          },
+          "Slow_Removal": {
+            "min_ps": -167,
+            "negative_checks": 7,
+            "checks": 24,
+            "worst_group": "CA1"
+          },
+          "Fast_Recovery": {
+            "min_ps": 245,
+            "negative_checks": 0,
+            "checks": 24,
+            "worst_group": "CA2"
+          },
+          "Fast_Removal": {
+            "min_ps": 135,
+            "negative_checks": 0,
+            "checks": 24,
+            "worst_group": "CA1"
+          }
+        },
+        "RST_TRAINING_N": {
+          "Slow_Recovery": {
+            "min_ps": 191,
+            "negative_checks": 0,
+            "checks": 16,
+            "worst_group": "DQ3"
+          },
+          "Slow_Removal": {
+            "min_ps": 1177,
+            "negative_checks": 0,
+            "checks": 16,
+            "worst_group": "CA2"
+          },
+          "Fast_Recovery": {
+            "min_ps": 1107,
+            "negative_checks": 0,
+            "checks": 16,
+            "worst_group": "DQ3"
+          },
+          "Fast_Removal": {
+            "min_ps": 575,
+            "negative_checks": 0,
+            "checks": 16,
+            "worst_group": "DQ0"
+          }
+        }
+      },
+      "clocks": [
+        "clk_ddr_ui               10.000       {0.625 5.625}  Generated (clk_50m)   5025           0  {phy/I_GTP_CLKDIV/gopclkdiv/CLKDIV}",
+        "ddr_ioclk0               2.500        {0.625 1.875}  Generated (clk_50m)     11           0  {phy/I_GTP_IOCLKBUF_0/gopclkgate/OUT}",
+        "ddr_ioclk1               2.500        {0.625 1.875}  Generated (clk_50m)     27           1  {phy/I_GTP_IOCLKBUF_1/gopclkgate/OUT}",
+        "ddr_ioclk2               2.500        {0.625 1.875}  Generated (clk_50m)      2           0  {phy/I_GTP_IOCLKBUF_2/gopclkgate/OUT}",
+        "ddr_gate_clk             10.000       {0.625 5.625}  Generated (clk_50m)     10           0  {phy/u_clkbufg_gate/gopclkbufg/CLKOUT}"
+      ],
+      "missing_external_delays": 99,
+      "dq3_slow_falling": {
+        "launch_clock": "clk_50m",
+        "launch_site": "CLMS_10_277/Q0",
+        "capture_site": "DQSL_6_276",
+        "logic_ps": 318,
+        "route_ps": 1068,
+        "final_net_ps": 1068,
+        "slack_ps": 1469
+      },
+      "input_placement_sha256": "b46a31c207f613309dd0c2481f5c09cf4ded8842f21a856f9b46fe4b453b75ab"
+    },
+    "same_placement_common_250ps": {
+      "source_stage": "mes50hp_common_holdtarget_250_qi4_l9uv",
+      "routed_sha256": "d04f05720e68557aca08da767038b4facfecd866b4344ca6a43f5e0d11073c3e",
+      "native_status": "Some Constraints Violated.",
+      "corners": {
+        "Slow_Setup": {
+          "slack_ns": -0.523,
+          "failing_endpoint_pairs": 18,
+          "launch": "clk_ddr_ui",
+          "capture": "clk_50m"
+        },
+        "Slow_Hold": {
+          "slack_ns": -0.405,
+          "failing_endpoint_pairs": 5,
+          "launch": "clk_eth_tx",
+          "capture": "rgmii_txc"
+        },
+        "Slow_Recovery": {
+          "slack_ns": 0.187,
+          "failing_endpoint_pairs": 0,
+          "launch": "clk_50m",
+          "capture": "ddr_ioclk2"
+        },
+        "Slow_Removal": {
+          "slack_ns": -0.424,
+          "failing_endpoint_pairs": 9,
+          "launch": "clk_50m",
+          "capture": "clk_ddr_ui"
+        },
+        "Fast_Setup": {
+          "slack_ns": -0.255,
+          "failing_endpoint_pairs": 5,
+          "launch": "clk_eth_tx",
+          "capture": "rgmii_txc"
+        },
+        "Fast_Hold": {
+          "slack_ns": -0.232,
+          "failing_endpoint_pairs": 5,
+          "launch": "clk_eth_tx",
+          "capture": "rgmii_txc"
+        },
+        "Fast_Recovery": {
+          "slack_ns": 0.245,
+          "failing_endpoint_pairs": 0,
+          "launch": "clk_50m",
+          "capture": "ddr_ioclk2"
+        },
+        "Fast_Removal": {
+          "slack_ns": 0.135,
+          "failing_endpoint_pairs": 0,
+          "launch": "clk_50m",
+          "capture": "ddr_ioclk0"
+        }
+      },
+      "ddc": {
+        "RST": {
+          "Slow_Recovery": {
+            "min_ps": 187,
+            "negative_checks": 0,
+            "checks": 24,
+            "worst_group": "CA2"
+          },
+          "Slow_Removal": {
+            "min_ps": -167,
+            "negative_checks": 7,
+            "checks": 24,
+            "worst_group": "CA1"
+          },
+          "Fast_Recovery": {
+            "min_ps": 245,
+            "negative_checks": 0,
+            "checks": 24,
+            "worst_group": "CA2"
+          },
+          "Fast_Removal": {
+            "min_ps": 135,
+            "negative_checks": 0,
+            "checks": 24,
+            "worst_group": "CA1"
+          }
+        },
+        "RST_TRAINING_N": {
+          "Slow_Recovery": {
+            "min_ps": 191,
+            "negative_checks": 0,
+            "checks": 16,
+            "worst_group": "DQ3"
+          },
+          "Slow_Removal": {
+            "min_ps": 1177,
+            "negative_checks": 0,
+            "checks": 16,
+            "worst_group": "CA2"
+          },
+          "Fast_Recovery": {
+            "min_ps": 1107,
+            "negative_checks": 0,
+            "checks": 16,
+            "worst_group": "DQ3"
+          },
+          "Fast_Removal": {
+            "min_ps": 575,
+            "negative_checks": 0,
+            "checks": 16,
+            "worst_group": "DQ0"
+          }
+        }
+      },
+      "clocks": [
+        "clk_ddr_ui               10.000       {0.625 5.625}  Generated (clk_50m)   5025           0  {phy/I_GTP_CLKDIV/gopclkdiv/CLKDIV}",
+        "ddr_ioclk0               2.500        {0.625 1.875}  Generated (clk_50m)     11           0  {phy/I_GTP_IOCLKBUF_0/gopclkgate/OUT}",
+        "ddr_ioclk1               2.500        {0.625 1.875}  Generated (clk_50m)     27           1  {phy/I_GTP_IOCLKBUF_1/gopclkgate/OUT}",
+        "ddr_ioclk2               2.500        {0.625 1.875}  Generated (clk_50m)      2           0  {phy/I_GTP_IOCLKBUF_2/gopclkgate/OUT}",
+        "ddr_gate_clk             10.000       {0.625 5.625}  Generated (clk_50m)     10           0  {phy/u_clkbufg_gate/gopclkbufg/CLKOUT}"
+      ],
+      "missing_external_delays": 99,
+      "dq3_slow_falling": {
+        "launch_clock": "clk_50m",
+        "launch_site": "CLMS_10_277/Q0",
+        "capture_site": "DQSL_6_276",
+        "logic_ps": 318,
+        "route_ps": 1068,
+        "final_net_ps": 1068,
+        "slack_ps": 1469
+      },
+      "input_placement_sha256": "b46a31c207f613309dd0c2481f5c09cf4ded8842f21a856f9b46fe4b453b75ab"
+    }
+  }
+}

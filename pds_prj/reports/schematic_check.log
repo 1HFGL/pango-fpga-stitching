@@ -1,0 +1,6 @@
+Production routed DB SHA-256 33358692f9724787c721d7e51e45daa35154fdf03d54ea1aaad1aade3af437de
+Negative control: CAM1_PCLK substituted at J17.32, with pin number and base net preserved.
+exit=1 ValueError: cam_r_pclk: J17.32 does not carry CAM1_PCLK
+Board package: MES50HP_v2.rar / all 156 placed pads
+exit=0 Verified 156 physical placements, bank voltages and I/O standards in pds_reports.zip.
+Verified 156 balls, 84 BTB nets, 28 base camera pins, 28 daughterboard nets, 71 DDR pins and the 50 MHz oscillator.

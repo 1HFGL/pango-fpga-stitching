@@ -1,0 +1,80 @@
+{
+  "profile": "reference",
+  "target": "mes50hp_io_probe",
+  "tool_version": "Fabric Compiler (version 2021.4-SP1.2 <build 96435>)",
+  "routed_db_sha256": "a6ad493d2cf4df121f8489d0505f66ea28cc1a9d70243ebd3b677e2124ac2219",
+  "post_route_status": "Some Constraints Violated.",
+  "physical_io_bits": 52,
+  "edge_corner_checks": 228,
+  "passing_checks": 188,
+  "unconstrained_ports": [
+    "led[0]",
+    "led[1]",
+    "sys_rst_n"
+  ],
+  "interface": {
+    "DVP_l": {
+      "bits": 10,
+      "setup_ns": 9.072,
+      "hold_ns": 5.936,
+      "common_from_ns": -5.936,
+      "common_to_ns": 9.072,
+      "setup_failing_bits": 0,
+      "hold_failing_bits": 0
+    },
+    "DVP_r": {
+      "bits": 10,
+      "setup_ns": 9.74,
+      "hold_ns": 5.342,
+      "common_from_ns": -5.342,
+      "common_to_ns": 9.74,
+      "setup_failing_bits": 0,
+      "hold_failing_bits": 0
+    },
+    "HDMI": {
+      "bits": 27,
+      "setup_ns": 6.886,
+      "hold_ns": 9.117,
+      "common_from_ns": -9.117,
+      "common_to_ns": 6.886,
+      "setup_failing_bits": 0,
+      "hold_failing_bits": 0
+    },
+    "RGMII": {
+      "bits": 5,
+      "setup_ns": -0.394,
+      "hold_ns": -0.405,
+      "common_from_ns": 0.405,
+      "common_to_ns": -0.394,
+      "setup_failing_bits": 5,
+      "hold_failing_bits": 5
+    }
+  },
+  "whole_probe": {
+    "setup_slow": {
+      "launch_clock": "clk_eth_tx",
+      "capture_clock": "rgmii_txc",
+      "slack_ns": -0.394
+    },
+    "hold_slow": {
+      "launch_clock": "clk_eth_tx",
+      "capture_clock": "rgmii_txc",
+      "slack_ns": -0.405
+    },
+    "setup_fast": {
+      "launch_clock": "clk_eth_tx",
+      "capture_clock": "rgmii_txc",
+      "slack_ns": -0.255
+    },
+    "hold_fast": {
+      "launch_clock": "clk_eth_tx",
+      "capture_clock": "rgmii_txc",
+      "slack_ns": -0.232
+    }
+  },
+  "constraint_diagnostic_source": "shell.log",
+  "constraint_editor_diagnostics": {
+    "C: ConstraintEditor-2005": 60,
+    "C: ConstraintEditor-2002": 38
+  }
+}

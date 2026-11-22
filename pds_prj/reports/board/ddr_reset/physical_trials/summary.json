@@ -1,0 +1,647 @@
+{
+  "before_dll_fix": {
+    "stage": "mes50hp_board_9aa1e83260cf4ab5882336555cfbfd4b",
+    "db_sha256": "1b36a3e7987249a2909de6080fac11ada2c37e09f8de1dcf030d57cabcb4490f",
+    "ddc_paths": 160,
+    "distinct_ddc_launch_flops": 2,
+    "overall": {
+      "Slow_Setup": {
+        "worst_ns": -0.394,
+        "failing_endpoint_pairs": 5
+      },
+      "Slow_Hold": {
+        "worst_ns": -0.405,
+        "failing_endpoint_pairs": 5
+      },
+      "Slow_Recovery": {
+        "worst_ns": -4.804,
+        "failing_endpoint_pairs": 16
+      },
+      "Slow_Removal": {
+        "worst_ns": -4.246,
+        "failing_endpoint_pairs": 25
+      },
+      "Fast_Setup": {
+        "worst_ns": -0.255,
+        "failing_endpoint_pairs": 5
+      },
+      "Fast_Hold": {
+        "worst_ns": -0.232,
+        "failing_endpoint_pairs": 5
+      },
+      "Fast_Recovery": {
+        "worst_ns": -3.167,
+        "failing_endpoint_pairs": 16
+      },
+      "Fast_Removal": {
+        "worst_ns": -2.54,
+        "failing_endpoint_pairs": 8
+      }
+    },
+    "ddc_minimum_ps": {
+      "RST_Slow_Recovery": -4804,
+      "RST_Slow_Removal": -248,
+      "RST_Fast_Recovery": -3167,
+      "RST_Fast_Removal": 173,
+      "RST_TRAINING_N_Slow_Recovery": -4462,
+      "RST_TRAINING_N_Slow_Removal": 1065,
+      "RST_TRAINING_N_Fast_Recovery": -2004,
+      "RST_TRAINING_N_Fast_Removal": 734
+    },
+    "iserdes_paths": 128,
+    "iserdes_minimum_ps": {
+      "Slow_Recovery": 6563,
+      "Slow_Removal": -4246,
+      "Fast_Recovery": 7100,
+      "Fast_Removal": -2540
+    }
+  },
+  "reference_gate": {
+    "stage": "mes50hp_release_ref_gate_yv6krcv9",
+    "db_sha256": "363183282c44a0332c1f8cf5125812345c144dd72f8733e9cafe524704f0f1d7",
+    "ddc_paths": 160,
+    "distinct_ddc_launch_flops": 2,
+    "overall": {
+      "Slow_Setup": {
+        "worst_ns": -0.394,
+        "failing_endpoint_pairs": 5
+      },
+      "Slow_Hold": {
+        "worst_ns": -0.405,
+        "failing_endpoint_pairs": 5
+      },
+      "Slow_Recovery": {
+        "worst_ns": -5.234,
+        "failing_endpoint_pairs": 16
+      },
+      "Slow_Removal": {
+        "worst_ns": -3.802,
+        "failing_endpoint_pairs": 16
+      },
+      "Fast_Setup": {
+        "worst_ns": -0.255,
+        "failing_endpoint_pairs": 5
+      },
+      "Fast_Hold": {
+        "worst_ns": -0.232,
+        "failing_endpoint_pairs": 5
+      },
+      "Fast_Recovery": {
+        "worst_ns": -3.423,
+        "failing_endpoint_pairs": 10
+      },
+      "Fast_Removal": {
+        "worst_ns": -2.202,
+        "failing_endpoint_pairs": 6
+      }
+    },
+    "ddc_minimum_ps": {
+      "RST_Slow_Recovery": -5234,
+      "RST_Slow_Removal": -163,
+      "RST_Fast_Recovery": -3423,
+      "RST_Fast_Removal": 218,
+      "RST_TRAINING_N_Slow_Recovery": -1749,
+      "RST_TRAINING_N_Slow_Removal": 1717,
+      "RST_TRAINING_N_Fast_Recovery": -304,
+      "RST_TRAINING_N_Fast_Removal": 906
+    }
+  },
+  "reference_both": {
+    "stage": "mes50hp_release_ref_both__e9pwiae",
+    "db_sha256": "daca348c578e080466a83800bced666f14602ed215966ffb3324447aca3ddcc1",
+    "ddc_paths": 160,
+    "distinct_ddc_launch_flops": 2,
+    "overall": {
+      "Slow_Setup": {
+        "worst_ns": -0.394,
+        "failing_endpoint_pairs": 5
+      },
+      "Slow_Hold": {
+        "worst_ns": -0.405,
+        "failing_endpoint_pairs": 5
+      },
+      "Slow_Recovery": {
+        "worst_ns": -4.704,
+        "failing_endpoint_pairs": 16
+      },
+      "Slow_Removal": {
+        "worst_ns": -3.71,
+        "failing_endpoint_pairs": 22
+      },
+      "Fast_Setup": {
+        "worst_ns": -0.255,
+        "failing_endpoint_pairs": 5
+      },
+      "Fast_Hold": {
+        "worst_ns": -0.232,
+        "failing_endpoint_pairs": 5
+      },
+      "Fast_Recovery": {
+        "worst_ns": -3.16,
+        "failing_endpoint_pairs": 16
+      },
+      "Fast_Removal": {
+        "worst_ns": -2.133,
+        "failing_endpoint_pairs": 4
+      }
+    },
+    "ddc_minimum_ps": {
+      "RST_Slow_Recovery": -4704,
+      "RST_Slow_Removal": -316,
+      "RST_Fast_Recovery": -3160,
+      "RST_Fast_Removal": 161,
+      "RST_TRAINING_N_Slow_Recovery": -3480,
+      "RST_TRAINING_N_Slow_Removal": -218,
+      "RST_TRAINING_N_Fast_Recovery": -1865,
+      "RST_TRAINING_N_Fast_Removal": 211
+    }
+  },
+  "two_global_buffers": {
+    "stage": "mes50hp_release_global_both_ihepzr7m",
+    "db_sha256": "22e4425f43bb0718295274b4430bee661b07bdbf3216f107696dfcdea793ab2c",
+    "ddc_paths": 160,
+    "distinct_ddc_launch_flops": 2,
+    "overall": {
+      "Slow_Setup": {
+        "worst_ns": -0.394,
+        "failing_endpoint_pairs": 5
+      },
+      "Slow_Hold": {
+        "worst_ns": -0.405,
+        "failing_endpoint_pairs": 5
+      },
+      "Slow_Recovery": {
+        "worst_ns": -6.307,
+        "failing_endpoint_pairs": 16
+      },
+      "Slow_Removal": {
+        "worst_ns": -0.151,
+        "failing_endpoint_pairs": 4
+      },
+      "Fast_Setup": {
+        "worst_ns": -0.255,
+        "failing_endpoint_pairs": 5
+      },
+      "Fast_Hold": {
+        "worst_ns": -0.232,
+        "failing_endpoint_pairs": 5
+      },
+      "Fast_Recovery": {
+        "worst_ns": -2.993,
+        "failing_endpoint_pairs": 16
+      },
+      "Fast_Removal": {
+        "worst_ns": 0.238,
+        "failing_endpoint_pairs": 0
+      }
+    },
+    "ddc_minimum_ps": {
+      "RST_Slow_Recovery": -4831,
+      "RST_Slow_Removal": 605,
+      "RST_Fast_Recovery": -2597,
+      "RST_Fast_Removal": 485,
+      "RST_TRAINING_N_Slow_Recovery": -6307,
+      "RST_TRAINING_N_Slow_Removal": 4324,
+      "RST_TRAINING_N_Fast_Recovery": -2993,
+      "RST_TRAINING_N_Fast_Removal": 2668
+    }
+  },
+  "move_two_source_flops": {
+    "stage": "mes50hp_cluster_origin_loc_dmixwodq",
+    "db_sha256": "40f6bb1436b7af3bc5f8d83286569fe50b3f3b8e9ab407e50a2dd7a747a0301a",
+    "ddc_paths": 160,
+    "distinct_ddc_launch_flops": 2,
+    "overall": {
+      "Slow_Setup": {
+        "worst_ns": -0.394,
+        "failing_endpoint_pairs": 5
+      },
+      "Slow_Hold": {
+        "worst_ns": -0.405,
+        "failing_endpoint_pairs": 5
+      },
+      "Slow_Recovery": {
+        "worst_ns": -5.084,
+        "failing_endpoint_pairs": 16
+      },
+      "Slow_Removal": {
+        "worst_ns": -4.473,
+        "failing_endpoint_pairs": 21
+      },
+      "Fast_Setup": {
+        "worst_ns": -0.255,
+        "failing_endpoint_pairs": 5
+      },
+      "Fast_Hold": {
+        "worst_ns": -0.232,
+        "failing_endpoint_pairs": 5
+      },
+      "Fast_Recovery": {
+        "worst_ns": -3.307,
+        "failing_endpoint_pairs": 16
+      },
+      "Fast_Removal": {
+        "worst_ns": -2.655,
+        "failing_endpoint_pairs": 8
+      }
+    },
+    "ddc_minimum_ps": {
+      "RST_Slow_Recovery": -5084,
+      "RST_Slow_Removal": -84,
+      "RST_Fast_Recovery": -3307,
+      "RST_Fast_Removal": 192,
+      "RST_TRAINING_N_Slow_Recovery": -3914,
+      "RST_TRAINING_N_Slow_Removal": 807,
+      "RST_TRAINING_N_Fast_Recovery": -1643,
+      "RST_TRAINING_N_Fast_Removal": 584
+    }
+  },
+  "inferred_duplicates": {
+    "stage": "mes50hp_cluster_region_auto_4peso4og",
+    "db_sha256": "8c7e35564afda43978c4c5aeed34f83367cc2940086b31cdcd30643dd9240445",
+    "ddc_paths": 160,
+    "distinct_ddc_launch_flops": 2,
+    "overall": {
+      "Slow_Setup": {
+        "worst_ns": -0.394,
+        "failing_endpoint_pairs": 7
+      },
+      "Slow_Hold": {
+        "worst_ns": -0.405,
+        "failing_endpoint_pairs": 5
+      },
+      "Slow_Recovery": {
+        "worst_ns": -4.801,
+        "failing_endpoint_pairs": 16
+      },
+      "Slow_Removal": {
+        "worst_ns": -3.957,
+        "failing_endpoint_pairs": 47
+      },
+      "Fast_Setup": {
+        "worst_ns": -0.255,
+        "failing_endpoint_pairs": 5
+      },
+      "Fast_Hold": {
+        "worst_ns": -0.232,
+        "failing_endpoint_pairs": 5
+      },
+      "Fast_Recovery": {
+        "worst_ns": -3.175,
+        "failing_endpoint_pairs": 16
+      },
+      "Fast_Removal": {
+        "worst_ns": -2.304,
+        "failing_endpoint_pairs": 6
+      }
+    },
+    "ddc_minimum_ps": {
+      "RST_Slow_Recovery": -4801,
+      "RST_Slow_Removal": -208,
+      "RST_Fast_Recovery": -3175,
+      "RST_Fast_Removal": 261,
+      "RST_TRAINING_N_Slow_Recovery": -3444,
+      "RST_TRAINING_N_Slow_Removal": -203,
+      "RST_TRAINING_N_Fast_Recovery": -1805,
+      "RST_TRAINING_N_Fast_Removal": 135
+    }
+  },
+  "explicit_local_flops": {
+    "stage": "mes50hp_cluster_prim_split_gate_3x_yelth",
+    "db_sha256": "5c637abdf0b87aeba952ee9c8adda7165c25c9b9c824d06f02aec2a1abd49746",
+    "ddc_paths": 160,
+    "distinct_ddc_launch_flops": 16,
+    "overall": {
+      "Slow_Setup": {
+        "worst_ns": -0.394,
+        "failing_endpoint_pairs": 5
+      },
+      "Slow_Hold": {
+        "worst_ns": -0.405,
+        "failing_endpoint_pairs": 5
+      },
+      "Slow_Recovery": {
+        "worst_ns": -4.892,
+        "failing_endpoint_pairs": 15
+      },
+      "Slow_Removal": {
+        "worst_ns": -0.245,
+        "failing_endpoint_pairs": 34
+      },
+      "Fast_Setup": {
+        "worst_ns": -0.255,
+        "failing_endpoint_pairs": 5
+      },
+      "Fast_Hold": {
+        "worst_ns": -0.232,
+        "failing_endpoint_pairs": 5
+      },
+      "Fast_Recovery": {
+        "worst_ns": -3.185,
+        "failing_endpoint_pairs": 9
+      },
+      "Fast_Removal": {
+        "worst_ns": 0.117,
+        "failing_endpoint_pairs": 0
+      }
+    },
+    "ddc_minimum_ps": {
+      "RST_Slow_Recovery": -4892,
+      "RST_Slow_Removal": -154,
+      "RST_Fast_Recovery": -3185,
+      "RST_Fast_Removal": 180,
+      "RST_TRAINING_N_Slow_Recovery": -482,
+      "RST_TRAINING_N_Slow_Removal": 1305,
+      "RST_TRAINING_N_Fast_Recovery": 600,
+      "RST_TRAINING_N_Fast_Removal": 659
+    },
+    "reset_flop_sites": {
+      "CA0/RST": "CLMS_22_25/Q0",
+      "CA0/RST_TRAINING_N": "CLMS_22_21/Q0",
+      "CA1/RST": "CLMS_34_321/Q0",
+      "CA1/RST_TRAINING_N": "CLMA_18_284/Q0",
+      "CA2/RST": "CLMA_14_96/Q0",
+      "CA2/RST_TRAINING_N": "CLMS_14_97/Q0",
+      "CA3/RST": "CLMA_10_284/Q0",
+      "CA3/RST_TRAINING_N": "CLMS_14_277/Q0",
+      "DQ0/RST": "CLMA_10_152/Q0",
+      "DQ0/RST_TRAINING_N": "CLMS_10_153/Q0",
+      "DQ1/RST": "CLMA_10_180/Q0",
+      "DQ1/RST_TRAINING_N": "CLMS_10_181/Q0",
+      "DQ2/RST": "CLMA_10_224/Q0",
+      "DQ2/RST_TRAINING_N": "CLMS_10_225/Q0",
+      "DQ3/RST": "CLMA_10_276/Q0",
+      "DQ3/RST_TRAINING_N": "CLMS_10_277/Q0"
+    }
+  },
+  "transparent_group_buffers": {
+    "stage": "mes50hp_cluster_group_buffer_qjat553r",
+    "db_sha256": "6e2059d5a5835315311cfd62aa01a57c731a1e8d0bc08ab88973ac475fb0f594",
+    "ddc_paths": 160,
+    "distinct_ddc_launch_flops": 2,
+    "overall": {
+      "Slow_Setup": {
+        "worst_ns": -0.394,
+        "failing_endpoint_pairs": 5
+      },
+      "Slow_Hold": {
+        "worst_ns": -0.405,
+        "failing_endpoint_pairs": 5
+      },
+      "Slow_Recovery": {
+        "worst_ns": -5.544,
+        "failing_endpoint_pairs": 16
+      },
+      "Slow_Removal": {
+        "worst_ns": -0.228,
+        "failing_endpoint_pairs": 19
+      },
+      "Fast_Setup": {
+        "worst_ns": -0.255,
+        "failing_endpoint_pairs": 5
+      },
+      "Fast_Hold": {
+        "worst_ns": -0.232,
+        "failing_endpoint_pairs": 5
+      },
+      "Fast_Recovery": {
+        "worst_ns": -3.433,
+        "failing_endpoint_pairs": 16
+      },
+      "Fast_Removal": {
+        "worst_ns": 0.19,
+        "failing_endpoint_pairs": 0
+      }
+    },
+    "ddc_minimum_ps": {
+      "RST_Slow_Recovery": -5233,
+      "RST_Slow_Removal": -195,
+      "RST_Fast_Recovery": -3433,
+      "RST_Fast_Removal": 197,
+      "RST_TRAINING_N_Slow_Recovery": -5544,
+      "RST_TRAINING_N_Slow_Removal": 1941,
+      "RST_TRAINING_N_Fast_Recovery": -2769,
+      "RST_TRAINING_N_Fast_Removal": 1355
+    },
+    "iserdes_paths": 128,
+    "iserdes_minimum_ps": {
+      "Slow_Recovery": 2500,
+      "Slow_Removal": -228,
+      "Fast_Recovery": 4138,
+      "Fast_Removal": 224
+    }
+  },
+  "wired_dll_only": {
+    "stage": "mes50hp_board_c5616b27e8e34365b45dc6f06069a7e3",
+    "db_sha256": "0dc6d890a9cc25755cc38828829607cc3d5849fc9a3d8c8092d808da2961e6df",
+    "ddc_paths": 160,
+    "distinct_ddc_launch_flops": 2,
+    "overall": {
+      "Slow_Setup": {
+        "worst_ns": -0.394,
+        "failing_endpoint_pairs": 5
+      },
+      "Slow_Hold": {
+        "worst_ns": -0.405,
+        "failing_endpoint_pairs": 6
+      },
+      "Slow_Recovery": {
+        "worst_ns": -5.714,
+        "failing_endpoint_pairs": 16
+      },
+      "Slow_Removal": {
+        "worst_ns": -4.074,
+        "failing_endpoint_pairs": 26
+      },
+      "Fast_Setup": {
+        "worst_ns": -0.255,
+        "failing_endpoint_pairs": 5
+      },
+      "Fast_Hold": {
+        "worst_ns": -0.232,
+        "failing_endpoint_pairs": 5
+      },
+      "Fast_Recovery": {
+        "worst_ns": -3.797,
+        "failing_endpoint_pairs": 16
+      },
+      "Fast_Removal": {
+        "worst_ns": -2.421,
+        "failing_endpoint_pairs": 8
+      }
+    },
+    "ddc_minimum_ps": {
+      "RST_Slow_Recovery": -5714,
+      "RST_Slow_Removal": -296,
+      "RST_Fast_Recovery": -3797,
+      "RST_Fast_Removal": 176,
+      "RST_TRAINING_N_Slow_Recovery": -4092,
+      "RST_TRAINING_N_Slow_Removal": 1209,
+      "RST_TRAINING_N_Fast_Recovery": -1761,
+      "RST_TRAINING_N_Fast_Removal": 818
+    },
+    "iserdes_paths": 128,
+    "iserdes_minimum_ps": {
+      "Slow_Recovery": 6571,
+      "Slow_Removal": -4074,
+      "Fast_Recovery": 7046,
+      "Fast_Removal": -2421
+    }
+  },
+  "wired_global_dqs_only": {
+    "stage": "mes50hp_release_dqs_spine_a__hwn9q",
+    "db_sha256": "c73cbe5841726bdd6f2b9b5a78d22209c728db9c1753f78bbc2af490c49ad7bb",
+    "ddc_paths": 160,
+    "distinct_ddc_launch_flops": 2,
+    "overall": {
+      "Slow_Setup": {
+        "worst_ns": -0.394,
+        "failing_endpoint_pairs": 7
+      },
+      "Slow_Hold": {
+        "worst_ns": -1.116,
+        "failing_endpoint_pairs": 6
+      },
+      "Slow_Recovery": {
+        "worst_ns": -5.113,
+        "failing_endpoint_pairs": 16
+      },
+      "Slow_Removal": {
+        "worst_ns": -0.961,
+        "failing_endpoint_pairs": 4
+      },
+      "Fast_Setup": {
+        "worst_ns": -0.255,
+        "failing_endpoint_pairs": 5
+      },
+      "Fast_Hold": {
+        "worst_ns": -0.397,
+        "failing_endpoint_pairs": 6
+      },
+      "Fast_Recovery": {
+        "worst_ns": -3.109,
+        "failing_endpoint_pairs": 16
+      },
+      "Fast_Removal": {
+        "worst_ns": -0.322,
+        "failing_endpoint_pairs": 2
+      }
+    },
+    "ddc_minimum_ps": {
+      "RST_Slow_Recovery": -5113,
+      "RST_Slow_Removal": 876,
+      "RST_Fast_Recovery": -3109,
+      "RST_Fast_Removal": 679,
+      "RST_TRAINING_N_Slow_Recovery": -4167,
+      "RST_TRAINING_N_Slow_Removal": 909,
+      "RST_TRAINING_N_Fast_Recovery": -1827,
+      "RST_TRAINING_N_Fast_Removal": 642
+    }
+  },
+  "wired_global_dqs_gate_training": {
+    "stage": "mes50hp_release_dqs_spine_train_gate_0qq5qwn5",
+    "db_sha256": "2f5dbcc87c5d905e1d68c2f8a357396ff321f8f9a2a804ec8bcd4c45e5cd37fb",
+    "ddc_paths": 160,
+    "distinct_ddc_launch_flops": 2,
+    "overall": {
+      "Slow_Setup": {
+        "worst_ns": -0.394,
+        "failing_endpoint_pairs": 5
+      },
+      "Slow_Hold": {
+        "worst_ns": -0.405,
+        "failing_endpoint_pairs": 5
+      },
+      "Slow_Recovery": {
+        "worst_ns": -5.079,
+        "failing_endpoint_pairs": 16
+      },
+      "Slow_Removal": {
+        "worst_ns": -0.092,
+        "failing_endpoint_pairs": 2
+      },
+      "Fast_Setup": {
+        "worst_ns": -0.255,
+        "failing_endpoint_pairs": 5
+      },
+      "Fast_Hold": {
+        "worst_ns": -0.232,
+        "failing_endpoint_pairs": 5
+      },
+      "Fast_Recovery": {
+        "worst_ns": -3.032,
+        "failing_endpoint_pairs": 10
+      },
+      "Fast_Removal": {
+        "worst_ns": 0.165,
+        "failing_endpoint_pairs": 0
+      }
+    },
+    "ddc_minimum_ps": {
+      "RST_Slow_Recovery": -5079,
+      "RST_Slow_Removal": 867,
+      "RST_Fast_Recovery": -3032,
+      "RST_Fast_Removal": 667,
+      "RST_TRAINING_N_Slow_Recovery": -1855,
+      "RST_TRAINING_N_Slow_Removal": 1758,
+      "RST_TRAINING_N_Fast_Recovery": -394,
+      "RST_TRAINING_N_Fast_Removal": 930
+    }
+  },
+  "inferred_flop_locs": {
+    "stage": "mes50hp_cluster_region_loc_l6juq381",
+    "design_status": "no routed database",
+    "errors": [
+      "E: ConstraintEditor-0046: [C:/Users/YUAN/AppData/Local/Temp/mes50hp_cluster_region_loc_l6juq381/pds_prj/constraints/mes50hp_timing_template.fdc(line number: 43)] Object 'i:phy.u_ddrphy_top.ddrphy_slice_top.dq0_dqs_release' can not be found in current view.",
+      "E: ConstraintEditor-0046: [C:/Users/YUAN/AppData/Local/Temp/mes50hp_cluster_region_loc_l6juq381/pds_prj/constraints/mes50hp_timing_template.fdc(line number: 44)] Object 'i:phy.u_ddrphy_top.ddrphy_slice_top.dq1_dqs_release' can not be found in current view.",
+      "E: ConstraintEditor-0046: [C:/Users/YUAN/AppData/Local/Temp/mes50hp_cluster_region_loc_l6juq381/pds_prj/constraints/mes50hp_timing_template.fdc(line number: 45)] Object 'i:phy.u_ddrphy_top.ddrphy_slice_top.dq2_dqs_release' can not be found in current view.",
+      "E: ConstraintEditor-0046: [C:/Users/YUAN/AppData/Local/Temp/mes50hp_cluster_region_loc_l6juq381/pds_prj/constraints/mes50hp_timing_template.fdc(line number: 46)] Object 'i:phy.u_ddrphy_top.ddrphy_slice_top.dq3_dqs_release' can not be found in current view.",
+      "E: ConstraintEditor-0046: [C:/Users/YUAN/AppData/Local/Temp/mes50hp_cluster_region_loc_l6juq381/pds_prj/constraints/mes50hp_timing_template.fdc(line number: 47)] Object 'i:phy.u_ddrphy_top.ddrphy_slice_top.ca0_dqs_release' can not be found in current view.",
+      "E: ConstraintEditor-0046: [C:/Users/YUAN/AppData/Local/Temp/mes50hp_cluster_region_loc_l6juq381/pds_prj/constraints/mes50hp_timing_template.fdc(line number: 48)] Object 'i:phy.u_ddrphy_top.ddrphy_slice_top.ca1_dqs_release' can not be found in current view.",
+      "E: ConstraintEditor-0046: [C:/Users/YUAN/AppData/Local/Temp/mes50hp_cluster_region_loc_l6juq381/pds_prj/constraints/mes50hp_timing_template.fdc(line number: 49)] Object 'i:phy.u_ddrphy_top.ddrphy_slice_top.ca2_dqs_release' can not be found in current view.",
+      "E: ConstraintEditor-0046: [C:/Users/YUAN/AppData/Local/Temp/mes50hp_cluster_region_loc_l6juq381/pds_prj/constraints/mes50hp_timing_template.fdc(line number: 50)] Object 'i:phy.u_ddrphy_top.ddrphy_slice_top.ca3_dqs_release' can not be found in current view.",
+      "E: ConstraintEditor-0046: [C:/Users/YUAN/AppData/Local/Temp/mes50hp_cluster_region_loc_l6juq381/pds_prj/constraints/mes50hp_timing_template.fdc(line number: 51)] Object 'i:phy.u_ddrphy_top.ddrphy_slice_top.dq0_training_release' can not be found in current view.",
+      "E: ConstraintEditor-0046: [C:/Users/YUAN/AppData/Local/Temp/mes50hp_cluster_region_loc_l6juq381/pds_prj/constraints/mes50hp_timing_template.fdc(line number: 52)] Object 'i:phy.u_ddrphy_top.ddrphy_slice_top.dq1_training_release' can not be found in current view.",
+      "E: ConstraintEditor-0046: [C:/Users/YUAN/AppData/Local/Temp/mes50hp_cluster_region_loc_l6juq381/pds_prj/constraints/mes50hp_timing_template.fdc(line number: 53)] Object 'i:phy.u_ddrphy_top.ddrphy_slice_top.dq2_training_release' can not be found in current view.",
+      "E: ConstraintEditor-0046: [C:/Users/YUAN/AppData/Local/Temp/mes50hp_cluster_region_loc_l6juq381/pds_prj/constraints/mes50hp_timing_template.fdc(line number: 54)] Object 'i:phy.u_ddrphy_top.ddrphy_slice_top.dq3_training_release' can not be found in current view.",
+      "E: ConstraintEditor-0046: [C:/Users/YUAN/AppData/Local/Temp/mes50hp_cluster_region_loc_l6juq381/pds_prj/constraints/mes50hp_timing_template.fdc(line number: 55)] Object 'i:phy.u_ddrphy_top.ddrphy_slice_top.ca0_training_release' can not be found in current view.",
+      "E: ConstraintEditor-0046: [C:/Users/YUAN/AppData/Local/Temp/mes50hp_cluster_region_loc_l6juq381/pds_prj/constraints/mes50hp_timing_template.fdc(line number: 56)] Object 'i:phy.u_ddrphy_top.ddrphy_slice_top.ca1_training_release' can not be found in current view.",
+      "E: ConstraintEditor-0046: [C:/Users/YUAN/AppData/Local/Temp/mes50hp_cluster_region_loc_l6juq381/pds_prj/constraints/mes50hp_timing_template.fdc(line number: 57)] Object 'i:phy.u_ddrphy_top.ddrphy_slice_top.ca2_training_release' can not be found in current view.",
+      "E: ConstraintEditor-0046: [C:/Users/YUAN/AppData/Local/Temp/mes50hp_cluster_region_loc_l6juq381/pds_prj/constraints/mes50hp_timing_template.fdc(line number: 58)] Object 'i:phy.u_ddrphy_top.ddrphy_slice_top.ca3_training_release' can not be found in current view."
+    ]
+  },
+  "incompatible_shared_slice": {
+    "stage": "mes50hp_cluster_prim_loc_5uizkgxf",
+    "design_status": "no routed database",
+    "errors": [
+      "E: Place-0006: The phy/u_ddrphy_top/ddrphy_slice_top/ca0_training_release/opit_0_inv cannot be placed."
+    ]
+  },
+  "post_synthesis_state_loc_at_elaboration": {
+    "stage": "mes50hp_cluster_state_hold_f7_wyfh0",
+    "design_status": "no routed database",
+    "errors": [
+      "E: ConstraintEditor-0046: [C:/Users/YUAN/AppData/Local/Temp/mes50hp_cluster_state_hold_f7_wyfh0/pds_prj/constraints/mes50hp_timing_template.fdc(line number: 43)] Object 'i:phy.u_ddrphy_top.ddrphy_reset_ctrl.state_5' can not be found in current view."
+    ]
+  },
+  "reference_gate_nominal": {
+    "verdict": "DDR_VENDOR_PASS writes=69 reads=34 known=34",
+    "leaf_checks": [],
+    "dqs_release": 3,
+    "train_release": 38
+  },
+  "reference_both_accelerated": {
+    "verdict": "DDR_VENDOR_PASS writes=69 reads=34 known=34",
+    "leaf_checks": [],
+    "dqs_release": 3,
+    "train_release": 38
+  },
+  "regional_nominal": {
+    "verdict": "DDR_VENDOR_PASS writes=69 reads=34 known=34",
+    "leaf_checks": [
+      75757
+    ],
+    "dqs_release": 3,
+    "train_release": 38
+  }
+}

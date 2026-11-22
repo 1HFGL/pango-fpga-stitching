@@ -1,0 +1,264 @@
+{
+  "top": "mes50hp_core_pnr_probe",
+  "design_status": "Some Constraints Violated.",
+  "routed_sha256": "190594dc48f7edd1a56297555e8c0487e70aa317fdc41c0e609422035baa8e29",
+  "corners": {
+    "Slow_Setup": {
+      "launch": "clk_eth_tx",
+      "capture": "rgmii_txc",
+      "slack_ns": -0.394,
+      "failing_endpoint_pairs": 5
+    },
+    "Slow_Hold": {
+      "launch": "clk_eth_tx",
+      "capture": "rgmii_txc",
+      "slack_ns": -0.405,
+      "failing_endpoint_pairs": 5
+    },
+    "Slow_Recovery": {
+      "launch": "clk_ddr_ui",
+      "capture": "clk_ctrl",
+      "slack_ns": 3.907,
+      "failing_endpoint_pairs": 0
+    },
+    "Slow_Removal": {
+      "launch": "cam_l_pclk",
+      "capture": "cam_l_pclk",
+      "slack_ns": 0.613,
+      "failing_endpoint_pairs": 0
+    },
+    "Fast_Setup": {
+      "launch": "clk_eth_tx",
+      "capture": "rgmii_txc",
+      "slack_ns": -0.255,
+      "failing_endpoint_pairs": 5
+    },
+    "Fast_Hold": {
+      "launch": "clk_eth_tx",
+      "capture": "rgmii_txc",
+      "slack_ns": -0.232,
+      "failing_endpoint_pairs": 5
+    },
+    "Fast_Recovery": {
+      "launch": "clk_ddr_ui",
+      "capture": "clk_ctrl",
+      "slack_ns": 5.681,
+      "failing_endpoint_pairs": 0
+    },
+    "Fast_Removal": {
+      "launch": "cam_l_pclk",
+      "capture": "cam_l_pclk",
+      "slack_ns": 0.464,
+      "failing_endpoint_pairs": 0
+    }
+  },
+  "same_clock": {
+    "Slow_Setup": {
+      "clock": "clk_ddr_ui",
+      "slack_ns": 0.313,
+      "failing_endpoints": 0
+    },
+    "Slow_Hold": {
+      "clock": "clk_vout",
+      "slack_ns": 0.049,
+      "failing_endpoints": 0
+    },
+    "Slow_Recovery": {
+      "clock": "clk_eth_tx",
+      "slack_ns": 5.071,
+      "failing_endpoints": 0
+    },
+    "Slow_Removal": {
+      "clock": "cam_l_pclk",
+      "slack_ns": 0.613,
+      "failing_endpoints": 0
+    },
+    "Fast_Setup": {
+      "clock": "cam_l_pclk",
+      "slack_ns": 1.228,
+      "failing_endpoints": 0
+    },
+    "Fast_Hold": {
+      "clock": "clk_vout",
+      "slack_ns": 0.033,
+      "failing_endpoints": 0
+    },
+    "Fast_Recovery": {
+      "clock": "clk_eth_tx",
+      "slack_ns": 5.876,
+      "failing_endpoints": 0
+    },
+    "Fast_Removal": {
+      "clock": "cam_l_pclk",
+      "slack_ns": 0.464,
+      "failing_endpoints": 0
+    }
+  },
+  "excluding_rgmii_output": {
+    "Slow_Setup": {
+      "launch": "clk_ddr_ui",
+      "capture": "clk_ddr_ui",
+      "slack_ns": 0.313,
+      "failing_endpoint_pairs": 0
+    },
+    "Slow_Hold": {
+      "launch": "clk_vout",
+      "capture": "clk_vout",
+      "slack_ns": 0.049,
+      "failing_endpoint_pairs": 0
+    },
+    "Slow_Recovery": {
+      "launch": "clk_ddr_ui",
+      "capture": "clk_ctrl",
+      "slack_ns": 3.907,
+      "failing_endpoint_pairs": 0
+    },
+    "Slow_Removal": {
+      "launch": "cam_l_pclk",
+      "capture": "cam_l_pclk",
+      "slack_ns": 0.613,
+      "failing_endpoint_pairs": 0
+    },
+    "Fast_Setup": {
+      "launch": "clk_ctrl",
+      "capture": "clk_ddr_ui",
+      "slack_ns": 0.405,
+      "failing_endpoint_pairs": 0
+    },
+    "Fast_Hold": {
+      "launch": "clk_vout",
+      "capture": "clk_vout",
+      "slack_ns": 0.033,
+      "failing_endpoint_pairs": 0
+    },
+    "Fast_Recovery": {
+      "launch": "clk_ddr_ui",
+      "capture": "clk_ctrl",
+      "slack_ns": 5.681,
+      "failing_endpoint_pairs": 0
+    },
+    "Fast_Removal": {
+      "launch": "cam_l_pclk",
+      "capture": "cam_l_pclk",
+      "slack_ns": 0.464,
+      "failing_endpoint_pairs": 0
+    }
+  },
+  "utilization": {
+    "APM": 43.5,
+    "DRM": 59.5,
+    "IO": 88.0,
+    "PLL": 4.0,
+    "FF": 11357,
+    "LUT": 12179
+  },
+  "unconstrained_ports": [
+    "cam_l_rst_n",
+    "cam_l_scl",
+    "cam_l_sda",
+    "cam_r_rst_n",
+    "cam_r_scl",
+    "cam_r_sda",
+    "eth_rst_n",
+    "hdmi_i2c_scl",
+    "hdmi_i2c_sda",
+    "hdmi_rst_n",
+    "key_n[0]",
+    "key_n[1]",
+    "key_n[2]",
+    "led[0]",
+    "led[1]",
+    "led[2]",
+    "led[3]",
+    "led[4]",
+    "led[5]",
+    "led[6]",
+    "led[7]",
+    "option_key_n[0]",
+    "option_key_n[1]",
+    "option_key_n[2]",
+    "option_key_n[3]",
+    "region_pin[0]",
+    "region_pin[1]",
+    "region_pin[2]",
+    "sys_rst_n",
+    "uart_rx",
+    "uart_tx"
+  ],
+  "missing_external_delay_counts": {
+    "input": 12,
+    "output": 22,
+    "both": 3
+  },
+  "clocks_without_endpoints": [
+    "clk_eth_tx90"
+  ],
+  "minimum_pulse_width": {
+    "Slow": {
+      "clock": "ddr_ioclk0",
+      "slack_ns": 0.522,
+      "failing_endpoints": 0,
+      "checked_endpoints": 11172
+    },
+    "Fast": {
+      "clock": "ddr_ioclk0",
+      "slack_ns": 0.668,
+      "failing_endpoints": 0,
+      "checked_endpoints": 11172
+    }
+  },
+  "shared_ddr_dedicated_route": true,
+  "timing_groups": [
+    [
+      "clk_50m",
+      "clk_ctrl",
+      "clk_cam24",
+      "clk_ddr_ui",
+      "ddr_ioclk0",
+      "ddr_ioclk1",
+      "ddr_ioclk2",
+      "ddr_gate_clk"
+    ],
+    [
+      "clk_vout",
+      "hdmi_pclk"
+    ],
+    [
+      "clk_eth_tx",
+      "clk_eth_tx90",
+      "rgmii_txc"
+    ],
+    [
+      "cam_l_pclk"
+    ],
+    [
+      "cam_r_pclk"
+    ]
+  ],
+  "video_ram_inference": {
+    "strip_drm18k_per_eye": {
+      "l": 20,
+      "r": 20
+    },
+    "dp_primitives_per_memory": {
+      "cell_energy": {
+        "GTP_DRM9K": 1
+      },
+      "cost": {
+        "GTP_DRM9K": 1
+      },
+      "cost_1": {
+        "GTP_DRM9K": 1
+      },
+      "predecessor": {
+        "GTP_DRM18K": 4
+      },
+      "seam": {
+        "GTP_DRM9K": 1
+      },
+      "upper": {
+        "GTP_DRM9K": 1
+      }
+    }
+  }
+}

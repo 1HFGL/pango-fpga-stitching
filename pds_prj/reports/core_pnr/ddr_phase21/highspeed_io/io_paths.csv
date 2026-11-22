@@ -1,0 +1,229 @@
+port,capture_edge,check,corner,launch_clock,launch_edge,capture_clock,shared_rgmii_clock_buffer,data_ball,clock_port,clock_ball,external_fdc_ns,slack_ns,startpoint,endpoint,report
+cam_l_data[0],rising,setup,slow,cam_l_pclk,falling,cam_l_pclk,,V11,cam_l_pclk,T12,9.000,3.638,cam_l_data[0] (port),core/u_dvp_l/high_byte[0]/opit_0_inv/D,paths/cam_l_data[0].rtr
+cam_l_data[0],rising,setup,fast,cam_l_pclk,falling,cam_l_pclk,,V11,cam_l_pclk,T12,9.000,2.414,cam_l_data[0] (port),core/u_dvp_l/high_byte[0]/opit_0_inv/D,paths/cam_l_data[0].rtr
+cam_l_data[0],rising,hold,slow,cam_l_pclk,falling,cam_l_pclk,,V11,cam_l_pclk,T12,-5.000,1.208,cam_l_data[0] (port),core/u_dvp_l/rx_pix_rgb565[0]/opit_0_inv/D,paths/cam_l_data[0].rtr
+cam_l_data[0],rising,hold,fast,cam_l_pclk,falling,cam_l_pclk,,V11,cam_l_pclk,T12,-5.000,2.802,cam_l_data[0] (port),core/u_dvp_l/rx_pix_rgb565[0]/opit_0_inv/D,paths/cam_l_data[0].rtr
+cam_l_data[1],rising,setup,slow,cam_l_pclk,falling,cam_l_pclk,,Y10,cam_l_pclk,T12,9.000,3.588,cam_l_data[1] (port),core/u_dvp_l/rx_pix_rgb565[1]/opit_0_inv/D,paths/cam_l_data[1].rtr
+cam_l_data[1],rising,setup,fast,cam_l_pclk,falling,cam_l_pclk,,Y10,cam_l_pclk,T12,9.000,2.381,cam_l_data[1] (port),core/u_dvp_l/rx_pix_rgb565[1]/opit_0_inv/D,paths/cam_l_data[1].rtr
+cam_l_data[1],rising,hold,slow,cam_l_pclk,falling,cam_l_pclk,,Y10,cam_l_pclk,T12,-5.000,1.311,cam_l_data[1] (port),core/u_dvp_l/high_byte[1]/opit_0_inv/D,paths/cam_l_data[1].rtr
+cam_l_data[1],rising,hold,fast,cam_l_pclk,falling,cam_l_pclk,,Y10,cam_l_pclk,T12,-5.000,2.863,cam_l_data[1] (port),core/u_dvp_l/high_byte[1]/opit_0_inv/D,paths/cam_l_data[1].rtr
+cam_l_data[2],rising,setup,slow,cam_l_pclk,falling,cam_l_pclk,,T11,cam_l_pclk,T12,9.000,3.537,cam_l_data[2] (port),core/u_dvp_l/rx_pix_rgb565[2]/opit_0_inv/D,paths/cam_l_data[2].rtr
+cam_l_data[2],rising,setup,fast,cam_l_pclk,falling,cam_l_pclk,,T11,cam_l_pclk,T12,9.000,2.335,cam_l_data[2] (port),core/u_dvp_l/rx_pix_rgb565[2]/opit_0_inv/D,paths/cam_l_data[2].rtr
+cam_l_data[2],rising,hold,slow,cam_l_pclk,falling,cam_l_pclk,,T11,cam_l_pclk,T12,-5.000,1.263,cam_l_data[2] (port),core/u_dvp_l/high_byte[2]/opit_0_inv/D,paths/cam_l_data[2].rtr
+cam_l_data[2],rising,hold,fast,cam_l_pclk,falling,cam_l_pclk,,T11,cam_l_pclk,T12,-5.000,2.848,cam_l_data[2] (port),core/u_dvp_l/high_byte[2]/opit_0_inv/D,paths/cam_l_data[2].rtr
+cam_l_data[3],rising,setup,slow,cam_l_pclk,falling,cam_l_pclk,,R11,cam_l_pclk,T12,9.000,3.713,cam_l_data[3] (port),core/u_dvp_l/rx_pix_rgb565[3]/opit_0_inv/D,paths/cam_l_data[3].rtr
+cam_l_data[3],rising,setup,fast,cam_l_pclk,falling,cam_l_pclk,,R11,cam_l_pclk,T12,9.000,2.450,cam_l_data[3] (port),core/u_dvp_l/rx_pix_rgb565[3]/opit_0_inv/D,paths/cam_l_data[3].rtr
+cam_l_data[3],rising,hold,slow,cam_l_pclk,falling,cam_l_pclk,,R11,cam_l_pclk,T12,-5.000,1.285,cam_l_data[3] (port),core/u_dvp_l/high_byte[3]/opit_0_inv/D,paths/cam_l_data[3].rtr
+cam_l_data[3],rising,hold,fast,cam_l_pclk,falling,cam_l_pclk,,R11,cam_l_pclk,T12,-5.000,2.857,cam_l_data[3] (port),core/u_dvp_l/high_byte[3]/opit_0_inv/D,paths/cam_l_data[3].rtr
+cam_l_data[4],rising,setup,slow,cam_l_pclk,falling,cam_l_pclk,,W11,cam_l_pclk,T12,9.000,3.926,cam_l_data[4] (port),core/u_dvp_l/rx_pix_rgb565[4]/opit_0_inv/D,paths/cam_l_data[4].rtr
+cam_l_data[4],rising,setup,fast,cam_l_pclk,falling,cam_l_pclk,,W11,cam_l_pclk,T12,9.000,2.630,cam_l_data[4] (port),core/u_dvp_l/rx_pix_rgb565[4]/opit_0_inv/D,paths/cam_l_data[4].rtr
+cam_l_data[4],rising,hold,slow,cam_l_pclk,falling,cam_l_pclk,,W11,cam_l_pclk,T12,-5.000,1.062,cam_l_data[4] (port),core/u_dvp_l/high_byte[4]/opit_0_inv/D,paths/cam_l_data[4].rtr
+cam_l_data[4],rising,hold,fast,cam_l_pclk,falling,cam_l_pclk,,W11,cam_l_pclk,T12,-5.000,2.704,cam_l_data[4] (port),core/u_dvp_l/high_byte[4]/opit_0_inv/D,paths/cam_l_data[4].rtr
+cam_l_data[5],rising,setup,slow,cam_l_pclk,falling,cam_l_pclk,,AB11,cam_l_pclk,T12,9.000,3.968,cam_l_data[5] (port),core/u_dvp_l/rx_pix_rgb565[5]/opit_0_inv/D,paths/cam_l_data[5].rtr
+cam_l_data[5],rising,setup,fast,cam_l_pclk,falling,cam_l_pclk,,AB11,cam_l_pclk,T12,9.000,2.647,cam_l_data[5] (port),core/u_dvp_l/rx_pix_rgb565[5]/opit_0_inv/D,paths/cam_l_data[5].rtr
+cam_l_data[5],rising,hold,slow,cam_l_pclk,falling,cam_l_pclk,,AB11,cam_l_pclk,T12,-5.000,0.929,cam_l_data[5] (port),core/u_dvp_l/high_byte[5]/opit_0_inv/D,paths/cam_l_data[5].rtr
+cam_l_data[5],rising,hold,fast,cam_l_pclk,falling,cam_l_pclk,,AB11,cam_l_pclk,T12,-5.000,2.629,cam_l_data[5] (port),core/u_dvp_l/high_byte[5]/opit_0_inv/D,paths/cam_l_data[5].rtr
+cam_l_data[6],rising,setup,slow,cam_l_pclk,falling,cam_l_pclk,,AA10,cam_l_pclk,T12,9.000,3.842,cam_l_data[6] (port),core/u_dvp_l/high_byte[6]/opit_0_inv/D,paths/cam_l_data[6].rtr
+cam_l_data[6],rising,setup,fast,cam_l_pclk,falling,cam_l_pclk,,AA10,cam_l_pclk,T12,9.000,2.561,cam_l_data[6] (port),core/u_dvp_l/high_byte[6]/opit_0_inv/D,paths/cam_l_data[6].rtr
+cam_l_data[6],rising,hold,slow,cam_l_pclk,falling,cam_l_pclk,,AA10,cam_l_pclk,T12,-5.000,1.064,cam_l_data[6] (port),core/u_dvp_l/rx_pix_rgb565[6]/opit_0_inv/D,paths/cam_l_data[6].rtr
+cam_l_data[6],rising,hold,fast,cam_l_pclk,falling,cam_l_pclk,,AA10,cam_l_pclk,T12,-5.000,2.708,cam_l_data[6] (port),core/u_dvp_l/rx_pix_rgb565[6]/opit_0_inv/D,paths/cam_l_data[6].rtr
+cam_l_data[7],rising,setup,slow,cam_l_pclk,falling,cam_l_pclk,,AB13,cam_l_pclk,T12,9.000,3.758,cam_l_data[7] (port),core/u_dvp_l/high_byte[7]/opit_0_inv/D,paths/cam_l_data[7].rtr
+cam_l_data[7],rising,setup,fast,cam_l_pclk,falling,cam_l_pclk,,AB13,cam_l_pclk,T12,9.000,2.484,cam_l_data[7] (port),core/u_dvp_l/high_byte[7]/opit_0_inv/D,paths/cam_l_data[7].rtr
+cam_l_data[7],rising,hold,slow,cam_l_pclk,falling,cam_l_pclk,,AB13,cam_l_pclk,T12,-5.000,1.198,cam_l_data[7] (port),core/u_dvp_l/rx_pix_rgb565[7]/opit_0_inv/D,paths/cam_l_data[7].rtr
+cam_l_data[7],rising,hold,fast,cam_l_pclk,falling,cam_l_pclk,,AB13,cam_l_pclk,T12,-5.000,2.795,cam_l_data[7] (port),core/u_dvp_l/rx_pix_rgb565[7]/opit_0_inv/D,paths/cam_l_data[7].rtr
+cam_l_href,rising,setup,slow,cam_l_pclk,falling,cam_l_pclk,,AB10,cam_l_pclk,T12,9.000,2.690,cam_l_href (port),core/u_dvp_l/count[1]/opit_0_inv_L5Q_perm/CE,paths/cam_l_href.rtr
+cam_l_href,rising,setup,fast,cam_l_pclk,falling,cam_l_pclk,,AB10,cam_l_pclk,T12,9.000,1.689,cam_l_href (port),core/u_dvp_l/count[1]/opit_0_inv_L5Q_perm/CE,paths/cam_l_href.rtr
+cam_l_href,rising,hold,slow,cam_l_pclk,falling,cam_l_pclk,,AB10,cam_l_pclk,T12,-5.000,1.057,cam_l_href (port),core/u_dvp_l/href_d/opit_0_inv/D,paths/cam_l_href.rtr
+cam_l_href,rising,hold,fast,cam_l_pclk,falling,cam_l_pclk,,AB10,cam_l_pclk,T12,-5.000,2.697,cam_l_href (port),core/u_dvp_l/href_d/opit_0_inv/D,paths/cam_l_href.rtr
+cam_l_vsync,rising,setup,slow,cam_l_pclk,falling,cam_l_pclk,,U12,cam_l_pclk,T12,9.000,2.018,cam_l_vsync (port),core/u_dvp_l/drop_hold[0]/opit_0_inv_L5Q_perm/CE,paths/cam_l_vsync.rtr
+cam_l_vsync,rising,setup,fast,cam_l_pclk,falling,cam_l_pclk,,U12,cam_l_pclk,T12,9.000,1.228,cam_l_vsync (port),core/u_dvp_l/col[0]/opit_0_inv_L5Q_perm/CE,paths/cam_l_vsync.rtr
+cam_l_vsync,rising,hold,slow,cam_l_pclk,falling,cam_l_pclk,,U12,cam_l_pclk,T12,-5.000,0.967,cam_l_vsync (port),core/u_dvp_l/vs_d/opit_0_inv/D,paths/cam_l_vsync.rtr
+cam_l_vsync,rising,hold,fast,cam_l_pclk,falling,cam_l_pclk,,U12,cam_l_pclk,T12,-5.000,2.647,cam_l_vsync (port),core/u_dvp_l/vs_d/opit_0_inv/D,paths/cam_l_vsync.rtr
+cam_r_data[0],rising,setup,slow,cam_r_pclk,falling,cam_r_pclk,,Y6,cam_r_pclk,W6,9.000,4.366,cam_r_data[0] (port),core/u_dvp_r/rx_pix_rgb565[0]/opit_0_inv/D,paths/cam_r_data[0].rtr
+cam_r_data[0],rising,setup,fast,cam_r_pclk,falling,cam_r_pclk,,Y6,cam_r_pclk,W6,9.000,3.032,cam_r_data[0] (port),core/u_dvp_r/rx_pix_rgb565[0]/opit_0_inv/D,paths/cam_r_data[0].rtr
+cam_r_data[0],rising,hold,slow,cam_r_pclk,falling,cam_r_pclk,,Y6,cam_r_pclk,W6,-5.000,0.310,cam_r_data[0] (port),core/u_dvp_r/high_byte[0]/opit_0_inv/D,paths/cam_r_data[0].rtr
+cam_r_data[0],rising,hold,fast,cam_r_pclk,falling,cam_r_pclk,,Y6,cam_r_pclk,W6,-5.000,2.150,cam_r_data[0] (port),core/u_dvp_r/high_byte[0]/opit_0_inv/D,paths/cam_r_data[0].rtr
+cam_r_data[1],rising,setup,slow,cam_r_pclk,falling,cam_r_pclk,,U8,cam_r_pclk,W6,9.000,4.035,cam_r_data[1] (port),core/u_dvp_r/rx_pix_rgb565[1]/opit_0_inv/D,paths/cam_r_data[1].rtr
+cam_r_data[1],rising,setup,fast,cam_r_pclk,falling,cam_r_pclk,,U8,cam_r_pclk,W6,9.000,2.788,cam_r_data[1] (port),core/u_dvp_r/rx_pix_rgb565[1]/opit_0_inv/D,paths/cam_r_data[1].rtr
+cam_r_data[1],rising,hold,slow,cam_r_pclk,falling,cam_r_pclk,,U8,cam_r_pclk,W6,-5.000,0.481,cam_r_data[1] (port),core/u_dvp_r/high_byte[1]/opit_0_inv/D,paths/cam_r_data[1].rtr
+cam_r_data[1],rising,hold,fast,cam_r_pclk,falling,cam_r_pclk,,U8,cam_r_pclk,W6,-5.000,2.265,cam_r_data[1] (port),core/u_dvp_r/high_byte[1]/opit_0_inv/D,paths/cam_r_data[1].rtr
+cam_r_data[2],rising,setup,slow,cam_r_pclk,falling,cam_r_pclk,,T8,cam_r_pclk,W6,9.000,4.334,cam_r_data[2] (port),core/u_dvp_r/high_byte[2]/opit_0_inv/D,paths/cam_r_data[2].rtr
+cam_r_data[2],rising,setup,fast,cam_r_pclk,falling,cam_r_pclk,,T8,cam_r_pclk,W6,9.000,2.998,cam_r_data[2] (port),core/u_dvp_r/high_byte[2]/opit_0_inv/D,paths/cam_r_data[2].rtr
+cam_r_data[2],rising,hold,slow,cam_r_pclk,falling,cam_r_pclk,,T8,cam_r_pclk,W6,-5.000,0.333,cam_r_data[2] (port),core/u_dvp_r/rx_pix_rgb565[2]/opit_0_inv/D,paths/cam_r_data[2].rtr
+cam_r_data[2],rising,hold,fast,cam_r_pclk,falling,cam_r_pclk,,T8,cam_r_pclk,W6,-5.000,2.183,cam_r_data[2] (port),core/u_dvp_r/rx_pix_rgb565[2]/opit_0_inv/D,paths/cam_r_data[2].rtr
+cam_r_data[3],rising,setup,slow,cam_r_pclk,falling,cam_r_pclk,,U9,cam_r_pclk,W6,9.000,3.985,cam_r_data[3] (port),core/u_dvp_r/rx_pix_rgb565[3]/opit_0_inv/D,paths/cam_r_data[3].rtr
+cam_r_data[3],rising,setup,fast,cam_r_pclk,falling,cam_r_pclk,,U9,cam_r_pclk,W6,9.000,2.773,cam_r_data[3] (port),core/u_dvp_r/rx_pix_rgb565[3]/opit_0_inv/D,paths/cam_r_data[3].rtr
+cam_r_data[3],rising,hold,slow,cam_r_pclk,falling,cam_r_pclk,,U9,cam_r_pclk,W6,-5.000,0.570,cam_r_data[3] (port),core/u_dvp_r/high_byte[3]/opit_0_inv/D,paths/cam_r_data[3].rtr
+cam_r_data[3],rising,hold,fast,cam_r_pclk,falling,cam_r_pclk,,U9,cam_r_pclk,W6,-5.000,2.333,cam_r_data[3] (port),core/u_dvp_r/high_byte[3]/opit_0_inv/D,paths/cam_r_data[3].rtr
+cam_r_data[4],rising,setup,slow,cam_r_pclk,falling,cam_r_pclk,,W8,cam_r_pclk,W6,9.000,4.222,cam_r_data[4] (port),core/u_dvp_r/high_byte[4]/opit_0_inv/D,paths/cam_r_data[4].rtr
+cam_r_data[4],rising,setup,fast,cam_r_pclk,falling,cam_r_pclk,,W8,cam_r_pclk,W6,9.000,2.919,cam_r_data[4] (port),core/u_dvp_r/high_byte[4]/opit_0_inv/D,paths/cam_r_data[4].rtr
+cam_r_data[4],rising,hold,slow,cam_r_pclk,falling,cam_r_pclk,,W8,cam_r_pclk,W6,-5.000,0.389,cam_r_data[4] (port),core/u_dvp_r/rx_pix_rgb565[4]/opit_0_inv/D,paths/cam_r_data[4].rtr
+cam_r_data[4],rising,hold,fast,cam_r_pclk,falling,cam_r_pclk,,W8,cam_r_pclk,W6,-5.000,2.208,cam_r_data[4] (port),core/u_dvp_r/rx_pix_rgb565[4]/opit_0_inv/D,paths/cam_r_data[4].rtr
+cam_r_data[5],rising,setup,slow,cam_r_pclk,falling,cam_r_pclk,,AB8,cam_r_pclk,W6,9.000,3.545,cam_r_data[5] (port),core/u_dvp_r/high_byte[5]/opit_0_inv/D,paths/cam_r_data[5].rtr
+cam_r_data[5],rising,setup,fast,cam_r_pclk,falling,cam_r_pclk,,AB8,cam_r_pclk,W6,9.000,2.422,cam_r_data[5] (port),core/u_dvp_r/high_byte[5]/opit_0_inv/D,paths/cam_r_data[5].rtr
+cam_r_data[5],rising,hold,slow,cam_r_pclk,falling,cam_r_pclk,,AB8,cam_r_pclk,W6,-5.000,0.939,cam_r_data[5] (port),core/u_dvp_r/rx_pix_rgb565[5]/opit_0_inv/D,paths/cam_r_data[5].rtr
+cam_r_data[5],rising,hold,fast,cam_r_pclk,falling,cam_r_pclk,,AB8,cam_r_pclk,W6,-5.000,2.591,cam_r_data[5] (port),core/u_dvp_r/rx_pix_rgb565[5]/opit_0_inv/D,paths/cam_r_data[5].rtr
+cam_r_data[6],rising,setup,slow,cam_r_pclk,falling,cam_r_pclk,,Y9,cam_r_pclk,W6,9.000,3.533,cam_r_data[6] (port),core/u_dvp_r/rx_pix_rgb565[6]/opit_0_inv/D,paths/cam_r_data[6].rtr
+cam_r_data[6],rising,setup,fast,cam_r_pclk,falling,cam_r_pclk,,Y9,cam_r_pclk,W6,9.000,2.428,cam_r_data[6] (port),core/u_dvp_r/rx_pix_rgb565[6]/opit_0_inv/D,paths/cam_r_data[6].rtr
+cam_r_data[6],rising,hold,slow,cam_r_pclk,falling,cam_r_pclk,,Y9,cam_r_pclk,W6,-5.000,0.784,cam_r_data[6] (port),core/u_dvp_r/high_byte[6]/opit_0_inv/D,paths/cam_r_data[6].rtr
+cam_r_data[6],rising,hold,fast,cam_r_pclk,falling,cam_r_pclk,,Y9,cam_r_pclk,W6,-5.000,2.490,cam_r_data[6] (port),core/u_dvp_r/high_byte[6]/opit_0_inv/D,paths/cam_r_data[6].rtr
+cam_r_data[7],rising,setup,slow,cam_r_pclk,falling,cam_r_pclk,,AB9,cam_r_pclk,W6,9.000,3.515,cam_r_data[7] (port),core/u_dvp_r/rx_pix_rgb565[7]/opit_0_inv/D,paths/cam_r_data[7].rtr
+cam_r_data[7],rising,setup,fast,cam_r_pclk,falling,cam_r_pclk,,AB9,cam_r_pclk,W6,9.000,2.395,cam_r_data[7] (port),core/u_dvp_r/rx_pix_rgb565[7]/opit_0_inv/D,paths/cam_r_data[7].rtr
+cam_r_data[7],rising,hold,slow,cam_r_pclk,falling,cam_r_pclk,,AB9,cam_r_pclk,W6,-5.000,0.881,cam_r_data[7] (port),core/u_dvp_r/high_byte[7]/opit_0_inv/D,paths/cam_r_data[7].rtr
+cam_r_data[7],rising,hold,fast,cam_r_pclk,falling,cam_r_pclk,,AB9,cam_r_pclk,W6,-5.000,2.555,cam_r_data[7] (port),core/u_dvp_r/high_byte[7]/opit_0_inv/D,paths/cam_r_data[7].rtr
+cam_r_href,rising,setup,slow,cam_r_pclk,falling,cam_r_pclk,,AB5,cam_r_pclk,W6,9.000,3.090,cam_r_href (port),core/u_dvp_r/col[4]/opit_0_inv_L5Q_perm/CE,paths/cam_r_href.rtr
+cam_r_href,rising,setup,fast,cam_r_pclk,falling,cam_r_pclk,,AB5,cam_r_pclk,W6,9.000,2.080,cam_r_href (port),core/u_dvp_r/col[4]/opit_0_inv_L5Q_perm/CE,paths/cam_r_href.rtr
+cam_r_href,rising,hold,slow,cam_r_pclk,falling,cam_r_pclk,,AB5,cam_r_pclk,W6,-5.000,0.394,cam_r_href (port),core/u_dvp_r/half_byte/opit_0_inv_MUX4TO1Q/S1,paths/cam_r_href.rtr
+cam_r_href,rising,hold,fast,cam_r_pclk,falling,cam_r_pclk,,AB5,cam_r_pclk,W6,-5.000,2.231,cam_r_href (port),core/u_dvp_r/half_byte/opit_0_inv_MUX4TO1Q/S1,paths/cam_r_href.rtr
+cam_r_vsync,rising,setup,slow,cam_r_pclk,falling,cam_r_pclk,,Y5,cam_r_pclk,W6,9.000,2.460,cam_r_vsync (port),core/u_dvp_r/col[4]/opit_0_inv_L5Q_perm/CE,paths/cam_r_vsync.rtr
+cam_r_vsync,rising,setup,fast,cam_r_pclk,falling,cam_r_pclk,,Y5,cam_r_pclk,W6,9.000,1.618,cam_r_vsync (port),core/u_dvp_r/skipped[0]/opit_0_inv_L5Q_perm/CE,paths/cam_r_vsync.rtr
+cam_r_vsync,rising,hold,slow,cam_r_pclk,falling,cam_r_pclk,,Y5,cam_r_pclk,W6,-5.000,0.379,cam_r_vsync (port),core/u_dvp_r/vs_d/opit_0_inv/D,paths/cam_r_vsync.rtr
+cam_r_vsync,rising,hold,fast,cam_r_pclk,falling,cam_r_pclk,,Y5,cam_r_pclk,W6,-5.000,2.212,cam_r_vsync (port),core/u_dvp_r/vs_d/opit_0_inv/D,paths/cam_r_vsync.rtr
+hdmi_rgb[0],rising,setup,slow,clk_vout,rising,hdmi_pclk,,V21,hdmi_pclk,M22,0.879,7.055,core/u_hdmi_tx_packer/hdmi_rgb[0]/opit_0_inv_MUX4TO1Q/CLK,hdmi_rgb[0] (port),paths/outputs.rtr
+hdmi_rgb[0],rising,setup,fast,clk_vout,rising,hdmi_pclk,,V21,hdmi_pclk,M22,0.879,7.740,core/u_hdmi_tx_packer/hdmi_rgb[0]/opit_0_inv_MUX4TO1Q/CLK,hdmi_rgb[0] (port),paths/outputs.rtr
+hdmi_rgb[0],rising,hold,slow,clk_vout,rising,hdmi_pclk,,V21,hdmi_pclk,M22,-0.220,10.204,core/u_hdmi_tx_packer/hdmi_rgb[0]/opit_0_inv_MUX4TO1Q/CLK,hdmi_rgb[0] (port),paths/outputs.rtr
+hdmi_rgb[0],rising,hold,fast,clk_vout,rising,hdmi_pclk,,V21,hdmi_pclk,M22,-0.220,10.018,core/u_hdmi_tx_packer/hdmi_rgb[0]/opit_0_inv_MUX4TO1Q/CLK,hdmi_rgb[0] (port),paths/outputs.rtr
+hdmi_rgb[1],rising,setup,slow,clk_vout,rising,hdmi_pclk,,V22,hdmi_pclk,M22,0.879,7.084,core/u_hdmi_tx_packer/hdmi_rgb[1]/opit_0_inv_MUX4TO1Q/CLK,hdmi_rgb[1] (port),paths/outputs.rtr
+hdmi_rgb[1],rising,setup,fast,clk_vout,rising,hdmi_pclk,,V22,hdmi_pclk,M22,0.879,7.801,core/u_hdmi_tx_packer/hdmi_rgb[1]/opit_0_inv_MUX4TO1Q/CLK,hdmi_rgb[1] (port),paths/outputs.rtr
+hdmi_rgb[1],rising,hold,slow,clk_vout,rising,hdmi_pclk,,V22,hdmi_pclk,M22,-0.220,10.166,core/u_hdmi_tx_packer/hdmi_rgb[1]/opit_0_inv_MUX4TO1Q/CLK,hdmi_rgb[1] (port),paths/outputs.rtr
+hdmi_rgb[1],rising,hold,fast,clk_vout,rising,hdmi_pclk,,V22,hdmi_pclk,M22,-0.220,9.985,core/u_hdmi_tx_packer/hdmi_rgb[1]/opit_0_inv_MUX4TO1Q/CLK,hdmi_rgb[1] (port),paths/outputs.rtr
+hdmi_rgb[2],rising,setup,slow,clk_vout,rising,hdmi_pclk,,T21,hdmi_pclk,M22,0.879,7.149,core/u_hdmi_tx_packer/hdmi_rgb[2]/opit_0_inv_MUX4TO1Q/CLK,hdmi_rgb[2] (port),paths/outputs.rtr
+hdmi_rgb[2],rising,setup,fast,clk_vout,rising,hdmi_pclk,,T21,hdmi_pclk,M22,0.879,7.833,core/u_hdmi_tx_packer/hdmi_rgb[2]/opit_0_inv_MUX4TO1Q/CLK,hdmi_rgb[2] (port),paths/outputs.rtr
+hdmi_rgb[2],rising,hold,slow,clk_vout,rising,hdmi_pclk,,T21,hdmi_pclk,M22,-0.220,10.070,core/u_hdmi_tx_packer/hdmi_rgb[2]/opit_0_inv_MUX4TO1Q/CLK,hdmi_rgb[2] (port),paths/outputs.rtr
+hdmi_rgb[2],rising,hold,fast,clk_vout,rising,hdmi_pclk,,T21,hdmi_pclk,M22,-0.220,9.902,core/u_hdmi_tx_packer/hdmi_rgb[2]/opit_0_inv_MUX4TO1Q/CLK,hdmi_rgb[2] (port),paths/outputs.rtr
+hdmi_rgb[3],rising,setup,slow,clk_vout,rising,hdmi_pclk,,T22,hdmi_pclk,M22,0.879,7.299,core/u_hdmi_tx_packer/hdmi_rgb[3]/opit_0_inv_MUX4TO1Q/CLK,hdmi_rgb[3] (port),paths/outputs.rtr
+hdmi_rgb[3],rising,setup,fast,clk_vout,rising,hdmi_pclk,,T22,hdmi_pclk,M22,0.879,7.931,core/u_hdmi_tx_packer/hdmi_rgb[3]/opit_0_inv_MUX4TO1Q/CLK,hdmi_rgb[3] (port),paths/outputs.rtr
+hdmi_rgb[3],rising,hold,slow,clk_vout,rising,hdmi_pclk,,T22,hdmi_pclk,M22,-0.220,9.954,core/u_hdmi_tx_packer/hdmi_rgb[3]/opit_0_inv_MUX4TO1Q/CLK,hdmi_rgb[3] (port),paths/outputs.rtr
+hdmi_rgb[3],rising,hold,fast,clk_vout,rising,hdmi_pclk,,T22,hdmi_pclk,M22,-0.220,9.852,core/u_hdmi_tx_packer/hdmi_rgb[3]/opit_0_inv_MUX4TO1Q/CLK,hdmi_rgb[3] (port),paths/outputs.rtr
+hdmi_rgb[4],rising,setup,slow,clk_vout,rising,hdmi_pclk,,R20,hdmi_pclk,M22,0.879,7.266,core/u_hdmi_tx_packer/hdmi_rgb[4]/opit_0_inv_MUX4TO1Q/CLK,hdmi_rgb[4] (port),paths/outputs.rtr
+hdmi_rgb[4],rising,setup,fast,clk_vout,rising,hdmi_pclk,,R20,hdmi_pclk,M22,0.879,7.899,core/u_hdmi_tx_packer/hdmi_rgb[4]/opit_0_inv_MUX4TO1Q/CLK,hdmi_rgb[4] (port),paths/outputs.rtr
+hdmi_rgb[4],rising,hold,slow,clk_vout,rising,hdmi_pclk,,R20,hdmi_pclk,M22,-0.220,9.982,core/u_hdmi_tx_packer/hdmi_rgb[4]/opit_0_inv_MUX4TO1Q/CLK,hdmi_rgb[4] (port),paths/outputs.rtr
+hdmi_rgb[4],rising,hold,fast,clk_vout,rising,hdmi_pclk,,R20,hdmi_pclk,M22,-0.220,9.857,core/u_hdmi_tx_packer/hdmi_rgb[4]/opit_0_inv_MUX4TO1Q/CLK,hdmi_rgb[4] (port),paths/outputs.rtr
+hdmi_rgb[5],rising,setup,slow,clk_vout,rising,hdmi_pclk,,R22,hdmi_pclk,M22,0.879,7.322,core/u_hdmi_tx_packer/hdmi_rgb[5]/opit_0_inv_MUX4TO1Q/CLK,hdmi_rgb[5] (port),paths/outputs.rtr
+hdmi_rgb[5],rising,setup,fast,clk_vout,rising,hdmi_pclk,,R22,hdmi_pclk,M22,0.879,7.950,core/u_hdmi_tx_packer/hdmi_rgb[5]/opit_0_inv_MUX4TO1Q/CLK,hdmi_rgb[5] (port),paths/outputs.rtr
+hdmi_rgb[5],rising,hold,slow,clk_vout,rising,hdmi_pclk,,R22,hdmi_pclk,M22,-0.220,9.958,core/u_hdmi_tx_packer/hdmi_rgb[5]/opit_0_inv_MUX4TO1Q/CLK,hdmi_rgb[5] (port),paths/outputs.rtr
+hdmi_rgb[5],rising,hold,fast,clk_vout,rising,hdmi_pclk,,R22,hdmi_pclk,M22,-0.220,9.861,core/u_hdmi_tx_packer/hdmi_rgb[5]/opit_0_inv_MUX4TO1Q/CLK,hdmi_rgb[5] (port),paths/outputs.rtr
+hdmi_rgb[6],rising,setup,slow,clk_vout,rising,hdmi_pclk,,R19,hdmi_pclk,M22,0.879,7.889,core/u_hdmi_tx_packer/hdmi_rgb[6]/opit_0_inv_MUX4TO1Q/CLK,hdmi_rgb[6] (port),paths/outputs.rtr
+hdmi_rgb[6],rising,setup,fast,clk_vout,rising,hdmi_pclk,,R19,hdmi_pclk,M22,0.879,8.668,core/u_hdmi_tx_packer/hdmi_rgb[6]/opit_0_inv_MUX4TO1Q/CLK,hdmi_rgb[6] (port),paths/outputs.rtr
+hdmi_rgb[6],rising,hold,slow,clk_vout,rising,hdmi_pclk,,R19,hdmi_pclk,M22,-0.220,9.502,core/u_hdmi_tx_packer/hdmi_rgb[6]/opit_0_inv_MUX4TO1Q/CLK,hdmi_rgb[6] (port),paths/outputs.rtr
+hdmi_rgb[6],rising,hold,fast,clk_vout,rising,hdmi_pclk,,R19,hdmi_pclk,M22,-0.220,9.283,core/u_hdmi_tx_packer/hdmi_rgb[6]/opit_0_inv_MUX4TO1Q/CLK,hdmi_rgb[6] (port),paths/outputs.rtr
+hdmi_rgb[7],rising,setup,slow,clk_vout,rising,hdmi_pclk,,P19,hdmi_pclk,M22,0.879,7.020,core/u_hdmi_tx_packer/hdmi_rgb[7]/opit_0_inv_MUX4TO1Q/CLK,hdmi_rgb[7] (port),paths/outputs.rtr
+hdmi_rgb[7],rising,setup,fast,clk_vout,rising,hdmi_pclk,,P19,hdmi_pclk,M22,0.879,7.741,core/u_hdmi_tx_packer/hdmi_rgb[7]/opit_0_inv_MUX4TO1Q/CLK,hdmi_rgb[7] (port),paths/outputs.rtr
+hdmi_rgb[7],rising,hold,slow,clk_vout,rising,hdmi_pclk,,P19,hdmi_pclk,M22,-0.220,10.179,core/u_hdmi_tx_packer/hdmi_rgb[7]/opit_0_inv_MUX4TO1Q/CLK,hdmi_rgb[7] (port),paths/outputs.rtr
+hdmi_rgb[7],rising,hold,fast,clk_vout,rising,hdmi_pclk,,P19,hdmi_pclk,M22,-0.220,9.991,core/u_hdmi_tx_packer/hdmi_rgb[7]/opit_0_inv_MUX4TO1Q/CLK,hdmi_rgb[7] (port),paths/outputs.rtr
+hdmi_rgb[8],rising,setup,slow,clk_vout,rising,hdmi_pclk,,M21,hdmi_pclk,M22,0.879,7.264,core/u_hdmi_tx_packer/hdmi_rgb[8]/opit_0_inv_MUX4TO1Q/CLK,hdmi_rgb[8] (port),paths/outputs.rtr
+hdmi_rgb[8],rising,setup,fast,clk_vout,rising,hdmi_pclk,,M21,hdmi_pclk,M22,0.879,7.888,core/u_hdmi_tx_packer/hdmi_rgb[8]/opit_0_inv_MUX4TO1Q/CLK,hdmi_rgb[8] (port),paths/outputs.rtr
+hdmi_rgb[8],rising,hold,slow,clk_vout,rising,hdmi_pclk,,M21,hdmi_pclk,M22,-0.220,9.966,core/u_hdmi_tx_packer/hdmi_rgb[8]/opit_0_inv_MUX4TO1Q/CLK,hdmi_rgb[8] (port),paths/outputs.rtr
+hdmi_rgb[8],rising,hold,fast,clk_vout,rising,hdmi_pclk,,M21,hdmi_pclk,M22,-0.220,9.844,core/u_hdmi_tx_packer/hdmi_rgb[8]/opit_0_inv_MUX4TO1Q/CLK,hdmi_rgb[8] (port),paths/outputs.rtr
+hdmi_rgb[9],rising,setup,slow,clk_vout,rising,hdmi_pclk,,M17,hdmi_pclk,M22,0.879,6.577,core/u_hdmi_tx_packer/hdmi_rgb[9]/opit_0_inv_MUX4TO1Q/CLK,hdmi_rgb[9] (port),paths/outputs.rtr
+hdmi_rgb[9],rising,setup,fast,clk_vout,rising,hdmi_pclk,,M17,hdmi_pclk,M22,0.879,7.408,core/u_hdmi_tx_packer/hdmi_rgb[9]/opit_0_inv_MUX4TO1Q/CLK,hdmi_rgb[9] (port),paths/outputs.rtr
+hdmi_rgb[9],rising,hold,slow,clk_vout,rising,hdmi_pclk,,M17,hdmi_pclk,M22,-0.220,10.529,core/u_hdmi_tx_packer/hdmi_rgb[9]/opit_0_inv_MUX4TO1Q/CLK,hdmi_rgb[9] (port),paths/outputs.rtr
+hdmi_rgb[9],rising,hold,fast,clk_vout,rising,hdmi_pclk,,M17,hdmi_pclk,M22,-0.220,10.225,core/u_hdmi_tx_packer/hdmi_rgb[9]/opit_0_inv_MUX4TO1Q/CLK,hdmi_rgb[9] (port),paths/outputs.rtr
+hdmi_rgb[10],rising,setup,slow,clk_vout,rising,hdmi_pclk,,M18,hdmi_pclk,M22,0.879,6.678,core/u_hdmi_tx_packer/hdmi_rgb[10]/opit_0_inv_MUX4TO1Q/CLK,hdmi_rgb[10] (port),paths/outputs.rtr
+hdmi_rgb[10],rising,setup,fast,clk_vout,rising,hdmi_pclk,,M18,hdmi_pclk,M22,0.879,7.501,core/u_hdmi_tx_packer/hdmi_rgb[10]/opit_0_inv_MUX4TO1Q/CLK,hdmi_rgb[10] (port),paths/outputs.rtr
+hdmi_rgb[10],rising,hold,slow,clk_vout,rising,hdmi_pclk,,M18,hdmi_pclk,M22,-0.220,10.463,core/u_hdmi_tx_packer/hdmi_rgb[10]/opit_0_inv_MUX4TO1Q/CLK,hdmi_rgb[10] (port),paths/outputs.rtr
+hdmi_rgb[10],rising,hold,fast,clk_vout,rising,hdmi_pclk,,M18,hdmi_pclk,M22,-0.220,10.204,core/u_hdmi_tx_packer/hdmi_rgb[10]/opit_0_inv_MUX4TO1Q/CLK,hdmi_rgb[10] (port),paths/outputs.rtr
+hdmi_rgb[11],rising,setup,slow,clk_vout,rising,hdmi_pclk,,M16,hdmi_pclk,M22,0.879,6.923,core/u_hdmi_tx_packer/hdmi_rgb[11]/opit_0_inv_MUX4TO1Q/CLK,hdmi_rgb[11] (port),paths/outputs.rtr
+hdmi_rgb[11],rising,setup,fast,clk_vout,rising,hdmi_pclk,,M16,hdmi_pclk,M22,0.879,7.686,core/u_hdmi_tx_packer/hdmi_rgb[11]/opit_0_inv_MUX4TO1Q/CLK,hdmi_rgb[11] (port),paths/outputs.rtr
+hdmi_rgb[11],rising,hold,slow,clk_vout,rising,hdmi_pclk,,M16,hdmi_pclk,M22,-0.220,10.270,core/u_hdmi_tx_packer/hdmi_rgb[11]/opit_0_inv_MUX4TO1Q/CLK,hdmi_rgb[11] (port),paths/outputs.rtr
+hdmi_rgb[11],rising,hold,fast,clk_vout,rising,hdmi_pclk,,M16,hdmi_pclk,M22,-0.220,10.065,core/u_hdmi_tx_packer/hdmi_rgb[11]/opit_0_inv_MUX4TO1Q/CLK,hdmi_rgb[11] (port),paths/outputs.rtr
+hdmi_rgb[12],rising,setup,slow,clk_vout,rising,hdmi_pclk,,N15,hdmi_pclk,M22,0.879,6.867,core/u_hdmi_tx_packer/hdmi_rgb[12]/opit_0_inv_MUX4TO1Q/CLK,hdmi_rgb[12] (port),paths/outputs.rtr
+hdmi_rgb[12],rising,setup,fast,clk_vout,rising,hdmi_pclk,,N15,hdmi_pclk,M22,0.879,7.626,core/u_hdmi_tx_packer/hdmi_rgb[12]/opit_0_inv_MUX4TO1Q/CLK,hdmi_rgb[12] (port),paths/outputs.rtr
+hdmi_rgb[12],rising,hold,slow,clk_vout,rising,hdmi_pclk,,N15,hdmi_pclk,M22,-0.220,10.292,core/u_hdmi_tx_packer/hdmi_rgb[12]/opit_0_inv_MUX4TO1Q/CLK,hdmi_rgb[12] (port),paths/outputs.rtr
+hdmi_rgb[12],rising,hold,fast,clk_vout,rising,hdmi_pclk,,N15,hdmi_pclk,M22,-0.220,10.084,core/u_hdmi_tx_packer/hdmi_rgb[12]/opit_0_inv_MUX4TO1Q/CLK,hdmi_rgb[12] (port),paths/outputs.rtr
+hdmi_rgb[13],rising,setup,slow,clk_vout,rising,hdmi_pclk,,L19,hdmi_pclk,M22,0.879,7.644,core/u_hdmi_tx_packer/hdmi_rgb[13]/opit_0_inv_MUX4TO1Q/CLK,hdmi_rgb[13] (port),paths/outputs.rtr
+hdmi_rgb[13],rising,setup,fast,clk_vout,rising,hdmi_pclk,,L19,hdmi_pclk,M22,0.879,8.190,core/u_hdmi_tx_packer/hdmi_rgb[13]/opit_0_inv_MUX4TO1Q/CLK,hdmi_rgb[13] (port),paths/outputs.rtr
+hdmi_rgb[13],rising,hold,slow,clk_vout,rising,hdmi_pclk,,L19,hdmi_pclk,M22,-0.220,9.687,core/u_hdmi_tx_packer/hdmi_rgb[13]/opit_0_inv_MUX4TO1Q/CLK,hdmi_rgb[13] (port),paths/outputs.rtr
+hdmi_rgb[13],rising,hold,fast,clk_vout,rising,hdmi_pclk,,L19,hdmi_pclk,M22,-0.220,9.656,core/u_hdmi_tx_packer/hdmi_rgb[13]/opit_0_inv_MUX4TO1Q/CLK,hdmi_rgb[13] (port),paths/outputs.rtr
+hdmi_rgb[14],rising,setup,slow,clk_vout,rising,hdmi_pclk,,K20,hdmi_pclk,M22,0.879,7.641,core/u_hdmi_tx_packer/hdmi_rgb[14]/opit_0_inv_MUX4TO1Q/CLK,hdmi_rgb[14] (port),paths/outputs.rtr
+hdmi_rgb[14],rising,setup,fast,clk_vout,rising,hdmi_pclk,,K20,hdmi_pclk,M22,0.879,8.193,core/u_hdmi_tx_packer/hdmi_rgb[14]/opit_0_inv_MUX4TO1Q/CLK,hdmi_rgb[14] (port),paths/outputs.rtr
+hdmi_rgb[14],rising,hold,slow,clk_vout,rising,hdmi_pclk,,K20,hdmi_pclk,M22,-0.220,9.692,core/u_hdmi_tx_packer/hdmi_rgb[14]/opit_0_inv_MUX4TO1Q/CLK,hdmi_rgb[14] (port),paths/outputs.rtr
+hdmi_rgb[14],rising,hold,fast,clk_vout,rising,hdmi_pclk,,K20,hdmi_pclk,M22,-0.220,9.662,core/u_hdmi_tx_packer/hdmi_rgb[14]/opit_0_inv_MUX4TO1Q/CLK,hdmi_rgb[14] (port),paths/outputs.rtr
+hdmi_rgb[15],rising,setup,slow,clk_vout,rising,hdmi_pclk,,L17,hdmi_pclk,M22,0.879,7.703,core/u_hdmi_tx_packer/hdmi_rgb[15]/opit_0_inv_MUX4TO1Q/CLK,hdmi_rgb[15] (port),paths/outputs.rtr
+hdmi_rgb[15],rising,setup,fast,clk_vout,rising,hdmi_pclk,,L17,hdmi_pclk,M22,0.879,8.222,core/u_hdmi_tx_packer/hdmi_rgb[15]/opit_0_inv_MUX4TO1Q/CLK,hdmi_rgb[15] (port),paths/outputs.rtr
+hdmi_rgb[15],rising,hold,slow,clk_vout,rising,hdmi_pclk,,L17,hdmi_pclk,M22,-0.220,9.620,core/u_hdmi_tx_packer/hdmi_rgb[15]/opit_0_inv_MUX4TO1Q/CLK,hdmi_rgb[15] (port),paths/outputs.rtr
+hdmi_rgb[15],rising,hold,fast,clk_vout,rising,hdmi_pclk,,L17,hdmi_pclk,M22,-0.220,9.598,core/u_hdmi_tx_packer/hdmi_rgb[15]/opit_0_inv_MUX4TO1Q/CLK,hdmi_rgb[15] (port),paths/outputs.rtr
+hdmi_rgb[16],rising,setup,slow,clk_vout,rising,hdmi_pclk,,K17,hdmi_pclk,M22,0.879,7.569,core/u_hdmi_tx_packer/hdmi_rgb[16]/opit_0_inv_MUX4TO1Q/CLK,hdmi_rgb[16] (port),paths/outputs.rtr
+hdmi_rgb[16],rising,setup,fast,clk_vout,rising,hdmi_pclk,,K17,hdmi_pclk,M22,0.879,8.167,core/u_hdmi_tx_packer/hdmi_rgb[16]/opit_0_inv_MUX4TO1Q/CLK,hdmi_rgb[16] (port),paths/outputs.rtr
+hdmi_rgb[16],rising,hold,slow,clk_vout,rising,hdmi_pclk,,K17,hdmi_pclk,M22,-0.220,9.739,core/u_hdmi_tx_packer/hdmi_rgb[16]/opit_0_inv_MUX4TO1Q/CLK,hdmi_rgb[16] (port),paths/outputs.rtr
+hdmi_rgb[16],rising,hold,fast,clk_vout,rising,hdmi_pclk,,K17,hdmi_pclk,M22,-0.220,9.681,core/u_hdmi_tx_packer/hdmi_rgb[16]/opit_0_inv_MUX4TO1Q/CLK,hdmi_rgb[16] (port),paths/outputs.rtr
+hdmi_rgb[17],rising,setup,slow,clk_vout,rising,hdmi_pclk,,N19,hdmi_pclk,M22,0.879,7.375,core/u_hdmi_tx_packer/hdmi_rgb[17]/opit_0_inv_MUX4TO1Q/CLK,hdmi_rgb[17] (port),paths/outputs.rtr
+hdmi_rgb[17],rising,setup,fast,clk_vout,rising,hdmi_pclk,,N19,hdmi_pclk,M22,0.879,7.974,core/u_hdmi_tx_packer/hdmi_rgb[17]/opit_0_inv_MUX4TO1Q/CLK,hdmi_rgb[17] (port),paths/outputs.rtr
+hdmi_rgb[17],rising,hold,slow,clk_vout,rising,hdmi_pclk,,N19,hdmi_pclk,M22,-0.220,9.879,core/u_hdmi_tx_packer/hdmi_rgb[17]/opit_0_inv_MUX4TO1Q/CLK,hdmi_rgb[17] (port),paths/outputs.rtr
+hdmi_rgb[17],rising,hold,fast,clk_vout,rising,hdmi_pclk,,N19,hdmi_pclk,M22,-0.220,9.799,core/u_hdmi_tx_packer/hdmi_rgb[17]/opit_0_inv_MUX4TO1Q/CLK,hdmi_rgb[17] (port),paths/outputs.rtr
+hdmi_rgb[18],rising,setup,slow,clk_vout,rising,hdmi_pclk,,J22,hdmi_pclk,M22,0.879,7.664,core/u_hdmi_tx_packer/hdmi_rgb[18]/opit_0_inv_MUX4TO1Q/CLK,hdmi_rgb[18] (port),paths/outputs.rtr
+hdmi_rgb[18],rising,setup,fast,clk_vout,rising,hdmi_pclk,,J22,hdmi_pclk,M22,0.879,8.183,core/u_hdmi_tx_packer/hdmi_rgb[18]/opit_0_inv_MUX4TO1Q/CLK,hdmi_rgb[18] (port),paths/outputs.rtr
+hdmi_rgb[18],rising,hold,slow,clk_vout,rising,hdmi_pclk,,J22,hdmi_pclk,M22,-0.220,9.660,core/u_hdmi_tx_packer/hdmi_rgb[18]/opit_0_inv_MUX4TO1Q/CLK,hdmi_rgb[18] (port),paths/outputs.rtr
+hdmi_rgb[18],rising,hold,fast,clk_vout,rising,hdmi_pclk,,J22,hdmi_pclk,M22,-0.220,9.639,core/u_hdmi_tx_packer/hdmi_rgb[18]/opit_0_inv_MUX4TO1Q/CLK,hdmi_rgb[18] (port),paths/outputs.rtr
+hdmi_rgb[19],rising,setup,slow,clk_vout,rising,hdmi_pclk,,J20,hdmi_pclk,M22,0.879,7.638,core/u_hdmi_tx_packer/hdmi_rgb[19]/opit_0_inv_MUX4TO1Q/CLK,hdmi_rgb[19] (port),paths/outputs.rtr
+hdmi_rgb[19],rising,setup,fast,clk_vout,rising,hdmi_pclk,,J20,hdmi_pclk,M22,0.879,8.187,core/u_hdmi_tx_packer/hdmi_rgb[19]/opit_0_inv_MUX4TO1Q/CLK,hdmi_rgb[19] (port),paths/outputs.rtr
+hdmi_rgb[19],rising,hold,slow,clk_vout,rising,hdmi_pclk,,J20,hdmi_pclk,M22,-0.220,9.689,core/u_hdmi_tx_packer/hdmi_rgb[19]/opit_0_inv_MUX4TO1Q/CLK,hdmi_rgb[19] (port),paths/outputs.rtr
+hdmi_rgb[19],rising,hold,fast,clk_vout,rising,hdmi_pclk,,J20,hdmi_pclk,M22,-0.220,9.662,core/u_hdmi_tx_packer/hdmi_rgb[19]/opit_0_inv_MUX4TO1Q/CLK,hdmi_rgb[19] (port),paths/outputs.rtr
+hdmi_rgb[20],rising,setup,slow,clk_vout,rising,hdmi_pclk,,K22,hdmi_pclk,M22,0.879,7.603,core/u_hdmi_tx_packer/hdmi_rgb[20]/opit_0_inv_MUX4TO1Q/CLK,hdmi_rgb[20] (port),paths/outputs.rtr
+hdmi_rgb[20],rising,setup,fast,clk_vout,rising,hdmi_pclk,,K22,hdmi_pclk,M22,0.879,8.187,core/u_hdmi_tx_packer/hdmi_rgb[20]/opit_0_inv_MUX4TO1Q/CLK,hdmi_rgb[20] (port),paths/outputs.rtr
+hdmi_rgb[20],rising,hold,slow,clk_vout,rising,hdmi_pclk,,K22,hdmi_pclk,M22,-0.220,9.720,core/u_hdmi_tx_packer/hdmi_rgb[20]/opit_0_inv_MUX4TO1Q/CLK,hdmi_rgb[20] (port),paths/outputs.rtr
+hdmi_rgb[20],rising,hold,fast,clk_vout,rising,hdmi_pclk,,K22,hdmi_pclk,M22,-0.220,9.679,core/u_hdmi_tx_packer/hdmi_rgb[20]/opit_0_inv_MUX4TO1Q/CLK,hdmi_rgb[20] (port),paths/outputs.rtr
+hdmi_rgb[21],rising,setup,slow,clk_vout,rising,hdmi_pclk,,H21,hdmi_pclk,M22,0.879,7.659,core/u_hdmi_tx_packer/hdmi_rgb[21]/opit_0_inv_MUX4TO1Q/CLK,hdmi_rgb[21] (port),paths/outputs.rtr
+hdmi_rgb[21],rising,setup,fast,clk_vout,rising,hdmi_pclk,,H21,hdmi_pclk,M22,0.879,8.233,core/u_hdmi_tx_packer/hdmi_rgb[21]/opit_0_inv_MUX4TO1Q/CLK,hdmi_rgb[21] (port),paths/outputs.rtr
+hdmi_rgb[21],rising,hold,slow,clk_vout,rising,hdmi_pclk,,H21,hdmi_pclk,M22,-0.220,9.656,core/u_hdmi_tx_packer/hdmi_rgb[21]/opit_0_inv_MUX4TO1Q/CLK,hdmi_rgb[21] (port),paths/outputs.rtr
+hdmi_rgb[21],rising,hold,fast,clk_vout,rising,hdmi_pclk,,H21,hdmi_pclk,M22,-0.220,9.646,core/u_hdmi_tx_packer/hdmi_rgb[21]/opit_0_inv_MUX4TO1Q/CLK,hdmi_rgb[21] (port),paths/outputs.rtr
+hdmi_rgb[22],rising,setup,slow,clk_vout,rising,hdmi_pclk,,H22,hdmi_pclk,M22,0.879,7.685,core/u_hdmi_tx_packer/hdmi_rgb[22]/opit_0_inv_MUX4TO1Q/CLK,hdmi_rgb[22] (port),paths/outputs.rtr
+hdmi_rgb[22],rising,setup,fast,clk_vout,rising,hdmi_pclk,,H22,hdmi_pclk,M22,0.879,8.212,core/u_hdmi_tx_packer/hdmi_rgb[22]/opit_0_inv_MUX4TO1Q/CLK,hdmi_rgb[22] (port),paths/outputs.rtr
+hdmi_rgb[22],rising,hold,slow,clk_vout,rising,hdmi_pclk,,H22,hdmi_pclk,M22,-0.220,9.648,core/u_hdmi_tx_packer/hdmi_rgb[22]/opit_0_inv_MUX4TO1Q/CLK,hdmi_rgb[22] (port),paths/outputs.rtr
+hdmi_rgb[22],rising,hold,fast,clk_vout,rising,hdmi_pclk,,H22,hdmi_pclk,M22,-0.220,9.626,core/u_hdmi_tx_packer/hdmi_rgb[22]/opit_0_inv_MUX4TO1Q/CLK,hdmi_rgb[22] (port),paths/outputs.rtr
+hdmi_rgb[23],rising,setup,slow,clk_vout,rising,hdmi_pclk,,H19,hdmi_pclk,M22,0.879,7.321,core/u_hdmi_tx_packer/hdmi_rgb[23]/opit_0_inv_MUX4TO1Q/CLK,hdmi_rgb[23] (port),paths/outputs.rtr
+hdmi_rgb[23],rising,setup,fast,clk_vout,rising,hdmi_pclk,,H19,hdmi_pclk,M22,0.879,7.948,core/u_hdmi_tx_packer/hdmi_rgb[23]/opit_0_inv_MUX4TO1Q/CLK,hdmi_rgb[23] (port),paths/outputs.rtr
+hdmi_rgb[23],rising,hold,slow,clk_vout,rising,hdmi_pclk,,H19,hdmi_pclk,M22,-0.220,9.912,core/u_hdmi_tx_packer/hdmi_rgb[23]/opit_0_inv_MUX4TO1Q/CLK,hdmi_rgb[23] (port),paths/outputs.rtr
+hdmi_rgb[23],rising,hold,fast,clk_vout,rising,hdmi_pclk,,H19,hdmi_pclk,M22,-0.220,9.798,core/u_hdmi_tx_packer/hdmi_rgb[23]/opit_0_inv_MUX4TO1Q/CLK,hdmi_rgb[23] (port),paths/outputs.rtr
+hdmi_de,rising,setup,slow,clk_vout,rising,hdmi_pclk,,Y22,hdmi_pclk,M22,0.879,7.231,core/u_eth_udp_tx/de_d/opit_0_inv/CLK,hdmi_de (port),paths/outputs.rtr
+hdmi_de,rising,setup,fast,clk_vout,rising,hdmi_pclk,,Y22,hdmi_pclk,M22,0.879,7.874,core/u_eth_udp_tx/de_d/opit_0_inv/CLK,hdmi_de (port),paths/outputs.rtr
+hdmi_de,rising,hold,slow,clk_vout,rising,hdmi_pclk,,Y22,hdmi_pclk,M22,-0.220,10.006,core/u_eth_udp_tx/de_d/opit_0_inv/CLK,hdmi_de (port),paths/outputs.rtr
+hdmi_de,rising,hold,fast,clk_vout,rising,hdmi_pclk,,Y22,hdmi_pclk,M22,-0.220,9.887,core/u_eth_udp_tx/de_d/opit_0_inv/CLK,hdmi_de (port),paths/outputs.rtr
+hdmi_hsync,rising,setup,slow,clk_vout,rising,hdmi_pclk,,Y21,hdmi_pclk,M22,0.879,7.698,core/u_hdmi_tx_packer/hdmi_hsync/opit_0_inv_L5Q_perm/CLK,hdmi_hsync (port),paths/outputs.rtr
+hdmi_hsync,rising,setup,fast,clk_vout,rising,hdmi_pclk,,Y21,hdmi_pclk,M22,0.879,8.215,core/u_hdmi_tx_packer/hdmi_hsync/opit_0_inv_L5Q_perm/CLK,hdmi_hsync (port),paths/outputs.rtr
+hdmi_hsync,rising,hold,slow,clk_vout,rising,hdmi_pclk,,Y21,hdmi_pclk,M22,-0.220,9.636,core/u_hdmi_tx_packer/hdmi_hsync/opit_0_inv_L5Q_perm/CLK,hdmi_hsync (port),paths/outputs.rtr
+hdmi_hsync,rising,hold,fast,clk_vout,rising,hdmi_pclk,,Y21,hdmi_pclk,M22,-0.220,9.633,core/u_hdmi_tx_packer/hdmi_hsync/opit_0_inv_L5Q_perm/CLK,hdmi_hsync (port),paths/outputs.rtr
+hdmi_vsync,rising,setup,slow,clk_vout,rising,hdmi_pclk,,W20,hdmi_pclk,M22,0.879,7.241,core/u_eth_udp_tx/vs_d/opit_0_inv/CLK,hdmi_vsync (port),paths/outputs.rtr
+hdmi_vsync,rising,setup,fast,clk_vout,rising,hdmi_pclk,,W20,hdmi_pclk,M22,0.879,7.877,core/u_eth_udp_tx/vs_d/opit_0_inv/CLK,hdmi_vsync (port),paths/outputs.rtr
+hdmi_vsync,rising,hold,slow,clk_vout,rising,hdmi_pclk,,W20,hdmi_pclk,M22,-0.220,10.041,core/u_eth_udp_tx/vs_d/opit_0_inv/CLK,hdmi_vsync (port),paths/outputs.rtr
+hdmi_vsync,rising,hold,fast,clk_vout,rising,hdmi_pclk,,W20,hdmi_pclk,M22,-0.220,9.920,core/u_eth_udp_tx/vs_d/opit_0_inv/CLK,hdmi_vsync (port),paths/outputs.rtr
+eth_txd[0],rising,setup,slow,clk_eth_tx,falling,rgmii_txc,USCM_84_115 clkbufg_5/gopclkbufg/CLKOUT,F17,eth_txc,G16,3.500,-0.387,eth_txd_obuf[0]/opit_1_IOL/SYSCLK,eth_txd[0] (port),paths/outputs.rtr
+eth_txd[0],rising,setup,fast,clk_eth_tx,falling,rgmii_txc,USCM_84_115 clkbufg_5/gopclkbufg/CLKOUT,F17,eth_txc,G16,3.500,-0.172,eth_txd_obuf[0]/opit_1_IOL/SYSCLK,eth_txd[0] (port),paths/outputs.rtr
+eth_txd[0],rising,hold,slow,clk_eth_tx,rising,rgmii_txc,USCM_84_115 clkbufg_5/gopclkbufg/CLKOUT,F17,eth_txc,G16,0.500,-0.405,eth_txd_obuf[0]/opit_1_IOL/SYSCLK,eth_txd[0] (port),paths/outputs.rtr
+eth_txd[0],rising,hold,fast,clk_eth_tx,rising,rgmii_txc,USCM_84_115 clkbufg_5/gopclkbufg/CLKOUT,F17,eth_txc,G16,0.500,-0.232,eth_txd_obuf[0]/opit_1_IOL/SYSCLK,eth_txd[0] (port),paths/outputs.rtr
+eth_txd[0],falling,setup,slow,clk_eth_tx,rising,rgmii_txc,USCM_84_115 clkbufg_5/gopclkbufg/CLKOUT,F17,eth_txc,G16,3.500,-0.389,eth_txd_obuf[0]/opit_1_IOL/SYSCLK,eth_txd[0] (port),paths/outputs.rtr
+eth_txd[0],falling,setup,fast,clk_eth_tx,rising,rgmii_txc,USCM_84_115 clkbufg_5/gopclkbufg/CLKOUT,F17,eth_txc,G16,3.500,-0.217,eth_txd_obuf[0]/opit_1_IOL/SYSCLK,eth_txd[0] (port),paths/outputs.rtr
+eth_txd[0],falling,hold,slow,clk_eth_tx,falling,rgmii_txc,USCM_84_115 clkbufg_5/gopclkbufg/CLKOUT,F17,eth_txc,G16,0.500,-0.385,eth_txd_obuf[0]/opit_1_IOL/SYSCLK,eth_txd[0] (port),paths/outputs.rtr
+eth_txd[0],falling,hold,fast,clk_eth_tx,falling,rgmii_txc,USCM_84_115 clkbufg_5/gopclkbufg/CLKOUT,F17,eth_txc,G16,0.500,-0.160,eth_txd_obuf[0]/opit_1_IOL/SYSCLK,eth_txd[0] (port),paths/outputs.rtr
+eth_txd[1],rising,setup,slow,clk_eth_tx,falling,rgmii_txc,USCM_84_115 clkbufg_5/gopclkbufg/CLKOUT,D17,eth_txc,G16,3.500,-0.391,eth_txd_obuf[1]/opit_1_IOL/SYSCLK,eth_txd[1] (port),paths/outputs.rtr
+eth_txd[1],rising,setup,fast,clk_eth_tx,falling,rgmii_txc,USCM_84_115 clkbufg_5/gopclkbufg/CLKOUT,D17,eth_txc,G16,3.500,-0.195,eth_txd_obuf[1]/opit_1_IOL/SYSCLK,eth_txd[1] (port),paths/outputs.rtr
+eth_txd[1],rising,hold,slow,clk_eth_tx,rising,rgmii_txc,USCM_84_115 clkbufg_5/gopclkbufg/CLKOUT,D17,eth_txc,G16,0.500,-0.384,eth_txd_obuf[1]/opit_1_IOL/SYSCLK,eth_txd[1] (port),paths/outputs.rtr
+eth_txd[1],rising,hold,fast,clk_eth_tx,rising,rgmii_txc,USCM_84_115 clkbufg_5/gopclkbufg/CLKOUT,D17,eth_txc,G16,0.500,-0.214,eth_txd_obuf[1]/opit_1_IOL/SYSCLK,eth_txd[1] (port),paths/outputs.rtr
+eth_txd[1],falling,setup,slow,clk_eth_tx,rising,rgmii_txc,USCM_84_115 clkbufg_5/gopclkbufg/CLKOUT,D17,eth_txc,G16,3.500,-0.394,eth_txd_obuf[1]/opit_1_IOL/SYSCLK,eth_txd[1] (port),paths/outputs.rtr
+eth_txd[1],falling,setup,fast,clk_eth_tx,rising,rgmii_txc,USCM_84_115 clkbufg_5/gopclkbufg/CLKOUT,D17,eth_txc,G16,3.500,-0.255,eth_txd_obuf[1]/opit_1_IOL/SYSCLK,eth_txd[1] (port),paths/outputs.rtr
+eth_txd[1],falling,hold,slow,clk_eth_tx,falling,rgmii_txc,USCM_84_115 clkbufg_5/gopclkbufg/CLKOUT,D17,eth_txc,G16,0.500,-0.364,eth_txd_obuf[1]/opit_1_IOL/SYSCLK,eth_txd[1] (port),paths/outputs.rtr
+eth_txd[1],falling,hold,fast,clk_eth_tx,falling,rgmii_txc,USCM_84_115 clkbufg_5/gopclkbufg/CLKOUT,D17,eth_txc,G16,0.500,-0.142,eth_txd_obuf[1]/opit_1_IOL/SYSCLK,eth_txd[1] (port),paths/outputs.rtr
+eth_txd[2],rising,setup,slow,clk_eth_tx,falling,rgmii_txc,USCM_84_115 clkbufg_5/gopclkbufg/CLKOUT,C18,eth_txc,G16,3.500,-0.391,eth_txd_obuf[2]/opit_1_IOL/SYSCLK,eth_txd[2] (port),paths/outputs.rtr
+eth_txd[2],rising,setup,fast,clk_eth_tx,falling,rgmii_txc,USCM_84_115 clkbufg_5/gopclkbufg/CLKOUT,C18,eth_txc,G16,3.500,-0.195,eth_txd_obuf[2]/opit_1_IOL/SYSCLK,eth_txd[2] (port),paths/outputs.rtr
+eth_txd[2],rising,hold,slow,clk_eth_tx,rising,rgmii_txc,USCM_84_115 clkbufg_5/gopclkbufg/CLKOUT,C18,eth_txc,G16,0.500,-0.384,eth_txd_obuf[2]/opit_1_IOL/SYSCLK,eth_txd[2] (port),paths/outputs.rtr
+eth_txd[2],rising,hold,fast,clk_eth_tx,rising,rgmii_txc,USCM_84_115 clkbufg_5/gopclkbufg/CLKOUT,C18,eth_txc,G16,0.500,-0.214,eth_txd_obuf[2]/opit_1_IOL/SYSCLK,eth_txd[2] (port),paths/outputs.rtr
+eth_txd[2],falling,setup,slow,clk_eth_tx,rising,rgmii_txc,USCM_84_115 clkbufg_5/gopclkbufg/CLKOUT,C18,eth_txc,G16,3.500,-0.394,eth_txd_obuf[2]/opit_1_IOL/SYSCLK,eth_txd[2] (port),paths/outputs.rtr
+eth_txd[2],falling,setup,fast,clk_eth_tx,rising,rgmii_txc,USCM_84_115 clkbufg_5/gopclkbufg/CLKOUT,C18,eth_txc,G16,3.500,-0.255,eth_txd_obuf[2]/opit_1_IOL/SYSCLK,eth_txd[2] (port),paths/outputs.rtr
+eth_txd[2],falling,hold,slow,clk_eth_tx,falling,rgmii_txc,USCM_84_115 clkbufg_5/gopclkbufg/CLKOUT,C18,eth_txc,G16,0.500,-0.364,eth_txd_obuf[2]/opit_1_IOL/SYSCLK,eth_txd[2] (port),paths/outputs.rtr
+eth_txd[2],falling,hold,fast,clk_eth_tx,falling,rgmii_txc,USCM_84_115 clkbufg_5/gopclkbufg/CLKOUT,C18,eth_txc,G16,0.500,-0.142,eth_txd_obuf[2]/opit_1_IOL/SYSCLK,eth_txd[2] (port),paths/outputs.rtr
+eth_txd[3],rising,setup,slow,clk_eth_tx,falling,rgmii_txc,USCM_84_115 clkbufg_5/gopclkbufg/CLKOUT,A18,eth_txc,G16,3.500,-0.385,eth_txd_obuf[3]/opit_1_IOL/SYSCLK,eth_txd[3] (port),paths/outputs.rtr
+eth_txd[3],rising,setup,fast,clk_eth_tx,falling,rgmii_txc,USCM_84_115 clkbufg_5/gopclkbufg/CLKOUT,A18,eth_txc,G16,3.500,-0.189,eth_txd_obuf[3]/opit_1_IOL/SYSCLK,eth_txd[3] (port),paths/outputs.rtr
+eth_txd[3],rising,hold,slow,clk_eth_tx,rising,rgmii_txc,USCM_84_115 clkbufg_5/gopclkbufg/CLKOUT,A18,eth_txc,G16,0.500,-0.390,eth_txd_obuf[3]/opit_1_IOL/SYSCLK,eth_txd[3] (port),paths/outputs.rtr
+eth_txd[3],rising,hold,fast,clk_eth_tx,rising,rgmii_txc,USCM_84_115 clkbufg_5/gopclkbufg/CLKOUT,A18,eth_txc,G16,0.500,-0.220,eth_txd_obuf[3]/opit_1_IOL/SYSCLK,eth_txd[3] (port),paths/outputs.rtr
+eth_txd[3],falling,setup,slow,clk_eth_tx,rising,rgmii_txc,USCM_84_115 clkbufg_5/gopclkbufg/CLKOUT,A18,eth_txc,G16,3.500,-0.388,eth_txd_obuf[3]/opit_1_IOL/SYSCLK,eth_txd[3] (port),paths/outputs.rtr
+eth_txd[3],falling,setup,fast,clk_eth_tx,rising,rgmii_txc,USCM_84_115 clkbufg_5/gopclkbufg/CLKOUT,A18,eth_txc,G16,3.500,-0.249,eth_txd_obuf[3]/opit_1_IOL/SYSCLK,eth_txd[3] (port),paths/outputs.rtr
+eth_txd[3],falling,hold,slow,clk_eth_tx,falling,rgmii_txc,USCM_84_115 clkbufg_5/gopclkbufg/CLKOUT,A18,eth_txc,G16,0.500,-0.370,eth_txd_obuf[3]/opit_1_IOL/SYSCLK,eth_txd[3] (port),paths/outputs.rtr
+eth_txd[3],falling,hold,fast,clk_eth_tx,falling,rgmii_txc,USCM_84_115 clkbufg_5/gopclkbufg/CLKOUT,A18,eth_txc,G16,0.500,-0.148,eth_txd_obuf[3]/opit_1_IOL/SYSCLK,eth_txd[3] (port),paths/outputs.rtr
+eth_tx_ctl,rising,setup,slow,clk_eth_tx,falling,rgmii_txc,USCM_84_115 clkbufg_5/gopclkbufg/CLKOUT,B18,eth_txc,G16,3.500,-0.385,eth_tx_ctl_obuf/opit_1_IOL/SYSCLK,eth_tx_ctl (port),paths/outputs.rtr
+eth_tx_ctl,rising,setup,fast,clk_eth_tx,falling,rgmii_txc,USCM_84_115 clkbufg_5/gopclkbufg/CLKOUT,B18,eth_txc,G16,3.500,-0.189,eth_tx_ctl_obuf/opit_1_IOL/SYSCLK,eth_tx_ctl (port),paths/outputs.rtr
+eth_tx_ctl,rising,hold,slow,clk_eth_tx,rising,rgmii_txc,USCM_84_115 clkbufg_5/gopclkbufg/CLKOUT,B18,eth_txc,G16,0.500,-0.390,eth_tx_ctl_obuf/opit_1_IOL/SYSCLK,eth_tx_ctl (port),paths/outputs.rtr
+eth_tx_ctl,rising,hold,fast,clk_eth_tx,rising,rgmii_txc,USCM_84_115 clkbufg_5/gopclkbufg/CLKOUT,B18,eth_txc,G16,0.500,-0.220,eth_tx_ctl_obuf/opit_1_IOL/SYSCLK,eth_tx_ctl (port),paths/outputs.rtr
+eth_tx_ctl,falling,setup,slow,clk_eth_tx,rising,rgmii_txc,USCM_84_115 clkbufg_5/gopclkbufg/CLKOUT,B18,eth_txc,G16,3.500,-0.388,eth_tx_ctl_obuf/opit_1_IOL/SYSCLK,eth_tx_ctl (port),paths/outputs.rtr
+eth_tx_ctl,falling,setup,fast,clk_eth_tx,rising,rgmii_txc,USCM_84_115 clkbufg_5/gopclkbufg/CLKOUT,B18,eth_txc,G16,3.500,-0.249,eth_tx_ctl_obuf/opit_1_IOL/SYSCLK,eth_tx_ctl (port),paths/outputs.rtr
+eth_tx_ctl,falling,hold,slow,clk_eth_tx,falling,rgmii_txc,USCM_84_115 clkbufg_5/gopclkbufg/CLKOUT,B18,eth_txc,G16,0.500,-0.370,eth_tx_ctl_obuf/opit_1_IOL/SYSCLK,eth_tx_ctl (port),paths/outputs.rtr
+eth_tx_ctl,falling,hold,fast,clk_eth_tx,falling,rgmii_txc,USCM_84_115 clkbufg_5/gopclkbufg/CLKOUT,B18,eth_txc,G16,0.500,-0.148,eth_tx_ctl_obuf/opit_1_IOL/SYSCLK,eth_tx_ctl (port),paths/outputs.rtr

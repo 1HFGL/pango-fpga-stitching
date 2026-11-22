@@ -1,0 +1,8 @@
+# MES50HP conditional input contract at the FPGA pins, ns relative to falling
+# PCLK. A zero-reference PDS route gave a common aperture of [-5.257,+9.391].
+# Round inward to whole ns. These limits specify what the assembled camera must
+# deliver; they are not an OmniVision tCO rating. See VERIFICATION_REPORT.md.
+set_input_delay -clock [get_clocks {cam_l_pclk}] -clock_fall -max 9.000 [get_ports {cam_l_data[*] cam_l_href cam_l_vsync}]
+set_input_delay -clock [get_clocks {cam_l_pclk}] -clock_fall -min -5.000 [get_ports {cam_l_data[*] cam_l_href cam_l_vsync}]
+set_input_delay -clock [get_clocks {cam_r_pclk}] -clock_fall -max 9.000 [get_ports {cam_r_data[*] cam_r_href cam_r_vsync}]
+set_input_delay -clock [get_clocks {cam_r_pclk}] -clock_fall -min -5.000 [get_ports {cam_r_data[*] cam_r_href cam_r_vsync}]

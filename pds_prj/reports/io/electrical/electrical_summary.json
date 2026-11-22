@@ -1,0 +1,263 @@
+{
+  "measured": {
+    "fast_4": {
+      "slow_max_ps": -709,
+      "slow_min_ps": -628,
+      "fast_max_ps": -349,
+      "fast_min_ps": -279
+    },
+    "slow_4": {
+      "slow_max_ps": -707,
+      "slow_min_ps": -626,
+      "fast_max_ps": -368,
+      "fast_min_ps": -298
+    },
+    "fast_8": {
+      "slow_max_ps": -574,
+      "slow_min_ps": -493,
+      "fast_max_ps": -256,
+      "fast_min_ps": -194
+    },
+    "slow_8": {
+      "slow_max_ps": -562,
+      "slow_min_ps": -481,
+      "fast_max_ps": -272,
+      "fast_min_ps": -210
+    },
+    "fast_12": {
+      "slow_max_ps": -472,
+      "slow_min_ps": -391,
+      "fast_max_ps": -257,
+      "fast_min_ps": -195
+    },
+    "slow_12": {
+      "slow_max_ps": -491,
+      "slow_min_ps": -410,
+      "fast_max_ps": -262,
+      "fast_min_ps": -200
+    },
+    "fast_24": {
+      "slow_max_ps": -472,
+      "slow_min_ps": -415,
+      "fast_max_ps": -334,
+      "fast_min_ps": -272
+    },
+    "slow_24": {
+      "slow_max_ps": -489,
+      "slow_min_ps": -432,
+      "fast_max_ps": -364,
+      "fast_min_ps": -302
+    },
+    "fast_16": {
+      "slow_max_ps": -448,
+      "slow_min_ps": -377,
+      "fast_max_ps": -299,
+      "fast_min_ps": -237
+    },
+    "slow_16": {
+      "slow_max_ps": -462,
+      "slow_min_ps": -405,
+      "fast_max_ps": -294,
+      "fast_min_ps": -232
+    },
+    "mix_8": {
+      "slow_max_ps": -979,
+      "slow_min_ps": -615,
+      "fast_max_ps": -555,
+      "fast_min_ps": -343
+    },
+    "mix_16": {
+      "slow_max_ps": -1112,
+      "slow_min_ps": -353,
+      "fast_max_ps": -750,
+      "fast_min_ps": -191
+    },
+    "clock_slow": {
+      "slow_max_ps": -394,
+      "slow_min_ps": -443,
+      "fast_max_ps": -255,
+      "fast_min_ps": -276
+    },
+    "data_slow": {
+      "slow_max_ps": -516,
+      "slow_min_ps": -339,
+      "fast_max_ps": -338,
+      "fast_min_ps": -193
+    },
+    "delay_data0": {
+      "slow_max_ps": -1087,
+      "slow_min_ps": 3,
+      "fast_max_ps": -791,
+      "fast_min_ps": 69
+    },
+    "delay_clock0": {
+      "slow_max_ps": -65,
+      "slow_min_ps": -1016,
+      "fast_max_ps": 7,
+      "fast_min_ps": -729
+    },
+    "delay_all0": {
+      "slow_max_ps": -704,
+      "slow_min_ps": -636,
+      "fast_max_ps": -485,
+      "fast_min_ps": -423
+    },
+    "delay_all8": {
+      "slow_max_ps": -704,
+      "slow_min_ps": -636,
+      "fast_max_ps": -485,
+      "fast_min_ps": -423
+    },
+    "delay_all15": {
+      "slow_max_ps": -704,
+      "slow_min_ps": -636,
+      "fast_max_ps": -485,
+      "fast_min_ps": -423
+    },
+    "ref_rclk": {
+      "slow_max_ps": -448,
+      "slow_min_ps": -377,
+      "fast_max_ps": -299,
+      "fast_min_ps": -237
+    },
+    "best_mixed": {
+      "slow_max_ps": -394,
+      "slow_min_ps": -405,
+      "fast_max_ps": -255,
+      "fast_min_ps": -232
+    }
+  },
+  "compared_native_paths": 200,
+  "max_mixed_prediction_error_ps": 0,
+  "lane_combinations": 500,
+  "best_by_txc": {
+    "12_FAST": {
+      "worst_ps": -429,
+      "data": {
+        "eth_txd[0]": "12_FAST",
+        "eth_txd[1]": "16_FAST",
+        "eth_txd[2]": "16_FAST",
+        "eth_txd[3]": "16_FAST",
+        "eth_tx_ctl": "16_FAST"
+      }
+    },
+    "12_SLOW": {
+      "worst_ps": -427,
+      "data": {
+        "eth_txd[0]": "12_SLOW",
+        "eth_txd[1]": "16_FAST",
+        "eth_txd[2]": "16_FAST",
+        "eth_txd[3]": "16_FAST",
+        "eth_tx_ctl": "16_FAST"
+      }
+    },
+    "16_FAST": {
+      "worst_ps": -448,
+      "data": {
+        "eth_txd[0]": "16_FAST",
+        "eth_txd[1]": "16_FAST",
+        "eth_txd[2]": "16_FAST",
+        "eth_txd[3]": "16_FAST",
+        "eth_tx_ctl": "16_FAST"
+      }
+    },
+    "16_SLOW": {
+      "worst_ps": -405,
+      "data": {
+        "eth_txd[0]": "16_SLOW",
+        "eth_txd[1]": "16_FAST",
+        "eth_txd[2]": "16_FAST",
+        "eth_txd[3]": "16_FAST",
+        "eth_tx_ctl": "16_FAST"
+      }
+    },
+    "24_FAST": {
+      "worst_ps": -461,
+      "data": {
+        "eth_txd[0]": "16_FAST",
+        "eth_txd[1]": "16_FAST",
+        "eth_txd[2]": "16_FAST",
+        "eth_txd[3]": "16_FAST",
+        "eth_tx_ctl": "16_FAST"
+      }
+    },
+    "24_SLOW": {
+      "worst_ps": -432,
+      "data": {
+        "eth_txd[0]": "12_FAST",
+        "eth_txd[1]": "16_FAST",
+        "eth_txd[2]": "16_FAST",
+        "eth_txd[3]": "16_FAST",
+        "eth_tx_ctl": "16_FAST"
+      }
+    },
+    "4_FAST": {
+      "worst_ps": -709,
+      "data": {
+        "eth_txd[0]": "4_FAST",
+        "eth_txd[1]": "4_FAST",
+        "eth_txd[2]": "4_FAST",
+        "eth_txd[3]": "4_FAST",
+        "eth_tx_ctl": "4_FAST"
+      }
+    },
+    "4_SLOW": {
+      "worst_ps": -661,
+      "data": {
+        "eth_txd[0]": "4_SLOW",
+        "eth_txd[1]": "4_FAST",
+        "eth_txd[2]": "4_FAST",
+        "eth_txd[3]": "4_FAST",
+        "eth_tx_ctl": "4_FAST"
+      }
+    },
+    "8_FAST": {
+      "worst_ps": -516,
+      "data": {
+        "eth_txd[0]": "8_FAST",
+        "eth_txd[1]": "12_SLOW",
+        "eth_txd[2]": "12_SLOW",
+        "eth_txd[3]": "12_SLOW",
+        "eth_tx_ctl": "12_SLOW"
+      }
+    },
+    "8_SLOW": {
+      "worst_ps": -527,
+      "data": {
+        "eth_txd[0]": "8_SLOW",
+        "eth_txd[1]": "8_FAST",
+        "eth_txd[2]": "8_FAST",
+        "eth_txd[3]": "8_FAST",
+        "eth_tx_ctl": "8_FAST"
+      }
+    }
+  },
+  "best_txc": "16_SLOW",
+  "best": {
+    "worst_ps": -405,
+    "data": {
+      "eth_txd[0]": "16_SLOW",
+      "eth_txd[1]": "16_FAST",
+      "eth_txd[2]": "16_FAST",
+      "eth_txd[3]": "16_FAST",
+      "eth_tx_ctl": "16_FAST"
+    }
+  },
+  "ideal_data_edge_shift_upper_bound_ps": -383.0,
+  "ideal_data_and_clock_shift_upper_bound_ps": -377.75,
+  "hard_arc_only_by_txc_ps": {
+    "12_FAST": -293.0,
+    "12_SLOW": -297.25,
+    "16_FAST": -290.0,
+    "16_SLOW": -294.75,
+    "24_FAST": -289.25,
+    "24_SLOW": -292.25,
+    "4_FAST": -338.25,
+    "4_SLOW": -342.25,
+    "8_FAST": -307.5,
+    "8_SLOW": -311.75
+  },
+  "hard_arc_only_upper_bound_ps": -289.25,
+  "all_pin_taps_0_8_15_same_arrival_required_and_slack": true,
+  "winner_native_ps": -405
+}

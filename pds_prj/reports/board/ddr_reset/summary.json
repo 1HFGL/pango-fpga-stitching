@@ -1,0 +1,259 @@
+{
+  "pnr": {
+    "baseline": {
+      "project": "mes50hp_board_81c1853351d942d88cf3005703255480",
+      "wrapper_sha256": "d1f0d0a75419fa4c6386aad3f8cf063c9f39bbf863b35e91b298a4ebda3bbd1f",
+      "status": "Some Constraints Violated.",
+      "routed_sha256": "d94399bb33299c811d84cf7a960fa147ef98576e00f17b4d1b1b72aaf88e80e8",
+      "shared_bank_2_dedicated": true,
+      "summary": {
+        "Slow_Setup": {
+          "worst_ns": -0.448,
+          "failed": 5
+        },
+        "Slow_Hold": {
+          "worst_ns": -0.377,
+          "failed": 5
+        },
+        "Slow_Recovery": {
+          "worst_ns": -4.804,
+          "failed": 16
+        },
+        "Slow_Removal": {
+          "worst_ns": -4.246,
+          "failed": 25
+        },
+        "Fast_Setup": {
+          "worst_ns": -0.299,
+          "failed": 5
+        },
+        "Fast_Hold": {
+          "worst_ns": -0.237,
+          "failed": 5
+        },
+        "Fast_Recovery": {
+          "worst_ns": -3.167,
+          "failed": 16
+        },
+        "Fast_Removal": {
+          "worst_ns": -2.54,
+          "failed": 8
+        }
+      }
+    },
+    "gate_pos": {
+      "project": "mes50hp_release_gate_pos_53j6qm4_",
+      "wrapper_sha256": "02538fcc7949a7d89c9f6a6ff7f762fe71af448aa6da5af12432f007daee8b0a",
+      "status": "Some Constraints Violated.",
+      "routed_sha256": "f64b8ee41de3322a98c6086cd18e58dcaed170c626037315a48a7bbb862f71d7",
+      "shared_bank_2_dedicated": true,
+      "summary": {
+        "Slow_Setup": {
+          "worst_ns": -0.448,
+          "failed": 5
+        },
+        "Slow_Hold": {
+          "worst_ns": -0.377,
+          "failed": 5
+        },
+        "Slow_Recovery": {
+          "worst_ns": -4.609,
+          "failed": 16
+        },
+        "Slow_Removal": {
+          "worst_ns": -1.363,
+          "failed": 14
+        },
+        "Fast_Setup": {
+          "worst_ns": -0.299,
+          "failed": 5
+        },
+        "Fast_Hold": {
+          "worst_ns": -0.237,
+          "failed": 5
+        },
+        "Fast_Recovery": {
+          "worst_ns": -2.661,
+          "failed": 16
+        },
+        "Fast_Removal": {
+          "worst_ns": -0.851,
+          "failed": 8
+        }
+      }
+    },
+    "gate_neg": {
+      "project": "mes50hp_release_gate_neg_y7dco3rt",
+      "wrapper_sha256": "e1ed2546fc2f73aee3f8cd0010ef963b2cf1ed25bc192b9ac052e36a5821cf85",
+      "status": "Some Constraints Violated.",
+      "routed_sha256": "3fbe274879bb6fce3e252bb2e5c734d7b961dfa71706ccfcd7848a6c1f3089e8",
+      "shared_bank_2_dedicated": true,
+      "summary": {
+        "Slow_Setup": {
+          "worst_ns": -0.448,
+          "failed": 5
+        },
+        "Slow_Hold": {
+          "worst_ns": -0.377,
+          "failed": 5
+        },
+        "Slow_Recovery": {
+          "worst_ns": -3.967,
+          "failed": 16
+        },
+        "Slow_Removal": {
+          "worst_ns": -0.147,
+          "failed": 2
+        },
+        "Fast_Setup": {
+          "worst_ns": -0.299,
+          "failed": 5
+        },
+        "Fast_Hold": {
+          "worst_ns": -0.237,
+          "failed": 5
+        },
+        "Fast_Recovery": {
+          "worst_ns": -2.252,
+          "failed": 10
+        },
+        "Fast_Removal": {
+          "worst_ns": 0.168,
+          "failed": 0
+        }
+      }
+    },
+    "io_neg": {
+      "project": "mes50hp_release_io_neg_r_qeamws",
+      "wrapper_sha256": "4bc2c1b9ef9e3f3f1fa75981485a93dc4ed9898cdeb83db3b54a21df1811fbed",
+      "status": "placement failed",
+      "errors": [
+        "E: Place-0089: IO_CLOCK: the loaders driven by phy/I_GTP_IOCLKBUF_0/gopclkgate is incompatible with the available resource."
+      ]
+    },
+    "split_ui": {
+      "project": "mes50hp_release_split_ui_w7ts2tvl",
+      "wrapper_sha256": "69b233735ec318badc6f618bec10677c2eb01ff1c1244d935dd12db00e5379be",
+      "status": "Some Constraints Violated.",
+      "routed_sha256": "f6c581cc0388e5af4d5d89194613b5a9056bdacc5c9afa166c3050c6fd3d247b",
+      "shared_bank_2_dedicated": true,
+      "summary": {
+        "Slow_Setup": {
+          "worst_ns": -0.448,
+          "failed": 5
+        },
+        "Slow_Hold": {
+          "worst_ns": -0.377,
+          "failed": 5
+        },
+        "Slow_Recovery": {
+          "worst_ns": -5.233,
+          "failed": 16
+        },
+        "Slow_Removal": {
+          "worst_ns": -0.102,
+          "failed": 2
+        },
+        "Fast_Setup": {
+          "worst_ns": -0.299,
+          "failed": 5
+        },
+        "Fast_Hold": {
+          "worst_ns": -0.237,
+          "failed": 5
+        },
+        "Fast_Recovery": {
+          "worst_ns": -2.449,
+          "failed": 16
+        },
+        "Fast_Removal": {
+          "worst_ns": 0.277,
+          "failed": 0
+        }
+      }
+    }
+  },
+  "models": {
+    "baseline_acc": {
+      "status": "PASS",
+      "wait_counts": [
+        200,
+        500
+      ],
+      "dfi_init_ps": 128040654,
+      "model_before_warnings": 100,
+      "model_after_warnings": 0,
+      "work_removed": true,
+      "write_addresses": 69,
+      "read_beats": 34,
+      "known_read_beats": 34
+    },
+    "gate_pos_acc": {
+      "status": "PASS",
+      "wait_counts": [
+        200,
+        500
+      ],
+      "dfi_init_ps": 128040654,
+      "model_before_warnings": 100,
+      "model_after_warnings": 0,
+      "work_removed": true,
+      "write_addresses": 69,
+      "read_beats": 34,
+      "known_read_beats": 34
+    },
+    "gate_neg_acc": {
+      "status": "PASS",
+      "wait_counts": [
+        200,
+        500
+      ],
+      "dfi_init_ps": 128040654,
+      "model_before_warnings": 100,
+      "model_after_warnings": 0,
+      "work_removed": true,
+      "write_addresses": 69,
+      "read_beats": 34,
+      "known_read_beats": 34
+    },
+    "io_neg_acc": {
+      "status": "DDR_VENDOR_TIMEOUT init=0 writes=0 reads=0 known=0 err=00000000000000000000000000000000",
+      "wait_counts": [
+        200,
+        500
+      ],
+      "dfi_init_ps": null,
+      "model_before_warnings": 7500,
+      "model_after_warnings": null,
+      "work_removed": true
+    },
+    "gate_neg_nominal": {
+      "status": "PASS",
+      "wait_counts": [
+        20000,
+        50000
+      ],
+      "dfi_init_ps": 1515149454,
+      "model_before_warnings": 92,
+      "model_after_warnings": 0,
+      "work_removed": true,
+      "write_addresses": 69,
+      "read_beats": 34,
+      "known_read_beats": 34
+    },
+    "split_ui_nominal": {
+      "status": "PASS",
+      "wait_counts": [
+        20000,
+        50000
+      ],
+      "dfi_init_ps": 1515149454,
+      "model_before_warnings": 92,
+      "model_after_warnings": 0,
+      "work_removed": true,
+      "write_addresses": 69,
+      "read_beats": 34,
+      "known_read_beats": 34
+    }
+  }
+}

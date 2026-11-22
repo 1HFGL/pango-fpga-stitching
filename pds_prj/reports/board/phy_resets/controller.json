@@ -1,0 +1,72 @@
+{
+  "routed_sha256": "33358692f9724787c721d7e51e45daa35154fdf03d54ea1aaad1aade3af437de",
+  "checks": 36,
+  "pins": 9,
+  "groups": {
+    "u_ddrphy_rstn_sync": {
+      "Slow_Recovery": {
+        "min_slack_ps": 3518,
+        "negative": 0
+      },
+      "Slow_Removal": {
+        "min_slack_ps": 454,
+        "negative": 0
+      },
+      "Fast_Recovery": {
+        "min_slack_ps": 3863,
+        "negative": 0
+      },
+      "Fast_Removal": {
+        "min_slack_ps": 2316,
+        "negative": 0
+      }
+    },
+    "u_dll_rst_sync": {
+      "Slow_Recovery": {
+        "min_slack_ps": 3353,
+        "negative": 0
+      },
+      "Slow_Removal": {
+        "min_slack_ps": 10,
+        "negative": 0
+      },
+      "Fast_Recovery": {
+        "min_slack_ps": 3751,
+        "negative": 0
+      },
+      "Fast_Removal": {
+        "min_slack_ps": 2011,
+        "negative": 0
+      }
+    },
+    "u_logic_rstn_sync": {
+      "Slow_Recovery": {
+        "min_slack_ps": 3350,
+        "negative": 0
+      },
+      "Slow_Removal": {
+        "min_slack_ps": 1485,
+        "negative": 0
+      },
+      "Fast_Recovery": {
+        "min_slack_ps": 3748,
+        "negative": 0
+      },
+      "Fast_Removal": {
+        "min_slack_ps": 2997,
+        "negative": 0
+      }
+    }
+  },
+  "trial_rows_identical": 36,
+  "negative_controls": {
+    "missing": {
+      "rejected": true,
+      "detail": "{('Slow', 'u_logic_rstn_sync', 'align_release.release_on_fall', 'Recovery')}"
+    },
+    "duplicate": {
+      "rejected": true,
+      "detail": ""
+    }
+  }
+}

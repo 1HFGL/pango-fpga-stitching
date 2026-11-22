@@ -1,0 +1,34 @@
+License checkout: fabric_shell
+Compiling architecture definition.
+Executing : set_arch -family Logos -device PGL50H -speedgrade -6 -package FBG484
+Executing : set_arch -family Logos -device PGL50H -speedgrade -6 -package FBG484 successfully.
+
+
+Executing : gen_bit_stream -force_to_run -input_db_file C:/Users/YUAN/AppData/Local/Temp/mes50hp_board_ecf0076e4e7148dc8421258afbd35d34/pds_prj/place_route/mes50hp_board_top_pnr.adf
+
+
+Process "Generate Bitstream" started.
+Current time: Sun Nov 22 14:42:16 2026
+Compiling architecture definition.
+Analyzing project file 'C:/Users/YUAN/AppData/Local/Temp/mes50hp_board_ecf0076e4e7148dc8421258afbd35d34/checked_bitstream/bitstream.pds'.
+Compiling verification operator library.
+Compiling common defs.
+Compiling prim grid devices.
+Compiling gate devices.
+Compiling gate operators.
+Building architecture model.
+Loading device packaging model.
+Reading design from DB.
+Start Generating Programming File...
+Reading design from DB takes 3.671875 sec.
+Generating architecture configuration.
+The bitstream file is "C:/Users/YUAN/AppData/Local/Temp/mes50hp_board_ecf0076e4e7148dc8421258afbd35d34/checked_bitstream/generate_bitstream/mes50hp_board_top.sbit"
+Generate programming file takes 34.765625 sec.
+Generating Programming File done.
+Action gen_bit_stream: Real time elapsed is 41.000 sec
+Action gen_bit_stream: CPU time elapsed is 38.219 sec
+Action gen_bit_stream: Process CPU time elapsed is 38.250 sec
+Current time: Sun Nov 22 14:42:56 2026
+Action gen_bit_stream: Peak memory pool usage is 850,448,384 bytes
+Process "Generate Bitstream" done.
+Executing : gen_bit_stream -force_to_run -input_db_file C:/Users/YUAN/AppData/Local/Temp/mes50hp_board_ecf0076e4e7148dc8421258afbd35d34/pds_prj/place_route/mes50hp_board_top_pnr.adf successfully.

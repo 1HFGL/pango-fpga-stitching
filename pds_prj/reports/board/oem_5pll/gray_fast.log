@@ -1,0 +1,37 @@
+License checkout: fabric_shell
+Compiling architecture definition.
+Executing : set_arch -family Logos -device PGL50H -speedgrade -6 -package FBG484
+Executing : set_arch -family Logos -device PGL50H -speedgrade -6 -package FBG484 successfully.
+
+
+Executing : gen_netlist -force_to_run -input_db_file C:/Users/YUAN/AppData/Local/Temp/mes50hp_board_32407539780240e397d5c70a41eb147d/pds_prj/place_route/mes50hp_board_top_pnr.adf -process_corner fast
+
+
+Process "Generate Netlist" started.
+Current time: Sun Nov 22 17:12:38 2026
+Compiling architecture definition.
+Analyzing project file 'C:/Users/YUAN/AppData/Local/Temp/mes50hp_board_32407539780240e397d5c70a41eb147d/gray_fast/query.pds'.
+Compiling verification operator library.
+Compiling common defs.
+Compiling prim grid devices.
+Compiling gate devices.
+Compiling gate operators.
+Building architecture model.
+Loading device packaging model.
+Reading design from DB.
+Start Generate Netlist.
+NOTE: The technology fpga was specified.
+NOTE: delay_model specified was generic_cmos.
+NOTE: Using the fpga syntax tables...
+Totals:
+ Calls to malloc = 0
+ Calls to calloc = 1345561
+
+Generate Netlist is finished successfully.
+Action gen_netlist: Real time elapsed is 30.000 sec
+Action gen_netlist: CPU time elapsed is 24.500 sec
+Action gen_netlist: Process CPU time elapsed is 24.500 sec
+Current time: Sun Nov 22 17:13:07 2026
+Action gen_netlist: Peak memory pool usage is 1,310,945,280 bytes
+Process "Generate Netlist" done.
+Executing : gen_netlist -force_to_run -input_db_file C:/Users/YUAN/AppData/Local/Temp/mes50hp_board_32407539780240e397d5c70a41eb147d/pds_prj/place_route/mes50hp_board_top_pnr.adf -process_corner fast successfully.

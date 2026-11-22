@@ -1,0 +1,563 @@
+{
+  "local_training": {
+    "stage": "mes50hp_cluster_training_adjacent_4mr3bsgj",
+    "model_stage": "mes50hp_vendor_training_urcxubkv",
+    "db_sha256": "6f65b6a128424d177c40c18a4535a93e6a9ab0cbed0e0efad59c1be069e53bdb",
+    "input_sha256": {
+      "ip/DDR3_50H/DDR3_50H_ddrphy_top.v": "abb2cfe6b23ec1795a12a83d5cb562beede3043da6d08e0573151d96cfdef024",
+      "ip/DDR3_50H/rtl/ddrphy/ipsxb_ddrphy_slice_top_v1_4.v": "6a90d2c2783440bd7180e089748e538a6b2bead8f6636d3c550c6003d2eb95d6",
+      "constraints/mes50hp_timing_template.fdc": "9fede0c1ee38b6d496a52e2133591d7cec597ddd2312690dcec2e1d154453f65"
+    },
+    "overall": {
+      "Slow_Setup": {
+        "worst_ps": -394,
+        "failing_endpoint_pairs": 5,
+        "negative_pairs": {
+          "clk_eth_tx->rgmii_txc": [
+            -394,
+            5
+          ]
+        }
+      },
+      "Slow_Hold": {
+        "worst_ps": -405,
+        "failing_endpoint_pairs": 5,
+        "negative_pairs": {
+          "clk_eth_tx->rgmii_txc": [
+            -405,
+            5
+          ]
+        }
+      },
+      "Slow_Recovery": {
+        "worst_ps": -4867,
+        "failing_endpoint_pairs": 14,
+        "negative_pairs": {
+          "clk_50m->ddr_ioclk0": [
+            -4867,
+            3
+          ],
+          "clk_50m->ddr_ioclk1": [
+            -4744,
+            3
+          ],
+          "clk_50m->ddr_ioclk2": [
+            -4803,
+            2
+          ],
+          "clk_ddr_ui->ddr_gate_clk": [
+            -1230,
+            6
+          ]
+        }
+      },
+      "Slow_Removal": {
+        "worst_ps": -267,
+        "failing_endpoint_pairs": 2,
+        "negative_pairs": {
+          "clk_50m->clk_ddr_ui": [
+            -267,
+            2
+          ]
+        }
+      },
+      "Fast_Setup": {
+        "worst_ps": -255,
+        "failing_endpoint_pairs": 5,
+        "negative_pairs": {
+          "clk_eth_tx->rgmii_txc": [
+            -255,
+            5
+          ]
+        }
+      },
+      "Fast_Hold": {
+        "worst_ps": -232,
+        "failing_endpoint_pairs": 5,
+        "negative_pairs": {
+          "clk_eth_tx->rgmii_txc": [
+            -232,
+            5
+          ]
+        }
+      },
+      "Fast_Recovery": {
+        "worst_ps": -2555,
+        "failing_endpoint_pairs": 8,
+        "negative_pairs": {
+          "clk_50m->ddr_ioclk0": [
+            -2555,
+            3
+          ],
+          "clk_50m->ddr_ioclk1": [
+            -2446,
+            3
+          ],
+          "clk_50m->ddr_ioclk2": [
+            -2495,
+            2
+          ]
+        }
+      },
+      "Fast_Removal": {
+        "worst_ps": 159,
+        "failing_endpoint_pairs": 0,
+        "negative_pairs": {}
+      }
+    },
+    "resources": {
+      "LUT": 16296.0,
+      "FF": 15311.0,
+      "APM": 43.5,
+      "DRM": 60.5,
+      "PLL": 4.0,
+      "IO": 156.0
+    },
+    "monitor_sha256": "9fd359611b162be1b4043041b1ab84062b5dbcc97820d28097f79077afd5bcf4",
+    "bist": "DDR_VENDOR_PASS writes=69 reads=34 known=34",
+    "ddc": {
+      "RST": {
+        "Slow_Recovery": -4867,
+        "Slow_Removal": 584,
+        "Fast_Recovery": -2555,
+        "Fast_Removal": 508
+      },
+      "RST_TRAINING_N": {
+        "Slow_Recovery": 194,
+        "Slow_Removal": 1176,
+        "Fast_Recovery": 1110,
+        "Fast_Removal": 576
+      }
+    },
+    "training_launch_sites": 8,
+    "iserdes": {
+      "Slow_Recovery": 7692,
+      "Slow_Removal": 575,
+      "Fast_Recovery": 8493,
+      "Fast_Removal": 514
+    }
+  },
+  "interlocked_dqs": {
+    "stage": "mes50hp_ddr_gated_local_1ltnjz5p",
+    "model_stage": "mes50hp_vendor_training_qvxkai9x",
+    "db_sha256": "af09915affe4fc6738a882dcf05f3b09a45e1cd2e458476caaeeec6572606a71",
+    "input_sha256": {
+      "ip/DDR3_50H/DDR3_50H_ddrphy_top.v": "86f4efa44cde14b18f96786dd08f78a65f4a3dfe78c3a8273076db0e8f312d5b",
+      "ip/DDR3_50H/rtl/ddrphy/ipsxb_ddrphy_slice_top_v1_4.v": "ec6d35c82af90f811f706a55fd94075d4576a7c8c07c43cfb1d24bb49be068d1",
+      "constraints/mes50hp_timing_template.fdc": "e43ed68c746c0bc10d0cbe780aa330415c628c791885afd6a8cbc7ed509fa9e0"
+    },
+    "overall": {
+      "Slow_Setup": {
+        "worst_ps": -394,
+        "failing_endpoint_pairs": 5,
+        "negative_pairs": {
+          "clk_eth_tx->rgmii_txc": [
+            -394,
+            5
+          ]
+        }
+      },
+      "Slow_Hold": {
+        "worst_ps": -405,
+        "failing_endpoint_pairs": 6,
+        "negative_pairs": {
+          "clk_50m->ddr_gate_clk": [
+            -34,
+            1
+          ],
+          "clk_eth_tx->rgmii_txc": [
+            -405,
+            5
+          ]
+        }
+      },
+      "Slow_Recovery": {
+        "worst_ps": -1680,
+        "failing_endpoint_pairs": 13,
+        "negative_pairs": {
+          "ddr_gate_clk->ddr_ioclk0": [
+            -1519,
+            3
+          ],
+          "ddr_gate_clk->ddr_ioclk1": [
+            -1680,
+            3
+          ],
+          "ddr_gate_clk->ddr_ioclk2": [
+            -1650,
+            2
+          ],
+          "clk_ddr_ui->ddr_gate_clk": [
+            -1164,
+            5
+          ]
+        }
+      },
+      "Slow_Removal": {
+        "worst_ps": -111,
+        "failing_endpoint_pairs": 4,
+        "negative_pairs": {
+          "clk_50m->clk_ddr_ui": [
+            -111,
+            4
+          ]
+        }
+      },
+      "Fast_Setup": {
+        "worst_ps": -255,
+        "failing_endpoint_pairs": 5,
+        "negative_pairs": {
+          "clk_eth_tx->rgmii_txc": [
+            -255,
+            5
+          ]
+        }
+      },
+      "Fast_Hold": {
+        "worst_ps": -232,
+        "failing_endpoint_pairs": 5,
+        "negative_pairs": {
+          "clk_eth_tx->rgmii_txc": [
+            -232,
+            5
+          ]
+        }
+      },
+      "Fast_Recovery": {
+        "worst_ps": -581,
+        "failing_endpoint_pairs": 8,
+        "negative_pairs": {
+          "ddr_gate_clk->ddr_ioclk0": [
+            -509,
+            3
+          ],
+          "ddr_gate_clk->ddr_ioclk1": [
+            -581,
+            3
+          ],
+          "ddr_gate_clk->ddr_ioclk2": [
+            -562,
+            2
+          ]
+        }
+      },
+      "Fast_Removal": {
+        "worst_ps": 113,
+        "failing_endpoint_pairs": 0,
+        "negative_pairs": {}
+      }
+    },
+    "resources": {
+      "LUT": 16281.0,
+      "FF": 15322.0,
+      "APM": 43.5,
+      "DRM": 60.5,
+      "PLL": 4.0,
+      "IO": 156.0
+    },
+    "monitor_sha256": "da02c2c8c26caba44c69eb399eb8fd71a2abcdfcde007f3cc17b1c28d3ec5e23",
+    "bist": "DDR_VENDOR_PASS writes=69 reads=34 known=34",
+    "ddc": {
+      "RST": {
+        "Slow_Recovery": -1680,
+        "Slow_Removal": 600,
+        "Fast_Recovery": -581,
+        "Fast_Removal": 113
+      },
+      "RST_TRAINING_N": {
+        "Slow_Recovery": 332,
+        "Slow_Removal": 1176,
+        "Fast_Recovery": 1189,
+        "Fast_Removal": 577
+      }
+    },
+    "training_launch_sites": 8,
+    "iserdes": {
+      "Slow_Recovery": 5526,
+      "Slow_Removal": 2995,
+      "Fast_Recovery": 5221,
+      "Fast_Removal": 3774
+    }
+  },
+  "conditioned_training": {
+    "stage": "mes50hp_ddr_conditioned_train_0u0mk1lq",
+    "model_stage": "mes50hp_vendor_training_qc5ggthq",
+    "db_sha256": "c3bf661afe3b6f4df0acc853706493d3d2526449095135c7663a67bc73340c1f",
+    "input_sha256": {
+      "ip/DDR3_50H/DDR3_50H_ddrphy_top.v": "abb2cfe6b23ec1795a12a83d5cb562beede3043da6d08e0573151d96cfdef024",
+      "ip/DDR3_50H/rtl/ddrphy/ipsxb_ddrphy_slice_top_v1_4.v": "1753d9606b2e7600f02d1b30a4f493592113eba07c94c237308749c67f94a32d",
+      "constraints/mes50hp_timing_template.fdc": "9fede0c1ee38b6d496a52e2133591d7cec597ddd2312690dcec2e1d154453f65"
+    },
+    "overall": {
+      "Slow_Setup": {
+        "worst_ps": -394,
+        "failing_endpoint_pairs": 5,
+        "negative_pairs": {
+          "clk_eth_tx->rgmii_txc": [
+            -394,
+            5
+          ]
+        }
+      },
+      "Slow_Hold": {
+        "worst_ps": -405,
+        "failing_endpoint_pairs": 6,
+        "negative_pairs": {
+          "clk_50m->ddr_gate_clk": [
+            -53,
+            1
+          ],
+          "clk_eth_tx->rgmii_txc": [
+            -405,
+            5
+          ]
+        }
+      },
+      "Slow_Recovery": {
+        "worst_ps": -5102,
+        "failing_endpoint_pairs": 8,
+        "negative_pairs": {
+          "clk_50m->ddr_ioclk0": [
+            -5102,
+            3
+          ],
+          "clk_50m->ddr_ioclk1": [
+            -4985,
+            3
+          ],
+          "clk_50m->ddr_ioclk2": [
+            -5044,
+            2
+          ]
+        }
+      },
+      "Slow_Removal": {
+        "worst_ps": -4656,
+        "failing_endpoint_pairs": 4,
+        "negative_pairs": {
+          "clk_50m->clk_ddr_ui": [
+            -4656,
+            4
+          ]
+        }
+      },
+      "Fast_Setup": {
+        "worst_ps": -255,
+        "failing_endpoint_pairs": 5,
+        "negative_pairs": {
+          "clk_eth_tx->rgmii_txc": [
+            -255,
+            5
+          ]
+        }
+      },
+      "Fast_Hold": {
+        "worst_ps": -232,
+        "failing_endpoint_pairs": 5,
+        "negative_pairs": {
+          "clk_eth_tx->rgmii_txc": [
+            -232,
+            5
+          ]
+        }
+      },
+      "Fast_Recovery": {
+        "worst_ps": -3080,
+        "failing_endpoint_pairs": 8,
+        "negative_pairs": {
+          "clk_50m->ddr_ioclk0": [
+            -3080,
+            3
+          ],
+          "clk_50m->ddr_ioclk1": [
+            -2976,
+            3
+          ],
+          "clk_50m->ddr_ioclk2": [
+            -3025,
+            2
+          ]
+        }
+      },
+      "Fast_Removal": {
+        "worst_ps": -2782,
+        "failing_endpoint_pairs": 2,
+        "negative_pairs": {
+          "clk_50m->clk_ddr_ui": [
+            -2782,
+            2
+          ]
+        }
+      }
+    },
+    "resources": {
+      "LUT": 16303.0,
+      "FF": 15311.0,
+      "APM": 43.5,
+      "DRM": 60.5,
+      "PLL": 4.0,
+      "IO": 156.0
+    },
+    "monitor_sha256": "9fd359611b162be1b4043041b1ab84062b5dbcc97820d28097f79077afd5bcf4",
+    "bist": "DDR_VENDOR_PASS writes=69 reads=34 known=34",
+    "ddc": {
+      "RST": {
+        "Slow_Recovery": -5102,
+        "Slow_Removal": 894,
+        "Fast_Recovery": -3080,
+        "Fast_Removal": 691
+      },
+      "RST_TRAINING_N": {
+        "Slow_Recovery": 56,
+        "Slow_Removal": 1176,
+        "Fast_Recovery": 1020,
+        "Fast_Removal": 577
+      }
+    },
+    "training_launch_sites": 8,
+    "iserdes": {
+      "Slow_Recovery": 7477,
+      "Slow_Removal": 901,
+      "Fast_Recovery": 7980,
+      "Fast_Removal": 697
+    }
+  },
+  "conditioned_dqs": {
+    "stage": "mes50hp_ddr_conditioned_both_tdz80fu7",
+    "model_stage": "mes50hp_vendor_training_3_ygzsb4",
+    "db_sha256": "b43f6757b71d80321c4b783bb03daf66dbd55308dc33badc29bad3a654f8fd5c",
+    "input_sha256": {
+      "ip/DDR3_50H/DDR3_50H_ddrphy_top.v": "86f4efa44cde14b18f96786dd08f78a65f4a3dfe78c3a8273076db0e8f312d5b",
+      "ip/DDR3_50H/rtl/ddrphy/ipsxb_ddrphy_slice_top_v1_4.v": "8671d7780a7c8091ecf827672c498f6b369d0865aaeafa4ac69691e0daf694a6",
+      "constraints/mes50hp_timing_template.fdc": "e43ed68c746c0bc10d0cbe780aa330415c628c791885afd6a8cbc7ed509fa9e0"
+    },
+    "overall": {
+      "Slow_Setup": {
+        "worst_ps": -394,
+        "failing_endpoint_pairs": 5,
+        "negative_pairs": {
+          "clk_eth_tx->rgmii_txc": [
+            -394,
+            5
+          ]
+        }
+      },
+      "Slow_Hold": {
+        "worst_ps": -405,
+        "failing_endpoint_pairs": 6,
+        "negative_pairs": {
+          "clk_50m->clk_ddr_ui": [
+            -112,
+            1
+          ],
+          "clk_eth_tx->rgmii_txc": [
+            -405,
+            5
+          ]
+        }
+      },
+      "Slow_Recovery": {
+        "worst_ps": -1817,
+        "failing_endpoint_pairs": 8,
+        "negative_pairs": {
+          "ddr_gate_clk->ddr_ioclk0": [
+            -1533,
+            3
+          ],
+          "ddr_gate_clk->ddr_ioclk1": [
+            -1817,
+            3
+          ],
+          "ddr_gate_clk->ddr_ioclk2": [
+            -1686,
+            2
+          ]
+        }
+      },
+      "Slow_Removal": {
+        "worst_ps": -88,
+        "failing_endpoint_pairs": 4,
+        "negative_pairs": {
+          "clk_50m->clk_ddr_ui": [
+            -88,
+            4
+          ]
+        }
+      },
+      "Fast_Setup": {
+        "worst_ps": -255,
+        "failing_endpoint_pairs": 5,
+        "negative_pairs": {
+          "clk_eth_tx->rgmii_txc": [
+            -255,
+            5
+          ]
+        }
+      },
+      "Fast_Hold": {
+        "worst_ps": -232,
+        "failing_endpoint_pairs": 5,
+        "negative_pairs": {
+          "clk_eth_tx->rgmii_txc": [
+            -232,
+            5
+          ]
+        }
+      },
+      "Fast_Recovery": {
+        "worst_ps": -669,
+        "failing_endpoint_pairs": 8,
+        "negative_pairs": {
+          "ddr_gate_clk->ddr_ioclk0": [
+            -514,
+            3
+          ],
+          "ddr_gate_clk->ddr_ioclk1": [
+            -669,
+            3
+          ],
+          "ddr_gate_clk->ddr_ioclk2": [
+            -581,
+            2
+          ]
+        }
+      },
+      "Fast_Removal": {
+        "worst_ps": 109,
+        "failing_endpoint_pairs": 0,
+        "negative_pairs": {}
+      }
+    },
+    "resources": {
+      "LUT": 16295.0,
+      "FF": 15322.0,
+      "APM": 43.5,
+      "DRM": 60.5,
+      "PLL": 4.0,
+      "IO": 156.0
+    },
+    "monitor_sha256": "da02c2c8c26caba44c69eb399eb8fd71a2abcdfcde007f3cc17b1c28d3ec5e23",
+    "bist": "DDR_VENDOR_PASS writes=69 reads=34 known=34",
+    "ddc": {
+      "RST": {
+        "Slow_Recovery": -1817,
+        "Slow_Removal": 598,
+        "Fast_Recovery": -669,
+        "Fast_Removal": 109
+      },
+      "RST_TRAINING_N": {
+        "Slow_Recovery": 312,
+        "Slow_Removal": 1177,
+        "Fast_Recovery": 1192,
+        "Fast_Removal": 576
+      }
+    },
+    "training_launch_sites": 8,
+    "iserdes": {
+      "Slow_Recovery": 5691,
+      "Slow_Removal": 2987,
+      "Fast_Recovery": 5318,
+      "Fast_Removal": 3763
+    }
+  }
+}

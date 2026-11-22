@@ -1,0 +1,13 @@
+{
+  "pad_arc_pairs": 80,
+  "drive_pairs": 100,
+  "directional_bounds": 400,
+  "original_payload_arcs_checked": 40,
+  "best_upper_bound_ps": -88.25,
+  "best_pairs": [
+    {
+      "txc": "24_FAST",
+      "txd0": "16_FAST"
+    }
+  ]
+}
