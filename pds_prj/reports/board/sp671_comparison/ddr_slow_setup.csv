@@ -1,0 +1,4 @@
+launch_clock,launch_edge,capture_clock,capture_edge,startpoint,endpoint,slack_ns,logic_levels,logic_ns,route_ns,route_percent
+clk_ddr_ui,rising,clk_50m,rising,phy/u_ddrphy_top/ddrphy_slice_top/i_dqs_group[2].u_ddrphy_data_slice/data_slice_dqs_gate_cal/gatecal/gate_check_error/opit_0_inv_L5Q_perm/CLK,phy/u_ddrphy_top/ddrphy_reset_ctrl/state_reg[5]/opit_0_inv_L5Q_perm/L4,-0.416,3,1.165,2.958,71.744
+clk_ddr_ui,rising,clk_50m,rising,phy/u_ddrphy_top/ddrphy_slice_top/i_dqs_group[0].u_ddrphy_data_slice/data_slice_dqs_gate_cal/gatecal/gate_check_error/opit_0_inv_L5Q_perm/CLK,phy/u_ddrphy_top/ddrphy_reset_ctrl/state_reg[5]/opit_0_inv_L5Q_perm/CE,-0.173,2,0.965,2.421,71.5
+clk_ddr_ui,rising,clk_50m,rising,phy/u_ddrphy_top/ddrphy_slice_top/i_dqs_group[0].u_ddrphy_data_slice/data_slice_dqs_gate_cal/gatecal/gate_check_error/opit_0_inv_L5Q_perm/CLK,phy/u_ddrphy_top/ddrphy_reset_ctrl/state_reg[6]/opit_0_inv_L5Q_perm/CE,-0.173,2,0.965,2.421,71.5

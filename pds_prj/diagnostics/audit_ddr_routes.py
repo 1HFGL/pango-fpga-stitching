@@ -62,9 +62,12 @@ def audit(stage, evidence, shell):
     for lane, net in sorted(nets.items()):
         commands.extend((f"puts {{WIRE {lane}}}", f"show -design_net {{{net}}}"))
     script, log = job / "show.tcl", job / "native.log"
-    script.write_text("\n".join(commands) + "\n", encoding="ascii")
+    # "show" operates on a loaded route database in the PDS command shell.
+    # Project-file mode also tries to elaborate these lines as project actions.
+    script.write_text("\n".join(commands + ["exit"]) + "\n", encoding="ascii")
     with log.open("wb") as output:
-        subprocess.run([str(shell), "-file", script.name], cwd=job, stdout=output, stderr=subprocess.STDOUT, check=True)
+        subprocess.run([str(shell)], input=script.read_bytes(), cwd=job, stdout=output,
+                       stderr=subprocess.STDOUT, check=True)
     native = log.read_text(errors="replace")
     if re.search(r"^E:", native, re.M) or read_branches(native) != expected:
         raise ValueError("Routed switch sequence differs from the DDC RCF")

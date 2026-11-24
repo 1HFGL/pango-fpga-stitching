@@ -30,12 +30,30 @@ module cam_sync_mon #(
     reg [1:0] waiting;
     reg [7:0] lines, fps;
     localparam TIMEOUT=ONE_SEC_CYC/30<32 ? 32 : ONE_SEC_CYC/30;
-    reg [31:0] cycles,wait_ticks;
+    reg [31:0] cycles,timeout_ticks;
+    // Interval and comparison limit are encoded as ticks minus one.
+    // 16 bits cover 1.31 ms at the board's 50 MHz control clock.
+    reg [15:0] href_age,line_limit,wait_limit,wait_ticks;
+    reg have_href,period_valid,timed_pair;
+    wire [16:0] line_ticks={1'b0,line_limit}+17'd1;
+    always @(posedge clk_ctrl or negedge rst_ctrl_n) begin
+        if(!rst_ctrl_n) begin {href_age,line_limit,have_href,period_valid}<=0; end
+        else if(lv || sync[5] || waiting!=0) begin href_age<=0; have_href<=0; end
+        else if(rising[3]) begin
+            if(have_href && href_age!=0 && !(&href_age)) begin
+                line_limit<=href_age; period_valid<=1;
+            end
+            href_age<=0; have_href<=1;
+        end else if(!(&href_age)) href_age<=href_age+1'b1;
+    end
     wire line_edge = (waiting[1] && rising[3]) || (waiting[0] && rising[2]);
-    wire [7:0] measured = (line_edge && !(&lines)) ? lines+1'b1 : lines;
+    wire carry=wait_ticks==wait_limit;
+    wire count_line=timed_pair ? carry : line_edge;
+    wire [7:0] measured = (count_line && !(&lines)) ? lines+1'b1 : lines;
     always @(posedge clk_ctrl or negedge rst_ctrl_n) begin
         if (!rst_ctrl_n) begin
-            {meta,sync,delayed,frames_l,frames_r,waiting,lines,fps,cycles,wait_ticks} <= 0;
+            {meta,sync,delayed,frames_l,frames_r,waiting,lines,fps,cycles,timeout_ticks} <= 0;
+            {wait_limit,wait_ticks,timed_pair}<=0;
             {cam_fps_val,cam_sync_ok,cam_sync_line_err,cam_drop_err_l,cam_drop_err_r} <= 0;
         end else begin
             meta <= {cam_l_vsync,cam_r_vsync,cam_l_href,cam_r_href,rx_drop_err_l,rx_drop_err_r};
@@ -53,8 +71,8 @@ module cam_sync_mon #(
                 cycles <= cycles+1'b1;
                 if (lv && !(&fps)) fps <= fps+1'b1;
             end
-            if(waiting==0 || lv || rv) wait_ticks<=0;
-            else if(wait_ticks<TIMEOUT) wait_ticks<=wait_ticks+1'b1;
+            if(waiting==0 || lv || rv) timeout_ticks<=0;
+            else if(timeout_ticks<TIMEOUT) timeout_ticks<=timeout_ticks+1'b1;
             if (lv && rv) begin
                 cam_sync_ok <= frames_l == frames_r;
                 cam_sync_line_err <= 0;
@@ -69,11 +87,15 @@ module cam_sync_mon #(
                 waiting <= {lv,rv};
                 if(waiting!=0) cam_sync_ok<=0;
                 lines <= 0;
+                // Round to the closest line. Freeze the period until the peer arrives.
+                timed_pair<=period_valid; wait_limit<=line_limit;
+                wait_ticks<=line_ticks[16:1];
             end else if (waiting != 0) begin
+                wait_ticks<=carry ? 16'd0 : wait_ticks+1'b1;
                 lines<=measured;
-                if(measured>`SYNC_MAX_LINE_ERR || wait_ticks>=TIMEOUT-1) begin
+                if(measured>`SYNC_MAX_LINE_ERR || timeout_ticks>=TIMEOUT-1) begin
                     cam_sync_ok<=0; cam_sync_line_err<=measured;
-                    if(wait_ticks>=TIMEOUT-1) waiting<=0;
+                    if(timeout_ticks>=TIMEOUT-1) begin waiting<=0; cam_sync_line_err<=0; end
                 end
             end
         end

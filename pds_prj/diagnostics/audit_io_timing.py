@@ -5,6 +5,7 @@ import json
 import re
 import sys
 from collections import Counter
+from decimal import Decimal
 from itertools import product
 from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile
@@ -161,10 +162,13 @@ def audit(stage, dest, profile):
     queries = read_pds_text(query / "query.log")
     require(queries.count("Report timing is finished successfully.") == 21 and
             not re.search(r"^E:", queries, re.M), "One or more PDS queries did not finish")
-    for name, period, waveform in [("cam_l_pclk", "20.000", "0 10"), ("cam_r_pclk", "20.000", "0 10"),
-                                   ("hdmi_pclk", "20.325", "10.162 20.325"),
-                                   ("rgmii_txc", "8.000", "0 4")]:
-        require(re.search(rf"^\s*{name}\s+{re.escape(period)}\s+\{{{re.escape(waveform)}\}}", timing, re.M),
+    for name, period, waveform in [("cam_l_pclk", Decimal(20), (0, 10)), ("cam_r_pclk", Decimal(20), (0, 10)),
+                                   ("hdmi_pclk", Decimal(1000) / Decimal("49.2"), (Decimal("10.162"), Decimal("20.325"))),
+                                   ("rgmii_txc", Decimal(8), (0, 4))]:
+        row = re.search(rf"^\s*{name}\s+(\d+\.\d{{3,}})\s+\{{([\d.]+)\s+([\d.]+)\}}", timing, re.M)
+        # Match the frequency at every printed digit and match each reported edge exactly.
+        require(row and Decimal(row[1]) == period.quantize(Decimal(row[1]))
+                and (Decimal(row[2]), Decimal(row[3])) == waveform,
                 f"Clock waveform missing for {name}")
     ref_ports = {"cam_l_pclk", "cam_r_pclk", "hdmi_pclk", "eth_txc"}
     for port in set(pins) | ref_ports:

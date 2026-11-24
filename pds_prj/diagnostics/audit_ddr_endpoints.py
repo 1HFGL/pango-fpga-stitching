@@ -96,17 +96,18 @@ def write_csv(path, rows):
         writer.writerows(rows)
 
 def audit_routed(db, binary, dest):
-    stage = Path(tempfile.mkdtemp(prefix="mes50hp_phy_endpoints_"))
-    if not str(stage).isascii():
-        raise ValueError(f"PDS requires an ASCII working path: {stage}")
+    temp_root = Path(tempfile.gettempdir()).resolve()
+    if not str(temp_root).isascii():
+        raise ValueError(f"PDS requires an ASCII working path: {temp_root}")
     dest.mkdir(parents=True, exist_ok=True)
     with db.open("rb") as data:
         result = dict(routed_sha256=hashlib.file_digest(data, "sha256").hexdigest(), groups={})
     selectors = {"ddc": "*u_ddc_ca*/RST *u_ddc_dqs*/RST *u_ddc_ca*/RST_TRAINING_N *u_ddc_dqs*/RST_TRAINING_N",
                  "iserdes": "*DQ0_GTP_ISERDES*/RESET"}
-    with ZipFile(dest / "native.zip", "w", ZIP_DEFLATED) as archive:
+    with (tempfile.TemporaryDirectory(dir=temp_root, prefix="mes50hp_phy_endpoints_") as stage,
+          ZipFile(dest / "native.zip", "w", ZIP_DEFLATED) as archive):
         for target, selector in selectors.items():
-            work = stage / target
+            work = Path(stage) / target
             work.mkdir()
             script = work / "paths.tcl"
             script.write_text("set_arch -family Logos -device PGL50H -speedgrade -6 -package FBG484\n"
@@ -114,18 +115,21 @@ def audit_routed(db, binary, dest):
                               f"-to {{{selector}}} -max_path 256 -nworst 4\n", encoding="ascii")
             log = work / "shell.log"
             with log.open("wb") as stream:
-                subprocess.run([str(binary / "pds_shell.exe"), "-file", script.name], cwd=work,
-                               stdout=stream, stderr=subprocess.STDOUT, check=True)
-            if "Report timing is finished successfully." not in log.read_text(errors="replace"):
-                raise ValueError(f"Native endpoint STA failed: {log}")
-            report, = (work / "report_timing").glob("*.rtr")
+                proc = subprocess.run([str(binary / "pds_shell.exe"), "-file", script.name], cwd=work,
+                                      stdout=stream, stderr=subprocess.STDOUT)
+            for path in (script, log):
+                archive.write(path, f"{target}/{path.name}")
+            if proc.returncode or "Report timing is finished successfully." not in log.read_text(errors="replace"):
+                raise ValueError(f"Native endpoint STA failed. See {dest / 'native.zip'} / {target}/shell.log")
+            # SP6 also emits an exception summary alongside the detailed paths.
+            report, = (p for p in (work / "report_timing").glob("*.rtr")
+                       if not p.name.endswith("_exception.rtr"))
+            archive.write(report, f"{target}/{report.name}")
             rows = read_paths(report.read_text(errors="replace"), target)
             write_csv(dest / (target + ".csv"), rows)
             result["groups"][target] = dict(checks=len(rows), sites=len({r["capture_site"] for r in rows}),
                 corners={c+"_"+k: min(r["slack_ps"] for r in rows if (r["corner"], r["check"]) == (c, k))
                          for c in ("Slow", "Fast") for k in ("Recovery", "Removal")})
-            for path in (script, log, report):
-                archive.write(path, f"{target}/{path.name}")
     (dest / "summary.json").write_text(json.dumps(result, indent=2)+"\n", encoding="utf-8")
     print("Checked 160 DDC and 128 ISERDES reset paths on routed DB", result["routed_sha256"])
 

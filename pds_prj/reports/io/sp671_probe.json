@@ -1,0 +1,86 @@
+{
+  "date": "2026-11-23",
+  "device": "PGL50H-6FBG484",
+  "candidate": "PDS_2022.2-SP6.7.1-ads-win64",
+  "binary_sha256": "6def7258e42becc8146f0cedba18ef9b2c3b305a261ceecfc17fb1e500c246c5",
+  "input_release_package": {
+    "count": 97,
+    "different": [],
+    "bundle_sha256": "54da59116ec1aa1032aef1494b4baab68731b903d4c88df7ec0f2c78afb3f909"
+  },
+  "attempts": {
+    "F17": {
+      "requested_action": "report_timing",
+      "native_error": "Flow-0183",
+      "feature": "fabric_shell",
+      "compile_completed": false,
+      "sta_completed": false
+    },
+    "G16": {
+      "requested_action": "report_timing",
+      "native_error": "Flow-0183",
+      "feature": "fabric_shell",
+      "compile_completed": false,
+      "sta_completed": false
+    },
+    "board": {
+      "requested_action": "report_timing",
+      "native_error": "Flow-0183",
+      "feature": "fabric_shell",
+      "compile_completed": false,
+      "sta_completed": false
+    }
+  },
+  "process_only_license_checks": {
+    "configured_path": "missing file",
+    "local_file_1": "host ID mismatch",
+    "local_file_2": "FEATURE keyword not supported by this binary"
+  },
+  "candidate_measured_slack_ns": null,
+  "candidate_measured_utilization": null,
+  "candidate_model_file_comparison": {
+    "full_2021": {
+      "common_files": 23,
+      "different_sha256": 23
+    },
+    "lite_2022": {
+      "common_files": 23,
+      "different_sha256": 23
+    }
+  },
+  "pad_file_sha256": {
+    "full_2021": {
+      "IOBD_timing_model_C6.eval": "08fff1a15699d0f8bba04b503dc154a5e18816f03a89f43b7f32e01ef0741192",
+      "IOBS_TB_timing_model_C6.eval": "c3d514dcfff6ec6c806cca83c1d911ca8a00c2e658f99463f0335c98a31b010a"
+    },
+    "lite_2022": {
+      "IOBD_timing_model_C6.eval": "f925a5cdbf7938f8ebceb2a796de1cea85f51e4c01cac18d8057ef4966470ccd",
+      "IOBS_TB_timing_model_C6.eval": "385b7eb58fec958f3b068907b1821e46f7aa491058baa95b0980265084730f67"
+    },
+    "full_2022_sp671": {
+      "IOBD_timing_model_C6.eval": "fa60171e85b5ce10145a46dc970dd20683d0aa4d8022a46a7db83c5759757a70",
+      "IOBS_TB_timing_model_C6.eval": "846a7100d02b8ab7d3a44759298ecc518a3bda15645530e23f9997ee4fd8fd3f"
+    }
+  },
+  "existing_licensed_measurements": {
+    "versions": [
+      "2021.4-SP1.2 build 96435",
+      "2022.2-SP1-Lite build 132640"
+    ],
+    "verified_native_csv": {
+      "pad_arcs.csv": {
+        "identical_rows": 80,
+        "sha256": "38f6607cf3753af8c4fa0f328733c0bb073839bcc7525c8a0582f7663225889f"
+      },
+      "source_skew_bounds.csv": {
+        "identical_rows": 400,
+        "sha256": "9d1463745f1729e340f6d52bd6ae1a3dafa3af7d265c90ac9c74926669d413fd"
+      }
+    },
+    "best_worst_pad_upper_bound_ps": -88.25
+  },
+  "official_download_pages": [
+    "https://www.pangomicro.com/resources/software/pds/",
+    "https://pangomicro.com/en/resources/software/pds/"
+  ]
+}

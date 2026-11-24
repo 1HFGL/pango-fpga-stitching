@@ -1,0 +1,14 @@
+native_first.vcd -> vcd2wlf -> vsim -c -view trace.wlf -do read.do
+READ latched0 1758076768 ps 1'h0
+READ latched0 1758076769 ps 1'h1
+READ latched1 1758076769 ps 1'h0
+READ latched1 1758076818 ps 1'h0
+READ latched1 1758076819 ps 1'h1
+READ cke 1758076769 ps 1'h0
+READ rst_n 1758076769 ps 1'h1
+
+minimal_warm.vcd -> vcd2wlf -> vsim -c -view trace.wlf -do read.do
+READ latched0 902788749 ps 1'h0
+READ latched0 902788750 ps 1'h1
+READ cke 902788750 ps 1'h0
+READ rst_n 902788750 ps 1'h1

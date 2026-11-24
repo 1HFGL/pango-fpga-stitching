@@ -102,8 +102,8 @@ def check_placement(archive, pads):
     placed = {}
     for line in placement.splitlines():
         cols = line.split("|")
-        if len(cols) == 6 and cols[5] == "YES":
-            placed[cols[3]] = cols[0]
+        if len(cols) in (6, 7) and cols[-1] == "YES":
+            placed[cols[-3]] = cols[0]
     mapped = dict(re.findall(r"(?m)^def_port \{([^}]+)\} (.+)$", mapping))
     ports = {p["port"] for p in pads}
     if ports != set(placed) or ports != set(mapped):

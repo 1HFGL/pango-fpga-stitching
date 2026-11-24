@@ -1,6 +1,6 @@
 # 离线标定、定点仿真、刷参与千兆网监控脚本目录（成员 B 主导 / 对接全系统）
 
-建议按以下 4 个独立 Python 脚本开发，直接对接 `docs/INTERFACE_CONTRACT.md` 与 `docs/IMPLEMENTATION_GUIDE.md` 冻结的定点格式、UART 热刷与 UDP 推流协议：
+四个工具共用工程的定点格式、UART 寄存器地址和 UDP 半行协议。[冻结接口契约](../docs/INTERFACE_CONTRACT.md)
 
 1. **`calib_stereo_h.py`**（成员 B）
    - 读取双目同步拍摄的棋盘格/测试墙图像，用 OpenCV `findHomography(RANSAC)` 计算左/右图到统一全景投影面（`1024×480`）的逆矩阵 $H_L^{-1}, H_R^{-1}$ 与重叠区边界 `[ov_x_start, ov_x_end]`。
@@ -17,3 +17,27 @@
 在 MES50HP 网口 1 已连续上传后，可运行 `python scripts/pc_host_terminal.py --stats-only --seconds 600` 记录十分钟的接收统计。终端每秒输出一次，结束时结算最后的乱序窗口。默认相邻发送帧号相差 2，每帧应收 960 个半行包。如果发送器配置为每帧上传，使用 `--frame-step 1`。按 KEY4 复位或人为停发后重新开始测量。预览窗口可按 R 开始新的计数区间。
 
 `missing_frames` 统计连续开流期间、两个已观察帧号之间整帧缺失的次数，`partial_frames` 统计收过部分半行的残帧。`missing_halves` 包含两类缺失，`edge_missing_halves` 单列起止时可能被截断的残帧缺片。验收时同时记录 `complete_frames`、`interior_missing_halves`、`duplicates` 和 `late_halves`。乱序窗口保留最近两个帧号单位，逾期到达的包单列。收端只能观察交付给应用的报文，定位网线、网卡、系统缓冲或 FPGA 端的丢失还需发送端或抓包证据。
+
+## Windows 上位机
+
+在工程根目录打开 PowerShell。本机的 Python 3.14 x64 环境和离线 wheel 位于 `%LOCALAPPDATA%\MES50HP-Stitch`。预览用 Win32 HighGUI，串口用 115200 8N1。在同架构新电脑安装时，复制 `wheelhouse` 到对应目录，用已安装的 Python 3.14 x64 创建环境后从本地 wheel 安装。[锁定版本](requirements.txt)
+
+```powershell
+$appDir = Join-Path $env:LOCALAPPDATA 'MES50HP-Stitch'
+$stitchPython = Join-Path $appDir 'venv/Scripts/python.exe'
+# 新电脑首次安装
+py -3.14 -m venv (Join-Path $appDir 'venv')
+& $stitchPython -m pip install --no-index --find-links (Join-Path $appDir 'wheelhouse') -r scripts/requirements.txt
+& $stitchPython -m pip check
+```
+
+采集左右同一时刻的 VGA 棋盘格照片。以下示例生成 JSON、Verilog 参数、离线全景和 UART 二进制，并使用网口 1 的 UDP 6102 预览。把 `COM7` 替换为板卡实际串口。预览中按 `U` 下发，板上于下一次可用的 SOF 切换参数。
+
+```powershell
+& $stitchPython scripts/calib_stereo_h.py left.png right.png --out calibration.json
+& $stitchPython scripts/fixed_golden_model.py --params calibration.json --left left.png --right right.png --out panorama.png
+& $stitchPython scripts/uart_push_params.py calibration.json --out calibration.bin
+& $stitchPython scripts/pc_host_terminal.py --params calibration.json --port COM7
+```
+
+接缝面板和定点工具都用 `Y8=(R+2G+B)>>2`。`max_gray_step` 包含场景纹理的相邻列对比。`flat_max_gray_step` 只统计两眼均有效、且各眼在这两列之间亮度相同的行，`flat_overlap_rows` 给出样本数。该数为 0 时输出 `null`。可用 `python -B sim/check_host_loopback.py` 复测收包计数，用 `& $stitchPython -B sim/check_host_preview.py` 复测真实预览窗与接缝窗。[上位机实跑记录](../pds_prj/reports/project_validation/host.txt)

@@ -1,0 +1,317 @@
+$date
+	Sun Nov 22 20:45:56 2026
+$end
+$version
+	ModelSim Version 10.6e
+$end
+$timescale
+	1ps
+$end
+
+$scope module tb_key4_trfc $end
+
+$scope begin trfc $end
+$var wire 1 ! ck0 $end
+$var wire 1 " rst_n $end
+$var wire 1 # cke $end
+$var wire 1 $ cmd_pins [3] $end
+$var wire 1 % cmd_pins [2] $end
+$var wire 1 & cmd_pins [1] $end
+$var wire 1 ' cmd_pins [0] $end
+$var wire 1 ( latched0 $end
+$var wire 1 ) last_ref0 [63] $end
+$var wire 1 * last_ref0 [62] $end
+$var wire 1 + last_ref0 [61] $end
+$var wire 1 , last_ref0 [60] $end
+$var wire 1 - last_ref0 [59] $end
+$var wire 1 . last_ref0 [58] $end
+$var wire 1 / last_ref0 [57] $end
+$var wire 1 0 last_ref0 [56] $end
+$var wire 1 1 last_ref0 [55] $end
+$var wire 1 2 last_ref0 [54] $end
+$var wire 1 3 last_ref0 [53] $end
+$var wire 1 4 last_ref0 [52] $end
+$var wire 1 5 last_ref0 [51] $end
+$var wire 1 6 last_ref0 [50] $end
+$var wire 1 7 last_ref0 [49] $end
+$var wire 1 8 last_ref0 [48] $end
+$var wire 1 9 last_ref0 [47] $end
+$var wire 1 : last_ref0 [46] $end
+$var wire 1 ; last_ref0 [45] $end
+$var wire 1 < last_ref0 [44] $end
+$var wire 1 = last_ref0 [43] $end
+$var wire 1 > last_ref0 [42] $end
+$var wire 1 ? last_ref0 [41] $end
+$var wire 1 @ last_ref0 [40] $end
+$var wire 1 A last_ref0 [39] $end
+$var wire 1 B last_ref0 [38] $end
+$var wire 1 C last_ref0 [37] $end
+$var wire 1 D last_ref0 [36] $end
+$var wire 1 E last_ref0 [35] $end
+$var wire 1 F last_ref0 [34] $end
+$var wire 1 G last_ref0 [33] $end
+$var wire 1 H last_ref0 [32] $end
+$var wire 1 I last_ref0 [31] $end
+$var wire 1 J last_ref0 [30] $end
+$var wire 1 K last_ref0 [29] $end
+$var wire 1 L last_ref0 [28] $end
+$var wire 1 M last_ref0 [27] $end
+$var wire 1 N last_ref0 [26] $end
+$var wire 1 O last_ref0 [25] $end
+$var wire 1 P last_ref0 [24] $end
+$var wire 1 Q last_ref0 [23] $end
+$var wire 1 R last_ref0 [22] $end
+$var wire 1 S last_ref0 [21] $end
+$var wire 1 T last_ref0 [20] $end
+$var wire 1 U last_ref0 [19] $end
+$var wire 1 V last_ref0 [18] $end
+$var wire 1 W last_ref0 [17] $end
+$var wire 1 X last_ref0 [16] $end
+$var wire 1 Y last_ref0 [15] $end
+$var wire 1 Z last_ref0 [14] $end
+$var wire 1 [ last_ref0 [13] $end
+$var wire 1 \ last_ref0 [12] $end
+$var wire 1 ] last_ref0 [11] $end
+$var wire 1 ^ last_ref0 [10] $end
+$var wire 1 _ last_ref0 [9] $end
+$var wire 1 ` last_ref0 [8] $end
+$var wire 1 a last_ref0 [7] $end
+$var wire 1 b last_ref0 [6] $end
+$var wire 1 c last_ref0 [5] $end
+$var wire 1 d last_ref0 [4] $end
+$var wire 1 e last_ref0 [3] $end
+$var wire 1 f last_ref0 [2] $end
+$var wire 1 g last_ref0 [1] $end
+$var wire 1 h last_ref0 [0] $end
+$var wire 1 i self_refresh $end
+$var wire 1 j check_disabled $end
+$var wire 1 k strict_timing $end
+$var wire 1 l limit_ps [31] $end
+$var wire 1 m limit_ps [30] $end
+$var wire 1 n limit_ps [29] $end
+$var wire 1 o limit_ps [28] $end
+$var wire 1 p limit_ps [27] $end
+$var wire 1 q limit_ps [26] $end
+$var wire 1 r limit_ps [25] $end
+$var wire 1 s limit_ps [24] $end
+$var wire 1 t limit_ps [23] $end
+$var wire 1 u limit_ps [22] $end
+$var wire 1 v limit_ps [21] $end
+$var wire 1 w limit_ps [20] $end
+$var wire 1 x limit_ps [19] $end
+$var wire 1 y limit_ps [18] $end
+$var wire 1 z limit_ps [17] $end
+$var wire 1 { limit_ps [16] $end
+$var wire 1 | limit_ps [15] $end
+$var wire 1 } limit_ps [14] $end
+$var wire 1 ~ limit_ps [13] $end
+$var wire 1 !! limit_ps [12] $end
+$var wire 1 "! limit_ps [11] $end
+$var wire 1 #! limit_ps [10] $end
+$var wire 1 $! limit_ps [9] $end
+$var wire 1 %! limit_ps [8] $end
+$var wire 1 &! limit_ps [7] $end
+$var wire 1 '! limit_ps [6] $end
+$var wire 1 (! limit_ps [5] $end
+$var wire 1 )! limit_ps [4] $end
+$var wire 1 *! limit_ps [3] $end
+$var wire 1 +! limit_ps [2] $end
+$var wire 1 ,! limit_ps [1] $end
+$var wire 1 -! limit_ps [0] $end
+$upscope $end
+$upscope $end
+$enddefinitions $end
+#902763750
+$dumpvars
+0!
+0"
+0#
+1'
+1&
+1%
+0$
+0(
+0h
+1g
+0f
+1e
+0d
+0c
+0b
+1a
+0`
+0_
+0^
+1]
+0\
+1[
+1Z
+0Y
+0X
+0W
+1V
+0U
+1T
+0S
+1R
+1Q
+1P
+0O
+0N
+1M
+0L
+1K
+0J
+0I
+0H
+0G
+0F
+0E
+0D
+0C
+0B
+0A
+0@
+0?
+0>
+0=
+0<
+0;
+0:
+09
+08
+07
+06
+05
+04
+03
+02
+01
+00
+0/
+0.
+0-
+0,
+0+
+0*
+0)
+0i
+0j
+1k
+0-!
+0,!
+0+!
+0*!
+0)!
+0(!
+1'!
+1&!
+0%!
+1$!
+0#!
+1"!
+0!!
+1~
+0}
+0|
+1{
+1z
+1y
+1x
+0w
+1v
+0u
+0t
+0s
+0r
+1q
+0p
+0o
+0n
+0m
+0l
+$end
+1!
+#902765000
+0!
+#902766250
+1!
+#902767500
+0!
+#902768750
+1!
+#902770000
+0!
+#902771250
+1!
+#902772500
+0!
+#902773750
+1!
+#902775000
+0!
+#902776250
+1!
+#902777500
+0!
+#902778750
+1!
+#902780000
+0!
+#902781250
+1!
+#902782500
+0!
+#902783750
+1!
+#902785000
+0!
+#902786250
+1!
+#902787500
+1"
+0!
+#902788750
+1!
+1(
+#902790000
+0!
+#902791250
+1!
+#902792500
+0!
+#902793750
+1!
+#902795000
+0!
+#902796250
+1!
+#902797500
+0!
+#902798750
+1!
+#902800000
+0!
+#902801250
+1!
+#902802500
+0!
+#902803750
+1!
+#902805000
+0!
+#902806250
+1!
+#902807500
+0!
+#902808750
+1!
+#902810000
+0!
+#902811250
+1!
+#902812500
+0!
+#902813750
+1!
+#902813750

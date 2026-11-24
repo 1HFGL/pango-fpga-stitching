@@ -1,0 +1,3 @@
+5x3 perspective: floating denominator zero at x=3, quantized denominator=1.
+Before excluding the floating singularity: max right RGB error=255.0
+After excluding the floating singularity: max right RGB error=0.0116729736328125

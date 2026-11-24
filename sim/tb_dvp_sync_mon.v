@@ -10,6 +10,8 @@ module tb_dvp_sync_mon;
     wire [9:0] xl,xr,yl,yr;
     wire ok;
     wire [7:0] lines,fps;
+    wire blank_done;
+    check_vblank_skew blank_cases(blank_done);
     dvp_rx_channel #(4,3,8) left(pc,rst,init_done,vs[0],href[0],dl,valid[0],pl,xl,yl,sof[0],eof[0],drop[0]);
     dvp_rx_channel #(4,3,8) right(pc,rst,init_done,vs[1],href[1],dr,valid[1],pr,xr,yr,sof[1],eof[1],drop[1]);
     cam_sync_mon #(512) monitor(cc,rst,clear,vs[0],href[0],vs[1],href[1],drop[0],drop[1],
@@ -95,7 +97,66 @@ module tb_dvp_sync_mon;
         if(ok!==1) begin $display("tb_dvp_sync_mon FAIL recovery after timeout"); $finish; end
         event_vs(1); event_vs(1); event_vs(2);
         if(ok!==0) begin $display("tb_dvp_sync_mon FAIL unequal frame counts"); $finish; end
-        $display("tb_dvp_sync_mon PASS skipped=8 each_pixels=35 tested_offsets=0,1,2 both_leads=1 drop_latch_clear=2 zero_line_skew_cycles=5 glitches=0 timeout_recovered=1");
+        wait(blank_done);
+        $display("tb_dvp_sync_mon PASS skipped=8 each_pixels=35 tested_offsets=0,1,2 both_leads=1 drop_latch_clear=2 zero_line_skew_cycles=5 glitches=0 timeout_recovered=1 VBLANK_500x480=8");
         $finish;
+    end
+endmodule
+
+module check_vblank_skew(output reg done);
+    localparam LINE_NS=33333;
+    reg clk=0,rst=0;
+    reg [1:0] vs=0,href=0;
+    wire ok;
+    wire [7:0] lines;
+    always #10 clk=~clk;
+    cam_sync_mon monitor(.clk_ctrl(clk),.rst_ctrl_n(rst),.clr_err_pulse(1'b0),
+        .cam_l_vsync(vs[0]),.cam_r_vsync(vs[1]),.cam_l_href(href[0]),.cam_r_href(href[1]),
+        .rx_drop_err_l(1'b0),.rx_drop_err_r(1'b0),.cam_sync_ok(ok),.cam_sync_line_err(lines),
+        .cam_fps_val(),.cam_drop_err_l(),.cam_drop_err_r());
+    time left_vs,right_vs,elapsed;
+    integer href_edges=0;
+    always @(posedge vs[0]) left_vs=$time;
+    always @(posedge vs[1]) right_vs=$time;
+    always @(posedge href[0] or posedge href[1]) href_edges=href_edges+1;
+    task automatic eye_frame;
+        input integer eye,delay_lines;
+        integer row;
+        begin
+            #(delay_lines*LINE_NS);
+            vs[eye]=1; #(2*LINE_NS); vs[eye]=0; #(8*LINE_NS);
+            for(row=0;row<480;row=row+1) begin
+                href[eye]=1; #26667; href[eye]=0; #(LINE_NS-26667);
+            end
+            #(10*LINE_NS);
+        end
+    endtask
+    task check_pair;
+        input integer leader,lag;
+        integer previous_edges;
+        begin
+            previous_edges=href_edges;
+            fork
+                eye_frame(0,leader==0 ? 0 : lag);
+                eye_frame(1,leader==0 ? lag : 0);
+                begin
+                    #(lag*LINE_NS+200);
+                    elapsed=left_vs>right_vs ? left_vs-right_vs : right_vs-left_vs;
+                    if(elapsed!=lag*LINE_NS || href_edges!=previous_edges ||
+                       lines!==lag[7:0] || ok!==(lag<=1)) begin
+                        $display("tb_dvp_sync_mon FAIL VBLANK leader=%0d elapsed_ns=%0d expected=%0d lines=%0d ok=%b",leader,elapsed,lag,lines,ok); $finish;
+                    end
+                    $display("VBLANK leader=%0d lag=%0d elapsed_ns=%0d measured=%0d sync_ok=%b",leader,lag,elapsed,lines,ok);
+                end
+            join
+        end
+    endtask
+    integer eye;
+    initial begin
+        done=0; #100 rst=1; #102;
+        for(eye=0;eye<2;eye=eye+1) begin
+            check_pair(eye,0); check_pair(eye,1); check_pair(eye,2); check_pair(eye,5);
+        end
+        done=1;
     end
 endmodule

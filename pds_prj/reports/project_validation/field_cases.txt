@@ -1,0 +1,11 @@
+calib --self-test --out existing.vh -> exit=2 existing header preserved
+UART JSON null -> exit=2 no output
+invalid homography (3, 3) -> Expected a finite 3x3 homography normalizable at the panorama origin
+invalid homography (3, 3) -> Expected a finite 3x3 homography normalizable at the panorama origin
+invalid homography (2, 2) -> Expected a finite 3x3 homography normalizable at the panorama origin
+serial short write -> Short serial write
+no common valid seam rows -> flat_overlap_rows=0 flat_max_gray_step=null
+syntax OK calib_stereo_h.py
+syntax OK fixed_golden_model.py
+syntax OK pc_host_terminal.py
+syntax OK uart_push_params.py

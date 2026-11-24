@@ -6,10 +6,6 @@ import struct
 import time
 from pathlib import Path
 
-import cv2
-import numpy as np
-
-from fixed_golden_model import expand565
 from uart_push_params import push
 
 
@@ -21,6 +17,9 @@ class FrameReceiver:
         self.half = half
         self.frame_step = frame_step
         self.assemble = assemble
+        if assemble:
+            import numpy
+            self._np = numpy
         self.frames = {}
         self.newest = None
         self.oldest = None
@@ -97,14 +96,14 @@ class FrameReceiver:
             self.duplicates += 1
             return None
         if index not in self.frames:
-            image = np.empty((self.height,self.half*2),np.uint16) if self.assemble else None
+            image = self._np.empty((self.height,self.half*2),self._np.uint16) if self.assemble else None
             self.frames[index] = image, set()
         image, seen = self.frames[index]
         if tag in seen:
             self.duplicates += 1
             return None
         if image is not None:
-            image[row,side*self.half:(side+1)*self.half] = np.frombuffer(packet, dtype=">u2",offset=8)
+            image[row,side*self.half:(side+1)*self.half] = self._np.frombuffer(packet, dtype=">u2",offset=8)
         seen.add(tag)
         self.unique_halves += 1
         if len(seen) == self.height*2:
@@ -116,6 +115,7 @@ class FrameReceiver:
 
 
 def wire_check(path):
+    import numpy as np
     # Independent FCS oracle also validates the datagrams through the real receiver.
     rx = FrameReceiver(height=1)
     lines = path.read_text(encoding="ascii").splitlines()
@@ -151,9 +151,16 @@ def push_from_ui(params, port):
 
 
 def self_test():
+    import cv2
+    import numpy as np
     from unittest.mock import patch
     with patch(__name__ + ".push", side_effect=OSError("simulated unplugged serial adapter")):
         assert not push_from_ui("calibration.json", "offline")
+    sample = np.zeros((2, 8, 3), np.uint8)
+    sample[:, 4:, 0] = 24
+    with patch.object(cv2, 'putText', wraps=cv2.putText) as put_text:
+        seam_panel(sample, 4)
+        assert put_text.call_args.args[1].endswith('gray jump=6')
 
     rx=FrameReceiver(height=3, frame_step=1)
     data=np.arange(3072,dtype=np.uint16).reshape(3,1024)
@@ -209,6 +216,9 @@ def self_test():
 
 
 def seam_panel(frame, pos):
+    import cv2
+    import numpy as np
+    from fixed_golden_model import luma8
     h,w=frame.shape[:2]
     start,end=max(0,pos-48),min(w,pos+48)
     crop=cv2.resize(frame[max(0,h//2-30):min(h,h//2+30),start:end],(480,240),interpolation=cv2.INTER_NEAREST)
@@ -218,12 +228,20 @@ def seam_panel(frame, pos):
     for i,color in enumerate(colors):
         points=np.column_stack((np.linspace(0,479,len(profile)),148-profile[:,i].astype(float)*0.48)).astype(np.int32)
         cv2.polylines(plot,[points],False,color,1)
-    line=cv2.cvtColor(frame[h//2:h//2+1],cv2.COLOR_BGR2GRAY)[0].astype(int)
+    line=luma8(frame[h//2]).astype(np.int16)
     cv2.putText(plot,f"x={pos}  gray jump={abs(line[pos]-line[max(0,pos-1)])}",(10,20),0,.55,(230,230,230),1)
     return np.vstack((crop,plot))
 
 
 def preview(args):
+    if not args.stats_only:
+        import cv2
+        import numpy as np
+        from fixed_golden_model import expand565
+        if hasattr(cv2,'currentUIFramework') and not cv2.currentUIFramework():
+            raise SystemExit('OpenCV has no window backend. Install scripts/requirements.txt in a desktop environment, or use --stats-only.')
+        # One BGR triplet per RGB565 code, shared across the whole capture.
+        palette = expand565(np.arange(65536, dtype=np.uint16)).astype(np.uint8)[:, ::-1].copy()
     rx=FrameReceiver(frame_step=args.frame_step,assemble=not args.stats_only)
     last=current=previous=None
     frozen=zoom=False
@@ -253,7 +271,7 @@ def preview(args):
                     if last is not None and not 0<(fid-last)&65535<32768:
                         continue
                     last=fid
-                    bgr=expand565(image).astype(np.uint8)[:,:,::-1].copy()
+                    bgr=palette[image]
                     gray=cv2.cvtColor(bgr,cv2.COLOR_BGR2GRAY)
                     if not frozen:
                         current=bgr

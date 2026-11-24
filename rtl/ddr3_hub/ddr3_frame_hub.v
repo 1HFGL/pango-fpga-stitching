@@ -4,7 +4,8 @@
 
 module ddr3_frame_hub #(
     parameter [9:0] CAM_W = `DEF_CAM_W,
-    parameter [9:0] CAM_H = `DEF_CAM_H
+    parameter [9:0] CAM_H = `DEF_CAM_H,
+    parameter integer ONE_SEC_CYC=50_000_000
 ) (
     input  wire        clk_ddr_ui,
     input  wire        rst_ddr_n,
@@ -70,7 +71,10 @@ module ddr3_frame_hub #(
     input wire [255:0] ui_rdata,
     input wire ui_rvalid,
     input wire ui_rlast,
-    output wire        ddr_init_done
+    output wire        ddr_init_done,
+    input wire clk_ctrl,rst_ctrl_n,
+    output wire pair_commit,disp_new_frame,
+    output reg [7:0] pair_fps_val,out_fps_val
 );
 
     localparam WORDS=(CAM_W+3)/4;
@@ -124,6 +128,44 @@ module ddr3_frame_hub #(
     wire switch_page=epoch_ui[1]!=epoch_ack && rs==READ_IDLE;
     wire [1:0] pinned=switch_page && have_latest ? latest_bank : rd_bank;
     wire [1:0] next_bank=(wr_bank!=0 && pinned!=0) ? 0 : (wr_bank!=1 && pinned!=1) ? 1 : 2;
+    // Only a successful stereo commit advances wr_bank. Observe it one UI cycle
+    // later, when latest_bank already contains that generation. A sticky pending
+    // bit handles skipped commits and sequence-number wrap without crossing a bus.
+    reg [1:0] previous_writer,event_toggle;
+    reg unseen_generation;
+    wire published=previous_writer!=wr_bank;
+    wire read_boundary=switch_page && have_latest;
+    always @(posedge clk_ddr_ui or negedge rst_ddr_n) begin
+        if(!rst_ddr_n) begin previous_writer<=1; unseen_generation<=0; event_toggle<=0; end
+        else begin
+            previous_writer<=wr_bank;
+            unseen_generation<=(unseen_generation || published) && !read_boundary;
+            if(published) event_toggle[0]<=!event_toggle[0];
+            if(read_boundary && (unseen_generation || published)) event_toggle[1]<=!event_toggle[1];
+        end
+    end
+    // Frame events are more than two control clocks apart. Only the second
+    // synchronizer stage and its local history feed the destination counters.
+    (* ASYNC_REG="TRUE" *) reg [1:0] event_meta,event_sync;
+    reg [1:0] event_history;
+    assign {disp_new_frame,pair_commit}=event_sync ^ event_history;
+    reg [31:0] rate_ticks;
+    reg [7:0] pair_count,out_count;
+    wire [7:0] next_pair=pair_count+{7'd0,pair_commit && !(&pair_count)};
+    wire [7:0] next_out=out_count+{7'd0,disp_new_frame && !(&out_count)};
+    always @(posedge clk_ctrl or negedge rst_ctrl_n) begin
+        if(!rst_ctrl_n) begin
+            {event_meta,event_sync,event_history,rate_ticks,pair_count,out_count,pair_fps_val,out_fps_val}<=0;
+        end else begin
+            event_meta<=event_toggle; event_sync<=event_meta; event_history<=event_sync;
+            if(rate_ticks==ONE_SEC_CYC-1) begin
+                rate_ticks<=0; pair_fps_val<=next_pair; out_fps_val<=next_out;
+                pair_count<=0; out_count<=0;
+            end else begin
+                rate_ticks<=rate_ticks+1'b1; pair_count<=next_pair; out_count<=next_out;
+            end
+        end
+    end
     reg [15:0] sequence_id;
     reg bad_pair,write_eye,last_eye;
     reg [9:0] write_row [0:1];

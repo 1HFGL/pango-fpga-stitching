@@ -2,13 +2,24 @@
 param(
     [string]$ModelSimBin = 'C:/Library/modelsim/win64',
     [string]$Python = '',
-    [ValidateSet('all','tb_top_skeleton','tb_dvp_sync_mon','tb_warp_bilinear','tb_dp_color_blend','tb_eth_udp_tx','tb_full_system','tb_production_stress')]
+    [ValidateSet('all','tb_top_skeleton','tb_dvp_sync_mon','tb_warp_bilinear','tb_dp_color_blend','tb_eth_udp_tx','tb_full_system','tb_production_stress','tb_uart_calibration')]
     [string]$Test = 'all',
-    [ValidateSet('none','warp','blend')][string]$Fault = 'none',
+    [ValidateSet('none','warp','blend','uart','redisplay')][string]$Fault = 'none',
     [ValidateRange(0,100000)][int]$StallCycles = 0,
-    [ValidateRange(0,1000000)][int]$StallPeriod = 0
+    [ValidateRange(0,1000000)][int]$StallPeriod = 0,
+    [switch]$FullRateWindow
 )
 $ErrorActionPreference = 'Stop'
+$faultBench = @{warp='tb_warp_bilinear'; blend='tb_dp_color_blend'; uart='tb_uart_calibration'; redisplay='tb_production_stress'}
+if ($Fault -eq 'redisplay' -and ($Test -ne 'tb_production_stress' -or $StallCycles -ne 10811)) {
+    throw 'Repeat-frame injection requires tb_production_stress at the 10811-cycle rejection boundary'
+}
+if ($FullRateWindow -and ($Test -ne 'tb_production_stress' -or $StallCycles -ne 0)) {
+    throw 'FullRateWindow measures the unstalled production testbench'
+}
+if ($Fault -ne 'none' -and $Test -ne 'all' -and $Test -ne $faultBench[$Fault]) {
+    throw "Fault $Fault requires testbench $($faultBench[$Fault]); selected $Test"
+}
 $project = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $base = [IO.Path]::GetFullPath($env:TEMP).TrimEnd('\')
 $tempName = 'pango_' + [Guid]::NewGuid().ToString('N')
@@ -21,18 +32,21 @@ function Invoke-Checked([string]$Program, [string[]]$Arguments) {
     $log = @(& $Program @Arguments 2>&1 | ForEach-Object { "$_" })
     $rc = $LASTEXITCODE
     $log | ForEach-Object { Write-Host $_ }
-    if ($rc -ne 0 -or ($log -match '(?i)(?:\*\*\s+|^#\s*)(Warning|Error|Fatal)\s*:|\bFAIL\b|Errors:\s*[1-9]|Warnings:\s*[1-9]')) {
-        throw "Command failed ($rc): $Program $Arguments"
+    if ($rc -ne 0) { throw "Command returned exit code ${rc}: $Program $Arguments" }
+    $diagnostics = @($log -match '(?i)(?:\*\*\s+|^#\s*)(Warning|Error|Fatal)\s*:|\bFAIL\b|Errors:\s*[1-9]|Warnings:\s*[1-9]')
+    if ($diagnostics.Count) {
+        throw "Strict check failed in $Program. $($diagnostics[0])"
     }
     return $log
 }
-$benches = @('tb_top_skeleton','tb_dvp_sync_mon','tb_warp_bilinear','tb_dp_color_blend','tb_eth_udp_tx','tb_full_system','tb_production_stress')
+$benches = @('tb_top_skeleton','tb_dvp_sync_mon','tb_warp_bilinear','tb_dp_color_blend','tb_eth_udp_tx','tb_full_system','tb_production_stress','tb_uart_calibration')
 if ($Test -ne 'all') { $benches = @($Test) }
 Push-Location -LiteralPath $runDir
 try {
     if (!$Python) {
+        $desktop = Join-Path $env:LOCALAPPDATA 'MES50HP-Stitch/venv/Scripts/python.exe'
         $installed = Join-Path $env:LOCALAPPDATA 'Python/pythoncore-3.14-64/python.exe'
-        $Python = if (Test-Path -LiteralPath $installed) { $installed } else { 'python' }
+        $Python = if (Test-Path -LiteralPath $desktop) { $desktop } elseif (Test-Path -LiteralPath $installed) { $installed } else { 'python' }
     }
     $null = Invoke-Checked $Python @('-B',(Join-Path $PSScriptRoot 'check_rtl.py'))
     & cmd.exe /d /c mklink /J rtl ('"' + (Join-Path $project 'rtl') + '"') | Out-Null
@@ -46,13 +60,17 @@ try {
     if ($Test -eq 'tb_production_stress') { $sims += 'sim/tb_full_system.v' }
     elseif ($StallCycles -ne 0 -or $StallPeriod -ne 0) { throw 'Stall parameters apply to tb_production_stress' }
     if ($StallPeriod -gt 0 -and $StallPeriod -le $StallCycles) { throw 'StallPeriod must exceed StallCycles' }
-    if ($Fault -ne 'none') {
+    if ($Fault -in @('warp','blend','redisplay')) {
         if ($Fault -eq 'warp') {
             $original = 'rtl/stitch/bilinear_interp.v'
             $before = 'rounded[15:8]'; $after = "(rounded[15:8] ^ 8'h08)"
-        } else {
+        } elseif ($Fault -eq 'blend') {
             $original = 'rtl/blend/alpha_blender.v'
             $before = 'dp ? narrow : wide'; $after = 'dp ? wide : wide'
+        } else {
+            $original = 'rtl/ddr3_hub/ddr3_frame_hub.v'
+            $before = 'if(read_boundary && (unseen_generation || published))'
+            $after = 'if(read_boundary)'
         }
         $contents = [IO.File]::ReadAllText((Resolve-Path $original))
         if (!$contents.Contains($before)) { throw 'Missing mutation site' }
@@ -90,13 +108,21 @@ try {
             $null = Invoke-Checked $Python @('-B',"$scripts/fixed_golden_model.py",'--vectors','.')
         }
     }
+    if ($benches -contains 'tb_uart_calibration') {
+        $null = Invoke-Checked $Python @('-B',(Join-Path $PSScriptRoot 'prepare_calibration_flow.py'))
+    }
     [IO.File]::WriteAllLines((Join-Path $runDir 'run.do'), @('onerror {quit -code 1 -f}', 'run -all', 'quit -f'))
     foreach ($bench in $benches) {
         $simArgs = @('-c','-t','1ps','-onfinish','stop',"work.$bench",'-do','run.do')
+        if ($FullRateWindow) { $simArgs += '-gFULL_RATE_WINDOW=1' }
         if ($bench -eq 'tb_production_stress') { $simArgs += @("+STALL=$StallCycles","+PERIOD=$StallPeriod") }
+        if ($bench -eq 'tb_uart_calibration' -and $Fault -eq 'uart') { $simArgs += '+BAD_UART_VALUE' }
         $log = Invoke-Checked "$ModelSimBin/vsim.exe" $simArgs
         $marker = if ($bench -eq 'tb_top_skeleton') { 'SKELETON_COMPILE_AND_ELAB_PASS' } else { "$bench PASS" }
         if (!($log -match [regex]::Escape($marker))) { throw "Missing $marker" }
+        if ($Fault -ne 'none' -and $bench -eq $faultBench[$Fault]) {
+            throw "Injected fault $Fault escaped detection in $bench"
+        }
     }
     if ($benches -contains 'tb_eth_udp_tx') {
         $null = Invoke-Checked $Python @('-B',"$scripts/pc_host_terminal.py",'--check-wire','wire.hex')

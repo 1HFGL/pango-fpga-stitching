@@ -190,7 +190,14 @@ endmodule
 
 // Qualify both button edges for 20 ms and pulse once on a qualified press.
 module stitch_key_press #(parameter integer CLK_FREQ=50_000_000)(
-    input wire clk,rst_n,key_n, output reg press
+    input wire clk,rst_n,key_n, output wire press
+);
+    wire down;
+    stitch_key_state #(CLK_FREQ) key_state(clk,rst_n,key_n,press,down);
+endmodule
+
+module stitch_key_state #(parameter integer CLK_FREQ=50_000_000)(
+    input wire clk,rst_n,key_n, output reg press,down
 );
     function integer count_bits;
         input integer last_count;
@@ -202,7 +209,7 @@ module stitch_key_press #(parameter integer CLK_FREQ=50_000_000)(
     localparam TICKS=CLK_FREQ>=50 ? CLK_FREQ/50 : 1;
     localparam WIDTH=count_bits(TICKS-1);
     reg [WIDTH-1:0] stable;
-    reg sampled, synchronized_key, down;
+    reg sampled, synchronized_key;
     always @(posedge clk or negedge rst_n) begin
         if (!rst_n) begin {sampled,synchronized_key,down,press}<=0; stable<=0; end
         else begin

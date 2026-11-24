@@ -10,7 +10,8 @@ import time
 
 def main():
     host = Path(__file__).resolve().parents[1] / "scripts/pc_host_terminal.py"
-    cli = [sys.executable, "-B", str(host), "--stats-only", "--bind", "127.0.0.1", "--seconds"]
+    # Packet counters are also usable on a bare Python installation at the board.
+    cli = [sys.executable, "-B", "-S", str(host), "--stats-only", "--bind", "127.0.0.1", "--seconds"]
     expected = {"complete_frames": 4, "missing_frames": 1, "partial_frames": 1,
                 "unique_halves": 3841, "missing_halves": 1919, "duplicates": 2,
                 "late_halves": 0, "discontinuities": 0, "edge_missing_halves": 0,

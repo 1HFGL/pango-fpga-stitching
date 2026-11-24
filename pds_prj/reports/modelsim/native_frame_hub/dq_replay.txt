@@ -1,0 +1,8 @@
+archive_sha256=7e72dc285a75a9d5dd65398ecd51890eba16b626e94aad3703f95a9f0f426055
+$ python -B pds_prj/diagnostics/check_frame_hub_dq.py pds_prj/reports/modelsim/native_frame_hub/native_clean.zip --flip-first-read
+FAIL DQ read at (0, 0, 8192, 0): last write 06a5, read 06a4
+exit=1
+$ python -B pds_prj/diagnostics/check_frame_hub_dq.py pds_prj/reports/modelsim/native_frame_hub/native_clean.zip
+FH_DQ chip0_w=12800 chip1_w=12800 chip0_r=14080 chip1_r=14080 physical_cells=15360 distinct_frame_pixels=20480 masked_unknown=4
+exit=0
+archive_sha256_after=7e72dc285a75a9d5dd65398ecd51890eba16b626e94aad3703f95a9f0f426055

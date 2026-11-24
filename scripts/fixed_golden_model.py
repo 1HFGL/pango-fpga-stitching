@@ -18,6 +18,12 @@ def expand565(p):
     return np.stack(((r<<3)|(r>>2), (g<<2)|(g>>4), (b<<3)|(b>>2)), axis=-1)
 
 
+def luma8(pixels):
+    """FPGA Y8. R and B have equal weights, so RGB and BGR are equivalent."""
+    p = np.asarray(pixels, dtype=np.uint16)
+    return ((p[..., 0] + 2*p[..., 1] + p[..., 2]) >> 2).astype(np.uint8)
+
+
 def project(src, matrix, x, y, width, view, eye):
     h, w = src.shape
     if view in (1, 2):
@@ -43,16 +49,20 @@ def gain_step(left, right, mask, gains):
     clean = mask & np.all((left>=10)&(left<=245)&(right>=10)&(right<=245), axis=-1)
     if not np.any(clean):
         return gains
-    sums = np.stack([im[clean].sum(0) for im in (left,right)])
+    sums = np.stack([im[clean].sum(0,dtype=np.int64) for im in (left,right)])
     target = np.clip(sums.sum(0)*256//sums,128,2048)
     delta = target-gains
     return gains+np.sign(delta)*((np.abs(delta)+7)//8)
 
 
+def apply_gain(rgb, gain):
+    return np.clip((rgb * gain + 256) >> 9, 0, 255)
+
+
 def combine(pair, x, start, end, gains, mode=1, seam=None):
     (lv,_,_,l), (rv,_,_,r) = pair
-    l = np.clip((l*gains[0]+256)>>9,0,255)
-    r = np.clip((r*gains[1]+256)>>9,0,255)
+    l = apply_gain(l, gains[0])
+    r = apply_gain(r, gains[1])
     if mode == 0:
         alpha = np.where(x<(start+end)//2,0,256)
     elif mode == 2 and seam is not None:
@@ -61,6 +71,19 @@ def combine(pair, x, start, end, gains, mode=1, seam=None):
         alpha = np.clip((x-start)*256//max(1,end-start),0,256)
     mixed = (l*(256-alpha[...,None])+r*alpha[...,None]+128)>>8
     return np.where((lv&rv)[...,None],mixed,np.where(lv[...,None],l,np.where(rv[...,None],r,[24,32,40]))).astype(np.uint8)
+
+
+def seam_metrics(image, pair, gains, mid):
+    previous=max(0,mid-1)
+    columns=[previous,mid]
+    y8=luma8(image[:,columns]).astype(np.int16)
+    jumps=np.abs(y8[:,1]-y8[:,0])
+    flat=np.full(image.shape[0],mid>0,dtype=bool)
+    for (valid,_,_,rgb),gain in zip(pair,gains):
+        eye=luma8(apply_gain(rgb[:,columns],gain))
+        flat &= valid[:,columns].all(axis=1) & (eye[:,0]==eye[:,1])
+    return dict(seam_x=mid, max_gray_step=int(jumps.max()), mean_gray_step=float(jumps.mean()),
+                flat_overlap_rows=int(flat.sum()), flat_max_gray_step=int(jumps[flat].max()) if flat.any() else None)
 
 
 def vectors(directory):
@@ -123,11 +146,21 @@ def main():
         cfg=json.loads(args.params.read_text(encoding="utf-8"))
         width,h=cfg["panorama"]
         y,x=np.indices((h,width),dtype=np.int64)
-        pair=[project(rgb565(Image.open(path).convert("RGB")),cfg[key],x,y,width,0,k)
-              for k,(key,path) in enumerate((("h_l",args.left),("h_r",args.right)))]
+        sources = []
+        for path in (args.left, args.right):
+            with Image.open(path) as image:
+                if 'camera' in cfg and tuple(cfg['camera']) != image.size:
+                    parser.error(f"{path}: expected calibrated image size {cfg['camera']}, got {image.size}")
+                sources.append(rgb565(image.convert('RGB')))
+        if sources[0].shape != sources[1].shape:
+            parser.error('Left and right images must have the same dimensions')
+        start,end=cfg["ov_x_start"],cfg["ov_x_end"]
+        if not 0 <= start <= end < width:
+            parser.error('Overlap must lie within the calibrated panorama')
+        pair=[project(src,cfg[key],x,y,width,0,k) for k,(src,key) in enumerate(zip(sources,('h_l','h_r')))]
         coord_errors = []
         rgb_errors = []
-        for k, (key, path) in enumerate((("float_h_l",args.left),("float_h_r",args.right))):
+        for k, key in enumerate(("float_h_l","float_h_r")):
             if key not in cfg:
                 continue
             a,b,c,d,e,f,g,i,j=cfg[key]
@@ -135,8 +168,8 @@ def main():
             den=g*x+i*y+j
             fu=(a*x+b*y+c)/np.where(den!=0,den,1)
             fv=(d*x+e*y+f)/np.where(den!=0,den,1)
-            source=expand565(rgb565(Image.open(path).convert("RGB")))
-            common=valid & (fu>=0) & (fv>=0) & (fu<source.shape[1]-1) & (fv<source.shape[0]-1)
+            source=expand565(sources[k])
+            common=valid & (den!=0) & (fu>=0) & (fv>=0) & (fu<source.shape[1]-1) & (fv<source.shape[0]-1)
             if not common.any():
                 raise ValueError("No common valid fixed/float samples")
             fu,fv=fu[common],fv[common]
@@ -150,14 +183,11 @@ def main():
         gains=np.full((2,3),512)
         for _ in range(64):
             gains=gain_step(pair[0][3],pair[1][3],pair[0][0]&pair[1][0],gains)
-        start,end=cfg["ov_x_start"],cfg["ov_x_end"]
         im=combine(pair,x,start,end,gains)
         Image.fromarray(im).save(args.out)
-        y8=(im[...,0].astype(int)+2*im[...,1].astype(int)+im[...,2].astype(int))>>2
         mid=(start+end)//2
-        jumps=np.abs(y8[:,mid]-y8[:,max(0,mid-1)])
         print(json.dumps(dict(float_vs_fixed_max_channel=rgb_errors, vertical_quantization_px=coord_errors,
-                              seam_x=mid,max_gray_step=int(jumps.max()),mean_gray_step=float(jumps.mean()),
+                              **seam_metrics(im,pair,gains,mid),
                               measured_calibration_row_error_px=cfg.get("row_error_max_px"),gains=gains.tolist())))
     else:
         parser.error("Use --vectors DIR, --frames DIR, or --params JSON --left IMG --right IMG")

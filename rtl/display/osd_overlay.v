@@ -17,6 +17,7 @@ module osd_overlay #(
     input  wire        eth_link_up,
 
     input  wire [7:0]  cam_fps_val,
+    input  wire [7:0]  pair_fps_val,out_fps_val,
     input  wire [7:0]  cam_sync_line_err,
     input  wire        cam_sync_ok,
     input  wire [7:0]  stat_luma_diff,
@@ -92,38 +93,41 @@ module osd_overlay #(
             endcase
         end
     endfunction
-    // One request per blank; the source captures all 17 bits together and
+    // One request per blank; the source captures all 33 bits together and
     // holds the mailbox through both synchronizer clocks and the acknowledgement.
     reg request,ack,seen_ack,vs_d;
     reg [1:0] req_ctrl,ack_video;
-    reg [16:0] mailbox;
+    reg [32:0] mailbox;
     always @(posedge clk_ctrl or negedge rst_ctrl_n) begin
         if(!rst_ctrl_n) begin req_ctrl<=0; ack<=0; mailbox<=0; end
         else begin
             req_ctrl<={req_ctrl[0],request};
             if(req_ctrl[1]!=ack) begin
-                mailbox<={cam_fps_val,cam_sync_line_err,cam_sync_ok}; ack<=req_ctrl[1];
+                mailbox<={out_fps_val,pair_fps_val,cam_fps_val,cam_sync_line_err,cam_sync_ok}; ack<=req_ctrl[1];
             end
         end
     end
-    reg [7:0] fps,delta,lines;
+    reg [7:0] fps,pair_fps,cap_fps,delta,lines;
     reg healthy,link;
     always @(posedge clk_vout or negedge rst_vout_n) begin
         if(!rst_vout_n) begin
-            {fps,delta,lines,healthy,link,request,ack_video,seen_ack,vs_d}<=0;
+            {fps,pair_fps,cap_fps,delta,lines,healthy,link,request,ack_video,seen_ack,vs_d}<=0;
         end else begin
             vs_d<=blend_vsync; ack_video<={ack_video[0],ack};
             if(blend_vsync && !vs_d && request==ack_video[1]) request<=!request;
             if(blend_vsync) begin
                 delta<=stat_luma_diff; link<=eth_link_up;
                 if(ack_video[1]!=seen_ack) begin
-                    {fps,lines,healthy}<=mailbox; seen_ack<=ack_video[1];
+                    {fps,pair_fps,cap_fps,lines,healthy}<=mailbox; seen_ack<=ack_video[1];
                 end
             end
         end
     end
     wire [11:0] fps_bcd,lines_bcd,delta_bcd;
     stitch_bcd8 fps_digits(clk_vout,rst_vout_n,blend_vsync,fps,fps_bcd);
+    wire [11:0] pair_bcd,cap_bcd;
+    stitch_bcd8 pair_digits(clk_vout,rst_vout_n,blend_vsync,pair_fps,pair_bcd);
+    stitch_bcd8 cap_digits(clk_vout,rst_vout_n,blend_vsync,cap_fps,cap_bcd);
     stitch_bcd8 sync_digits(clk_vout,rst_vout_n,blend_vsync,lines,lines_bcd);
     stitch_bcd8 diff_digits(clk_vout,rst_vout_n,blend_vsync,delta,delta_bcd);
     wire top_bar=blend_y<`UI_TOP_H;
@@ -134,9 +138,9 @@ module osd_overlay #(
         symbol=" ";
         if (top_bar) begin
             case(cell_no)
-                2: symbol="F";
-                3: symbol="P";
-                4: symbol="S";
+                2: symbol="O";
+                3: symbol="U";
+                4: symbol="T";
                 6: symbol="0"+fps_bcd[11:8];
                 7: symbol="0"+fps_bcd[7:4];
                 8: symbol="0"+fps_bcd[3:0];
@@ -163,6 +167,19 @@ module osd_overlay #(
                 44: symbol=link ? "P" : "O";
                 45: symbol=link ? " " : "W";
                 46: symbol=link ? " " : "N";
+                49: symbol="P";
+                50: symbol="A";
+                51: symbol="I";
+                52: symbol="R";
+                54: symbol="0"+pair_bcd[11:8];
+                55: symbol="0"+pair_bcd[7:4];
+                56: symbol="0"+pair_bcd[3:0];
+                60: symbol="C";
+                61: symbol="A";
+                62: symbol="P";
+                64: symbol="0"+cap_bcd[11:8];
+                65: symbol="0"+cap_bcd[7:4];
+                66: symbol="0"+cap_bcd[3:0];
                 default: symbol=" ";
             endcase
         end else begin

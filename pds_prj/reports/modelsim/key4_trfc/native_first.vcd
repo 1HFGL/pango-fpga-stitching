@@ -1,0 +1,532 @@
+$date
+	Sun Nov 22 20:37:52 2026
+$end
+$version
+	ModelSim Version 10.6e
+$end
+$timescale
+	1ps
+$end
+
+$scope module ddr_test_top_tb $end
+
+$scope begin trfc $end
+$var wire 1 ! key4_n $end
+$var wire 1 " calibrated $end
+$var wire 1 # rst_n $end
+$var wire 1 $ cke $end
+$var wire 1 % cmd_pins [3] $end
+$var wire 1 & cmd_pins [2] $end
+$var wire 1 ' cmd_pins [1] $end
+$var wire 1 ( cmd_pins [0] $end
+$var wire 1 ) ck0 $end
+$var wire 1 * ck1 $end
+$var wire 1 + latched0 $end
+$var wire 1 , latched1 $end
+$var wire 1 - last_ref0 [63] $end
+$var wire 1 . last_ref0 [62] $end
+$var wire 1 / last_ref0 [61] $end
+$var wire 1 0 last_ref0 [60] $end
+$var wire 1 1 last_ref0 [59] $end
+$var wire 1 2 last_ref0 [58] $end
+$var wire 1 3 last_ref0 [57] $end
+$var wire 1 4 last_ref0 [56] $end
+$var wire 1 5 last_ref0 [55] $end
+$var wire 1 6 last_ref0 [54] $end
+$var wire 1 7 last_ref0 [53] $end
+$var wire 1 8 last_ref0 [52] $end
+$var wire 1 9 last_ref0 [51] $end
+$var wire 1 : last_ref0 [50] $end
+$var wire 1 ; last_ref0 [49] $end
+$var wire 1 < last_ref0 [48] $end
+$var wire 1 = last_ref0 [47] $end
+$var wire 1 > last_ref0 [46] $end
+$var wire 1 ? last_ref0 [45] $end
+$var wire 1 @ last_ref0 [44] $end
+$var wire 1 A last_ref0 [43] $end
+$var wire 1 B last_ref0 [42] $end
+$var wire 1 C last_ref0 [41] $end
+$var wire 1 D last_ref0 [40] $end
+$var wire 1 E last_ref0 [39] $end
+$var wire 1 F last_ref0 [38] $end
+$var wire 1 G last_ref0 [37] $end
+$var wire 1 H last_ref0 [36] $end
+$var wire 1 I last_ref0 [35] $end
+$var wire 1 J last_ref0 [34] $end
+$var wire 1 K last_ref0 [33] $end
+$var wire 1 L last_ref0 [32] $end
+$var wire 1 M last_ref0 [31] $end
+$var wire 1 N last_ref0 [30] $end
+$var wire 1 O last_ref0 [29] $end
+$var wire 1 P last_ref0 [28] $end
+$var wire 1 Q last_ref0 [27] $end
+$var wire 1 R last_ref0 [26] $end
+$var wire 1 S last_ref0 [25] $end
+$var wire 1 T last_ref0 [24] $end
+$var wire 1 U last_ref0 [23] $end
+$var wire 1 V last_ref0 [22] $end
+$var wire 1 W last_ref0 [21] $end
+$var wire 1 X last_ref0 [20] $end
+$var wire 1 Y last_ref0 [19] $end
+$var wire 1 Z last_ref0 [18] $end
+$var wire 1 [ last_ref0 [17] $end
+$var wire 1 \ last_ref0 [16] $end
+$var wire 1 ] last_ref0 [15] $end
+$var wire 1 ^ last_ref0 [14] $end
+$var wire 1 _ last_ref0 [13] $end
+$var wire 1 ` last_ref0 [12] $end
+$var wire 1 a last_ref0 [11] $end
+$var wire 1 b last_ref0 [10] $end
+$var wire 1 c last_ref0 [9] $end
+$var wire 1 d last_ref0 [8] $end
+$var wire 1 e last_ref0 [7] $end
+$var wire 1 f last_ref0 [6] $end
+$var wire 1 g last_ref0 [5] $end
+$var wire 1 h last_ref0 [4] $end
+$var wire 1 i last_ref0 [3] $end
+$var wire 1 j last_ref0 [2] $end
+$var wire 1 k last_ref0 [1] $end
+$var wire 1 l last_ref0 [0] $end
+$var wire 1 m last_ref1 [63] $end
+$var wire 1 n last_ref1 [62] $end
+$var wire 1 o last_ref1 [61] $end
+$var wire 1 p last_ref1 [60] $end
+$var wire 1 q last_ref1 [59] $end
+$var wire 1 r last_ref1 [58] $end
+$var wire 1 s last_ref1 [57] $end
+$var wire 1 t last_ref1 [56] $end
+$var wire 1 u last_ref1 [55] $end
+$var wire 1 v last_ref1 [54] $end
+$var wire 1 w last_ref1 [53] $end
+$var wire 1 x last_ref1 [52] $end
+$var wire 1 y last_ref1 [51] $end
+$var wire 1 z last_ref1 [50] $end
+$var wire 1 { last_ref1 [49] $end
+$var wire 1 | last_ref1 [48] $end
+$var wire 1 } last_ref1 [47] $end
+$var wire 1 ~ last_ref1 [46] $end
+$var wire 1 !! last_ref1 [45] $end
+$var wire 1 "! last_ref1 [44] $end
+$var wire 1 #! last_ref1 [43] $end
+$var wire 1 $! last_ref1 [42] $end
+$var wire 1 %! last_ref1 [41] $end
+$var wire 1 &! last_ref1 [40] $end
+$var wire 1 '! last_ref1 [39] $end
+$var wire 1 (! last_ref1 [38] $end
+$var wire 1 )! last_ref1 [37] $end
+$var wire 1 *! last_ref1 [36] $end
+$var wire 1 +! last_ref1 [35] $end
+$var wire 1 ,! last_ref1 [34] $end
+$var wire 1 -! last_ref1 [33] $end
+$var wire 1 .! last_ref1 [32] $end
+$var wire 1 /! last_ref1 [31] $end
+$var wire 1 0! last_ref1 [30] $end
+$var wire 1 1! last_ref1 [29] $end
+$var wire 1 2! last_ref1 [28] $end
+$var wire 1 3! last_ref1 [27] $end
+$var wire 1 4! last_ref1 [26] $end
+$var wire 1 5! last_ref1 [25] $end
+$var wire 1 6! last_ref1 [24] $end
+$var wire 1 7! last_ref1 [23] $end
+$var wire 1 8! last_ref1 [22] $end
+$var wire 1 9! last_ref1 [21] $end
+$var wire 1 :! last_ref1 [20] $end
+$var wire 1 ;! last_ref1 [19] $end
+$var wire 1 <! last_ref1 [18] $end
+$var wire 1 =! last_ref1 [17] $end
+$var wire 1 >! last_ref1 [16] $end
+$var wire 1 ?! last_ref1 [15] $end
+$var wire 1 @! last_ref1 [14] $end
+$var wire 1 A! last_ref1 [13] $end
+$var wire 1 B! last_ref1 [12] $end
+$var wire 1 C! last_ref1 [11] $end
+$var wire 1 D! last_ref1 [10] $end
+$var wire 1 E! last_ref1 [9] $end
+$var wire 1 F! last_ref1 [8] $end
+$var wire 1 G! last_ref1 [7] $end
+$var wire 1 H! last_ref1 [6] $end
+$var wire 1 I! last_ref1 [5] $end
+$var wire 1 J! last_ref1 [4] $end
+$var wire 1 K! last_ref1 [3] $end
+$var wire 1 L! last_ref1 [2] $end
+$var wire 1 M! last_ref1 [1] $end
+$var wire 1 N! last_ref1 [0] $end
+$var wire 1 O! self_refresh $end
+$var wire 1 P! check_disabled $end
+$var wire 1 Q! strict_timing $end
+$var wire 1 R! limit_ps [31] $end
+$var wire 1 S! limit_ps [30] $end
+$var wire 1 T! limit_ps [29] $end
+$var wire 1 U! limit_ps [28] $end
+$var wire 1 V! limit_ps [27] $end
+$var wire 1 W! limit_ps [26] $end
+$var wire 1 X! limit_ps [25] $end
+$var wire 1 Y! limit_ps [24] $end
+$var wire 1 Z! limit_ps [23] $end
+$var wire 1 [! limit_ps [22] $end
+$var wire 1 \! limit_ps [21] $end
+$var wire 1 ]! limit_ps [20] $end
+$var wire 1 ^! limit_ps [19] $end
+$var wire 1 _! limit_ps [18] $end
+$var wire 1 `! limit_ps [17] $end
+$var wire 1 a! limit_ps [16] $end
+$var wire 1 b! limit_ps [15] $end
+$var wire 1 c! limit_ps [14] $end
+$var wire 1 d! limit_ps [13] $end
+$var wire 1 e! limit_ps [12] $end
+$var wire 1 f! limit_ps [11] $end
+$var wire 1 g! limit_ps [10] $end
+$var wire 1 h! limit_ps [9] $end
+$var wire 1 i! limit_ps [8] $end
+$var wire 1 j! limit_ps [7] $end
+$var wire 1 k! limit_ps [6] $end
+$var wire 1 l! limit_ps [5] $end
+$var wire 1 m! limit_ps [4] $end
+$var wire 1 n! limit_ps [3] $end
+$var wire 1 o! limit_ps [2] $end
+$var wire 1 p! limit_ps [1] $end
+$var wire 1 q! limit_ps [0] $end
+$upscope $end
+$upscope $end
+$enddefinitions $end
+#1758051769
+$dumpvars
+1!
+0"
+0#
+0$
+1(
+1'
+1&
+1%
+1)
+0*
+0+
+0,
+1l
+0k
+1j
+0i
+1h
+0g
+1f
+0e
+0d
+0c
+1b
+1a
+0`
+1_
+1^
+1]
+1\
+0[
+0Z
+0Y
+0X
+1W
+1V
+1U
+0T
+1S
+0R
+1Q
+1P
+0O
+1N
+0M
+0L
+0K
+0J
+0I
+0H
+0G
+0F
+0E
+0D
+0C
+0B
+0A
+0@
+0?
+0>
+0=
+0<
+0;
+0:
+09
+08
+07
+06
+05
+04
+03
+02
+01
+00
+0/
+0.
+0-
+1N!
+1M!
+1L!
+0K!
+0J!
+0I!
+0H!
+1G!
+0F!
+0E!
+1D!
+1C!
+0B!
+1A!
+1@!
+1?!
+1>!
+0=!
+0<!
+0;!
+0:!
+19!
+18!
+17!
+06!
+15!
+04!
+13!
+12!
+01!
+10!
+0/!
+0.!
+0-!
+0,!
+0+!
+0*!
+0)!
+0(!
+0'!
+0&!
+0%!
+0$!
+0#!
+0"!
+0!!
+0~
+0}
+0|
+0{
+0z
+0y
+0x
+0w
+0v
+0u
+0t
+0s
+0r
+0q
+0p
+0o
+0n
+0m
+0O!
+0P!
+1Q!
+0q!
+0p!
+0o!
+0n!
+0m!
+0l!
+1k!
+1j!
+0i!
+1h!
+0g!
+1f!
+0e!
+1d!
+0c!
+0b!
+1a!
+1`!
+1_!
+1^!
+0]!
+1\!
+0[!
+0Z!
+0Y!
+0X!
+1W!
+0V!
+0U!
+0T!
+0S!
+0R!
+$end
+#1758051799
+1*
+#1758053000
+0)
+#1758053050
+0*
+#1758054251
+1)
+#1758054301
+1*
+#1758055502
+0)
+#1758055552
+0*
+#1758056753
+1)
+#1758056803
+1*
+#1758058004
+0)
+#1758058054
+0*
+#1758059255
+1)
+#1758059305
+1*
+#1758060506
+0)
+#1758060556
+0*
+#1758061757
+1)
+#1758061807
+1*
+#1758063008
+0)
+#1758063058
+0*
+#1758064259
+1)
+#1758064309
+1*
+#1758065510
+0)
+#1758065560
+0*
+#1758066761
+1)
+#1758066811
+1*
+#1758068012
+0)
+#1758068062
+0*
+#1758069263
+1)
+#1758069313
+1*
+#1758070514
+0)
+#1758070564
+0*
+#1758071765
+1)
+#1758071815
+1*
+#1758073016
+0)
+#1758073066
+0*
+#1758074267
+1)
+#1758074317
+1*
+#1758075518
+0)
+#1758075568
+0*
+#1758076519
+1#
+#1758076769
+1)
+1+
+#1758076819
+1*
+1,
+#1758078020
+0)
+#1758078070
+0*
+#1758079271
+1)
+#1758079321
+1*
+#1758080522
+0)
+#1758080572
+0*
+#1758081773
+1)
+#1758081823
+1*
+#1758083024
+0)
+#1758083074
+0*
+#1758084275
+1)
+#1758084325
+1*
+#1758085526
+0)
+#1758085576
+0*
+#1758086777
+1)
+#1758086827
+1*
+#1758088028
+0)
+#1758088078
+0*
+#1758089279
+1)
+#1758089329
+1*
+#1758090530
+0)
+#1758090580
+0*
+#1758091781
+1)
+#1758091831
+1*
+#1758093032
+0)
+#1758093082
+0*
+#1758094283
+1)
+#1758094333
+1*
+#1758095534
+0)
+#1758095584
+0*
+#1758096785
+1)
+#1758096835
+1*
+#1758098036
+0)
+#1758098086
+0*
+#1758099287
+1)
+#1758099337
+1*
+#1758100538
+0)
+#1758100588
+0*
+#1758101769

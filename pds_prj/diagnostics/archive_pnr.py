@@ -9,6 +9,30 @@ from zipfile import ZIP_DEFLATED, ZipFile
 from pds_timing_paths import read_pds_text
 
 
+def region2_route(placement, clocks, pll):
+    def rows(report):
+        return [[part.strip() for part in line.strip().strip("|").split("|")]
+                for line in report.splitlines() if line.lstrip().startswith("|")]
+
+    def region2(cell, site):
+        return (cell.split("/")[-2:] == ["I_GTP_IOCLKBUF_2", "gopclkgate"]
+                and bool(re.fullmatch(r"IOCKGATE_\d+_\d+", site)))
+
+    for row in rows(placement):
+        if (len(row) < 7 or not (row[0] == pll or row[0].endswith("/" + pll))
+                or row[1:3] != ["PLL_158_179", "CLKOUT0_WL"] or not row[3]):
+            continue
+        if ((len(row) == 7 and region2(row[5], row[6]))
+                or (len(row) >= 9 and row[7] == "CLK" and region2(row[6], row[8]))):
+            return True
+        # Multi-load PRR rows abbreviate the sinks. Join by driver, source port and net.
+        for path in rows(clocks):
+            if (len(path) >= 8 and path[:4] == [row[0], row[2], row[3], "CLK"]
+                    and path[5] == "OUT" and region2(path[4], path[7])):
+                return True
+    return False
+
+
 def video_ram_inference(report):
     memories = {}
     current = None
@@ -45,12 +69,34 @@ def video_ram_inference(report):
     return {"strip_drm18k_per_eye": strip_counts, "dp_primitives_per_memory": dp}
 
 
+def clock_performance(timing):
+    """Keep PDS's edge-aware period estimate and identify its matching corner."""
+    performance = re.search(r"Performance Summary:(.*?)={10}", timing, re.S)
+    if not performance:
+        raise ValueError("Missing PDS clock performance summary")
+    same_clock = {}
+    for corner, block in re.findall(r"Setup Summary\((Slow|Fast) Corner\):(.*?)={10}", timing, re.S):
+        for clock, slack in re.findall(r"^\s*(\w+)\s+\1\s+(-?[\d.]+)\s+", block, re.M):
+            same_clock[clock, corner] = float(slack)
+    result = {}
+    for clk, requested, estimated, period, estimated_period, slack in re.findall(
+            r"^\s*(\w+)\s+([\d.]+) MHz\s+([\d.]+) MHz\s+([\d.]+)\s+([\d.]+)\s+(-?[\d.]+)\s*$",
+            performance[1], re.M):
+        result[clk] = dict(requested_mhz=float(requested), estimated_mhz=float(estimated),
+                           period_ns=float(period), estimated_period_ns=float(estimated_period),
+                           slack_ns=float(slack), matching_setup_corners=[
+                               c for c in ("Slow", "Fast") if same_clock.get((clk, c)) == float(slack)])
+    if not result:
+        raise ValueError("Empty PDS clock performance table")
+    return result
+
+
 def archive(stage, dest):
     project = stage / "pds_prj"
-    rtr, = (project / "report_timing").glob("*.rtr")
-    name = rtr.stem
+    db, = (project / "place_route").glob("*_pnr.adf")
+    name = db.stem.removesuffix("_pnr")
+    rtr = project / "report_timing" / (name + ".rtr")
     prr = project / "place_route" / (name + ".prr")
-    db = prr.with_name(name + "_pnr.adf")
     ccr = project / "constraint_check/constraint_check.ccr"
     timing = rtr.read_text(errors="replace")
     placement = prr.read_text(errors="replace")
@@ -115,13 +161,19 @@ def archive(stage, dest):
         if len(counts) != 2:
             raise ValueError("Missing CLMA/CLMS counts for " + key)
         data["utilization"][key] = sum(map(int, counts))
-    data["shared_ddr_dedicated_route"] = bool(re.search(
-        r"master_pll/pll/goppll[^\n]*PLL_158_179[^\n]*CLKOUT0_WL[^\n]*I_GTP_IOCLKBUF_2[^\n]*IOCKGATE_", placement))
+    clock_report = prr.with_name("clock_utilization.txt")
+    clock_text = read_pds_text(clock_report) if clock_report.is_file() else ""
+    data["shared_ddr_dedicated_route"] = region2_route(placement, clock_text, "master_pll/pll/goppll")
     data["timing_groups"] = [line.split()[1:] for line in timing.splitlines()
                              if re.match(r"^\s*clock_group_\d+_\d+\s+", line)]
     files = [stage / "shell.log", project / "impl.tcl", rtr, rtr.parent / "run.log", prr,
              prr.with_name(name + "_prr.prt"), project / "device_map" / (name + ".pcf"),
              project / "synthesize" / (name + ".snr")]
+    exceptions = rtr.with_name(name + "_exception.rtr")
+    if exceptions.is_file():
+        files.append(exceptions)
+    if clock_report.is_file():
+        files.append(clock_report)
     memory_report, = (project / "synthesize").glob("*utilization.log")
     data["video_ram_inference"] = video_ram_inference(memory_report)
     files.append(memory_report)
@@ -136,6 +188,7 @@ def archive(stage, dest):
         files.append(ccr)
     dest.mkdir(parents=True, exist_ok=True)
     if name == "mes50hp_board_top":
+        data["clock_performance"] = clock_performance(timing)
         pad_csv = Path(__file__).resolve().parents[1] / "reports/board_pin_audit.csv"
         with pad_csv.open(encoding="utf-8-sig") as stream:
             pads = {row["port"]: row for row in csv.DictReader(stream)}
@@ -153,5 +206,11 @@ def archive(stage, dest):
 
 
 if __name__ == "__main__":
-    result = archive(Path(sys.argv[1]), Path(sys.argv[2]))
-    print(result["top"], result["design_status"], result["utilization"])
+    if sys.argv[1] == "--check-region2":
+        prr = Path(sys.argv[2])
+        clock_report = prr.with_name("clock_utilization.txt")
+        sys.exit(0 if region2_route(read_pds_text(prr), read_pds_text(clock_report)
+                                    if clock_report.is_file() else "", sys.argv[3]) else 1)
+    else:
+        result = archive(Path(sys.argv[1]), Path(sys.argv[2]))
+        print(result["top"], result["design_status"], result["utilization"])

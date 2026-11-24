@@ -108,6 +108,8 @@ module top_dual_stitch #(
     wire        cam_sync_ok;
     wire [7:0]  cam_sync_line_err;
     wire [7:0]  cam_fps_val;
+    wire [7:0]  pair_fps_val,out_fps_val;
+    wire        pair_commit,disp_new_frame;
     wire        cam_drop_err_l;
     wire        cam_drop_err_r;
     wire        clr_err_pulse_ctrl;
@@ -343,8 +345,12 @@ module top_dual_stitch #(
 
     ddr3_frame_hub #(
         .CAM_W          (CAM_W),
-        .CAM_H          (CAM_H)
+        .CAM_H          (CAM_H),
+        .ONE_SEC_CYC    (ONE_SEC_CYC)
     ) u_ddr3_frame_hub (
+        .clk_ctrl(clk_ctrl),.rst_ctrl_n(rst_ctrl_n),
+        .pair_commit(pair_commit),.disp_new_frame(disp_new_frame),
+        .pair_fps_val(pair_fps_val),.out_fps_val(out_fps_val),
         .ddr_calibrated(ddr_calibrated),
         .ui_awaddr(ui_awaddr),
         .ui_awlen(ui_awlen),
@@ -736,6 +742,7 @@ module top_dual_stitch #(
     );
 
     osd_overlay #(.PANO_W(PANO_W),.PANO_H(PANO_H)) u_osd_overlay (
+        .pair_fps_val(pair_fps_val),.out_fps_val(out_fps_val),
         .clk_ctrl(clk_ctrl),.rst_ctrl_n(rst_ctrl_n),
         .clk_vout          (clk_vout),
         .rst_vout_n        (rst_vout_n),
@@ -793,6 +800,7 @@ module top_dual_stitch #(
     board_hmi_ctrl #(
         .CLK_FREQ             (ONE_SEC_CYC)
     ) u_board_hmi_ctrl (
+        .disp_new_frame(disp_new_frame),.out_fps_val(out_fps_val),
         .clk_ctrl             (clk_ctrl),
         .rst_ctrl_n           (rst_ctrl_n),
         .clk_vout             (clk_vout),

@@ -1,0 +1,5 @@
+# MES50HP camera tools and desktop preview, CPython 3.14 x64 on Windows
+numpy==2.4.5
+opencv-python==4.13.0.92
+Pillow==12.2.0
+pyserial==3.5

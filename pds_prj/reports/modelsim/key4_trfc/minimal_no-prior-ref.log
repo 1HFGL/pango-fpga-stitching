@@ -1,0 +1,89 @@
+case=no-prior-ref  resolution=1ps  clock_period=2500ps
+ddr3.v 55cc64087412dde7e628be6132d6f41252343f6f5b394defe8d0e73df76a354d
+ddr3_parameters.vh e93d207748abaff5406e6243d34c6b1696dc1f6a1716cca7f9a256146376ab6e
+tb_key4_trfc.v 256745c0f84d0eea027d3da8c593090c18747ef1a6a1e540d96b92419b899459
+vlib work
+
+vlog -sv +define+SIMULATION +define+den4096Mb +define+sg25E +define+x16 ../../example_design/bench/mem/ddr3.v
+Model Technology ModelSim SE-64 vlog 10.6e Compiler 2018.06 Jun 23 2018
+Start time: 20:45:57 on Nov 22,2026
+vlog -sv "+define+SIMULATION" "+define+den4096Mb" "+define+sg25E" "+define+x16" ../../example_design/bench/mem/ddr3.v 
+-- Compiling module ddr3
+
+Top level modules:
+	ddr3
+End time: 20:45:57 on Nov 22,2026, Elapsed time: 0:00:00
+Errors: 0, Warnings: 0
+
+vlog -vlog01compat -pedanticerrors -lint diag_src/tb_key4_trfc.v
+Model Technology ModelSim SE-64 vlog 10.6e Compiler 2018.06 Jun 23 2018
+Start time: 20:45:57 on Nov 22,2026
+vlog -vlog01compat -pedanticerrors -lint diag_src/tb_key4_trfc.v 
+-- Compiling module tb_key4_trfc
+
+Top level modules:
+	tb_key4_trfc
+End time: 20:45:57 on Nov 22,2026, Elapsed time: 0:00:00
+Errors: 0, Warnings: 0
+
+vsim -c -t 1ps -onfinish stop -voptargs=+acc work.tb_key4_trfc +NO_PRIOR_REF -do run.do
+Reading C:/Library/modelsim/tcl/vsim/pref.tcl
+
+# 10.6e
+
+# vsim -c -t 1ps -onfinish stop -voptargs="+acc" work.tb_key4_trfc "+NO_PRIOR_REF" -do "run.do" 
+# Start time: 20:45:58 on Nov 22,2026
+# ** Note: (vsim-3812) Design is being optimized...
+# //  ModelSim SE-64 10.6e Jun 23 2018
+# //
+# //  Copyright 1991-2018 Mentor Graphics Corporation
+# //  All Rights Reserved.
+# //
+# //  ModelSim SE-64 and its associated documentation contain trade
+# //  secrets and commercial or financial information that are the property of
+# //  Mentor Graphics Corporation and are privileged, confidential,
+# //  and exempt from disclosure under the Freedom of Information Act,
+# //  5 U.S.C. Section 552. Furthermore, this information
+# //  is prohibited from disclosure under the Trade Secrets Act,
+# //  18 U.S.C. Section 1905.
+# //
+# Loading work.tb_key4_trfc(fast)
+# Loading sv_std.std
+# Loading work.ddr3(fast)
+# do run.do
+# tb_key4_trfc.mem.cmd_task: at time 700303750.0 ps INFO: Load Mode 2
+# tb_key4_trfc.mem.cmd_task: at time 700303750.0 ps INFO: Load Mode 2 Partial Array Self Refresh = Bank 0-7
+# tb_key4_trfc.mem.cmd_task: at time 700303750.0 ps INFO: Load Mode 2 CAS Write Latency =           5
+# tb_key4_trfc.mem.cmd_task: at time 700303750.0 ps INFO: Load Mode 2 Auto Self Refresh = Disabled
+# tb_key4_trfc.mem.cmd_task: at time 700303750.0 ps INFO: Load Mode 2 Self Refresh Temperature = Normal
+# tb_key4_trfc.mem.cmd_task: at time 700303750.0 ps INFO: Load Mode 2 Dynamic ODT = Disabled
+# tb_key4_trfc.mem.cmd_task: at time 700336250.0 ps INFO: Load Mode 3
+# tb_key4_trfc.mem.cmd_task: at time 700336250.0 ps INFO: Load Mode 3 MultiPurpose Register Select = Pre-defined pattern
+# tb_key4_trfc.mem.cmd_task: at time 700336250.0 ps INFO: Load Mode 3 MultiPurpose Register Enable = Disabled
+# tb_key4_trfc.mem.cmd_task: at time 700368750.0 ps INFO: Load Mode 1
+# tb_key4_trfc.mem.cmd_task: at time 700368750.0 ps INFO: Load Mode 1 DLL Enable = Enabled
+# tb_key4_trfc.mem.cmd_task: at time 700368750.0 ps INFO: Load Mode 1 Output Drive Strength =          40 Ohm
+# tb_key4_trfc.mem.cmd_task: at time 700368750.0 ps INFO: Load Mode 1 ODT Rtt = Disabled
+# tb_key4_trfc.mem.cmd_task: at time 700368750.0 ps INFO: Load Mode 1 Additive Latency = 0
+# tb_key4_trfc.mem.cmd_task: at time 700368750.0 ps INFO: Load Mode 1 Write Levelization = Disabled
+# tb_key4_trfc.mem.cmd_task: at time 700368750.0 ps INFO: Load Mode 1 TDQS Enable = Disabled
+# tb_key4_trfc.mem.cmd_task: at time 700368750.0 ps INFO: Load Mode 1 Qoff = Enabled
+# tb_key4_trfc.mem.cmd_task: at time 700401250.0 ps INFO: Load Mode 0
+# tb_key4_trfc.mem.cmd_task: at time 700401250.0 ps INFO: Load Mode 0 Burst Length =  8
+# tb_key4_trfc.mem.cmd_task: at time 700401250.0 ps INFO: Load Mode 0 Burst Order = Sequential
+# tb_key4_trfc.mem.cmd_task: at time 700401250.0 ps INFO: Load Mode 0 CAS Latency =           6
+# tb_key4_trfc.mem.cmd_task: at time 700401250.0 ps INFO: Load Mode 0 DLL Reset = Reset DLL
+# tb_key4_trfc.mem.cmd_task: at time 700401250.0 ps INFO: Load Mode 0 Write Recovery =           6
+# tb_key4_trfc.mem.cmd_task: at time 700401250.0 ps INFO: Load Mode 0 Power Down Mode = DLL off
+# tb_key4_trfc.mem.cmd_task: at time 700433750.0 ps INFO: ZQ        long = 1
+# tb_key4_trfc.mem.cmd_task: at time 700433750.0 ps INFO: Initialization Sequence is complete
+# PRE_RESET ps=702787500 init=1 refs=0 last_ref_ps=x latch=x
+# PACKAGE_RELEASE ps=902787500 cke=0 last_ref_ps=x latch=x
+# REPRO_END ps=902837500 refs=0 last_ref_ps=x latch=x
+# ** Note: $finish    : diag_src/tb_key4_trfc.v(94)
+#    Time: 902837500 ps  Iteration: 1  Instance: /tb_key4_trfc
+# Break in Module tb_key4_trfc at diag_src/tb_key4_trfc.v line 94
+# Stopped at diag_src/tb_key4_trfc.v line 94
+# End time: 20:46:01 on Nov 22,2026, Elapsed time: 0:00:03
+# Errors: 0, Warnings: 0
+

@@ -1,9 +1,11 @@
 """Run the MES50HP supplier DDR3 AXI BIST with two x16 timing models."""
 import argparse
+import os
 import re
 import shutil
 import subprocess
 import tempfile
+import zipfile
 from pathlib import Path
 
 
@@ -12,6 +14,18 @@ IP_MEMBER = "MES50HP_v2/2_Demo/10_HDMI_DDR3_OV5640_test/source/rtl/DDR3_50H"
 DEFAULT_MODELS = Path("C:/Library/PDS_2022.2-SP1-Lite/arch/vendor/pango/verilog/simulation")
 MODELSIM = Path("C:/Library/modelsim/win64")
 RESET_MONITOR = Path(__file__).with_name("mes50hp_phy_reset_monitor.vh")
+
+
+def remove_private_stage(root, prefix):
+    if (root.is_symlink() or root.is_junction() or not root.name.startswith(prefix)
+            or root.resolve().parent != Path(tempfile.gettempdir()).resolve()):
+        raise ValueError(f"Unexpected simulation stage: {root}")
+    for path, dirs, files in os.walk(root, followlinks=False):
+        for name in dirs + files:
+            item = Path(path, name)
+            if item.is_symlink() or item.is_junction():
+                raise ValueError(f"Reparse point still present: {item}")
+    shutil.rmtree(root)
 
 
 def has_local_ddc_release(project):
@@ -123,8 +137,37 @@ def replace_once(text, old, new):
     return text.replace(old, new)
 
 
+def stage_ddr_sources(ip, vendor_plls, model_dir, timing, project):
+    if not vendor_plls:
+        for name in ("DDR3_50H.v", "DDR3_50H_ddrphy_top.v", "rtl/ddrphy/ipsxb_ddrphy_slice_top_v1_4.v",
+                     "rtl/ipsxb_rst_sync_v1_1.v", "rtl/pll/ipsxb_ddrphy_pll_v1_0.v"):
+            shutil.copy2(project / "pds_prj/ip/DDR3_50H" / name, ip / name)
+    # The simulation primitives remain enabled; restore the hardware wait counts.
+    if timing == "nominal":
+        wrapper = ip / "DDR3_50H.v"
+        text = wrapper.read_text(encoding="utf-8")
+        for wait_us in (200, 500):
+            count = f"({wait_us}*1000*1000 / DFI_CLK_PERIOD)"
+            text = replace_once(text, count + " / 100;", count + ";")
+        wrapper.write_text(text, encoding="utf-8")
+
+    filelist = ip / "sim/modelsim/sim_file_list.f"
+    lines = [] if vendor_plls else ["+incdir+../.."]
+    for line in filelist.read_text(encoding="ascii").splitlines():
+        if timing == "without-model-define" and line.strip() == "+define+SIMULATION":
+            continue
+        if re.match(r"^[A-Za-z]:/", line.strip()):
+            primitive = model_dir / Path(line.strip()).name
+            if not primitive.is_file():
+                raise FileNotFoundError(primitive)
+            line = primitive.as_posix()
+        lines.append(line)
+    filelist.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
 def stage_fixture(ip, vendor_plls, model_dir, timing, project, extra_monitors, exercise_dll_freeze=False,
                   warm_reset=None):
+    stage_ddr_sources(ip, vendor_plls, model_dir, timing, project)
     if not vendor_plls:
         if has_local_ddc_release(project) and "DDC_PIN_CHECK" not in extra_monitors:
             monitor = RESET_MONITOR.read_text(encoding="utf-8")
@@ -141,9 +184,6 @@ def stage_fixture(ip, vendor_plls, model_dir, timing, project, extra_monitors, e
                     monitor = replace_once(monitor, requirement, requirement + "*(completed_trainings+1)")
             extra_monitors = monitor + "\n" + extra_monitors
         extra_monitors = DLL_FREEZE_CHECK + extra_monitors
-        for name in ("DDR3_50H.v", "DDR3_50H_ddrphy_top.v", "rtl/ddrphy/ipsxb_ddrphy_slice_top_v1_4.v",
-                     "rtl/ipsxb_rst_sync_v1_1.v", "rtl/pll/ipsxb_ddrphy_pll_v1_0.v"):
-            shutil.copy2(project / "pds_prj/ip/DDR3_50H" / name, ip / name)
         dut = ip / "example_design/rtl/test_ddr.v"
         text = dut.read_text(encoding="ascii")
         text = replace_once(text, "DDR3_50H  #", SHARED_CLOCK + "DDR3_50H  #")
@@ -185,39 +225,9 @@ def stage_fixture(ip, vendor_plls, model_dir, timing, project, extra_monitors, e
     text = replace_once(text, "#100000000;\n$finish;", bist)
     bench.write_text(text, encoding="utf-8")
 
-    # Keep the supplier simulation models enabled while testing the two real
-    # controller wait counts. Only the staging copy of the open wrapper changes.
-    if timing == "nominal":
-        wrapper = ip / "DDR3_50H.v"
-        text = wrapper.read_text(encoding="utf-8")
-        for wait_us in (200, 500):
-            count = f"({wait_us}*1000*1000 / DFI_CLK_PERIOD)"
-            text = replace_once(text, count + " / 100;", count + ";")
-        wrapper.write_text(text, encoding="utf-8")
-
-    filelist = ip / "sim/modelsim/sim_file_list.f"
-    lines = [] if vendor_plls else ["+incdir+../.."]
-    for line in filelist.read_text(encoding="ascii").splitlines():
-        if timing == "without-model-define" and line.strip() == "+define+SIMULATION":
-            continue
-        if re.match(r"^[A-Za-z]:/", line.strip()):
-            primitive = model_dir / Path(line.strip()).name
-            if not primitive.is_file():
-                raise FileNotFoundError(primitive)
-            line = primitive.as_posix()
-        lines.append(line)
-    filelist.write_text("\n".join(lines) + "\n", encoding="utf-8")
-
 
 def run(args, *, project=None, extra_monitors=""):
     project = PROJECT if project is None else project
-    root = Path(tempfile.mkdtemp(prefix="mes50hp_vendor_training_"))
-    if not str(root).isascii():
-        raise ValueError(f"ModelSim requires an ASCII TEMP directory: {root}")
-    print(f"Native logs: {root}", flush=True)
-    subprocess.run(["tar", "-xf", str(args.archive.resolve()), "-C", str(root), IP_MEMBER], check=True)
-    ip = root / IP_MEMBER
-    cwd = ip / "sim/modelsim"
     exercise = getattr(args, "exercise_dll_freeze", False)
     if exercise and args.oem:
         raise ValueError("DLL freeze stimulus requires the project PHY wrapper")
@@ -235,8 +245,22 @@ initial begin
 end
 """
     warm_reset = getattr(args, "warm_reset", None)
+    trfc_wave = getattr(args, "trfc_wave", None)
+    if trfc_wave:
+        if trfc_wave.suffix.lower() != ".vcd":
+            raise ValueError("Use a .vcd file for the first-error trace")
+        if not warm_reset or args.preserve_signals is False:
+            raise ValueError("tRFC capture requires a warm reset and ModelSim signal visibility")
+        extra_monitors += Path(__file__).with_name("mes50hp_trfc_wave.vh").read_text(encoding="ascii")
     if warm_reset and (fault or exercise or args.timing != "nominal"):
         raise ValueError("Warm reset uses the unmodified timing checks and nominal power-up waits")
+    if not tempfile.gettempdir().isascii():
+        raise ValueError(f"ModelSim requires an ASCII TEMP directory: {tempfile.gettempdir()}")
+    root = Path(tempfile.mkdtemp(prefix="mes50hp_vendor_training_"))
+    print(f"Native logs: {root}", flush=True)
+    subprocess.run(["tar", "-xf", str(args.archive.resolve()), "-C", str(root), IP_MEMBER], check=True)
+    ip = root / IP_MEMBER
+    cwd = ip / "sim/modelsim"
     stage_fixture(ip, args.oem, args.model_dir.resolve(), args.timing, project, extra_monitors, exercise, warm_reset)
     if fault == "early-ca1":
         source = ip / "rtl/ddrphy/ipsxb_ddrphy_slice_top_v1_4.v"
@@ -257,6 +281,7 @@ end
             raise RuntimeError(f"{tool} exited {proc.returncode}; see {log}")
         return log.read_text(encoding="utf-8", errors="replace")
 
+    saved_evidence = None
     try:
         if not junction.is_junction() or junction.resolve() != (project / "rtl").resolve():
             raise ValueError(f"Unexpected RTL junction: {junction}")
@@ -270,12 +295,23 @@ end
                          args.model_dir.resolve().as_posix(), "+libext+.v",
                          "+incdir+../../example_design/bench/mem/"], "vendor_compile.log")
         (cwd / "bist.do").write_text("onerror {quit -code 1}\nrun -all\nquit -f\n", encoding="ascii")
-        keep_signals = args.oem if args.preserve_signals is None else args.preserve_signals
+        keep_signals = (args.oem or bool(trfc_wave)) if args.preserve_signals is None else args.preserve_signals
         visibility = ["-voptargs=+acc"] if keep_signals else []
         if warm_reset == "read":
             visibility.append("+WARM_READ")
         log = native("vsim", ["-c", "-t", "1ps", "-onfinish", "stop", *visibility,
                               "work.ddr_test_top_tb", "-do", "bist.do"], "vendor_run.log")
+        if trfc_wave:
+            from trfc_wave import save_first_window
+            trfc_wave.parent.mkdir(parents=True, exist_ok=True)
+            errors = save_first_window(cwd / "trfc_raw.vcd", trfc_wave, log, 2)
+            with zipfile.ZipFile(trfc_wave.with_suffix(".zip"), "w", zipfile.ZIP_DEFLATED) as evidence:
+                for name in ("library.log", "design.log", "vendor_compile.log", "vendor_run.log"):
+                    evidence.write(root / name, name)
+                evidence.write(cwd / "bist.do", "bist.do")
+            saved_evidence = trfc_wave.with_suffix(".zip")
+            (cwd / "trfc_raw.vcd").unlink()
+            print(f"First tRFC waveform: {trfc_wave}; vendor events: {errors}", flush=True)
         marker = "dfi_init_complete is high now!"
         verdict = re.search(r"DDR_VENDOR_PASS writes=\d+ reads=\d+ known=\d+", log)
         expected = (200, 500) if args.timing == "accelerated" else (20000, 50000)
@@ -301,7 +337,7 @@ end
         before, after = log.split(marker, maxsplit=1)
         mem = r"\.mem_core[^\n]*\b(?:WARNING|ERROR|FATAL)\b"
         if re.search(mem, after) or re.search(r"\.mem_core[^\n]*\b(?:ERROR|FATAL)\b", before):
-            raise ValueError(f"DDR3 memory model error; see {root / 'vendor_run.log'}")
+            raise ValueError(f"DDR3 memory model error; see {saved_evidence or root / 'vendor_run.log'}")
         print(verdict[0], f"pre-calibration memory warnings={len(re.findall(mem, before))}", flush=True)
     finally:
         if junction.is_junction():
@@ -318,6 +354,8 @@ end
                 raise RuntimeError(f"ModelSim did not remove its temporary library: {work}")
         for name in ("transcript", "vsim.wlf"):
             (cwd / name).unlink(missing_ok=True)
+        if saved_evidence:
+            remove_private_stage(root, "mes50hp_vendor_training_")
 
 
 if __name__ == "__main__":
@@ -327,6 +365,8 @@ if __name__ == "__main__":
     parser.add_argument("--oem", action="store_true", help="Use both original DDR PHY PLLs")
     parser.add_argument("--warm-reset", choices=("read", "write"),
                         help="Interrupt native traffic, retrain, and check fresh data and physical DDR commands")
+    parser.add_argument("--trfc-wave", type=Path, metavar="FILE.vcd",
+                        help="Save a checked 1 ps VCD around the first warm tRFC error and the native logs; retain strict exit status")
     parser.add_argument("--exercise-dll-freeze", action="store_true",
                         help="Drive freeze and asynchronously reset it after checking the supplier BIST")
     parser.add_argument("--fault", choices=("early-ca1", "early-ioclk"),

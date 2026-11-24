@@ -4,13 +4,13 @@ Executing : set_arch -family Logos -device PGL50H -speedgrade -6 -package FBG484
 Executing : set_arch -family Logos -device PGL50H -speedgrade -6 -package FBG484 successfully.
 
 
-Executing : gen_netlist -force_to_run -input_db_file C:/Users/YUAN/AppData/Local/Temp/mes50hp_board_0c9f4c48c4e64b82b7380b0370961dfc/pds_prj/place_route/mes50hp_board_top_pnr.adf -process_corner fast
+Executing : gen_netlist -force_to_run -input_db_file C:/Users/YUAN/AppData/Local/Temp/st11_mwu6b5oe/board_s19/mes50hp_board_b4ab87e9a2084a858919d0b1d46975fb/pds_prj/place_route/mes50hp_board_top_pnr.adf -process_corner fast
 
 
 Process "Generate Netlist" started.
-Current time: Sun Nov 22 17:11:02 2026
+Current time: Tue Nov 24 12:35:57 2026
 Compiling architecture definition.
-Analyzing project file 'C:/Users/YUAN/AppData/Local/Temp/mes50hp_board_0c9f4c48c4e64b82b7380b0370961dfc/gray_fast/query.pds'.
+Analyzing project file 'C:/Users/YUAN/AppData/Local/Temp/st11_mwu6b5oe/board_s19/mes50hp_board_b4ab87e9a2084a858919d0b1d46975fb/gray_fast/query.pds'.
 Compiling verification operator library.
 Compiling common defs.
 Compiling prim grid devices.
@@ -28,10 +28,10 @@ Totals:
  Calls to calloc = 1345561
 
 Generate Netlist is finished successfully.
-Action gen_netlist: Real time elapsed is 46.000 sec
-Action gen_netlist: CPU time elapsed is 37.563 sec
-Action gen_netlist: Process CPU time elapsed is 37.563 sec
-Current time: Sun Nov 22 17:11:47 2026
-Action gen_netlist: Peak memory pool usage is 1,325,342,720 bytes
+Action gen_netlist: Real time elapsed is 31.000 sec
+Action gen_netlist: CPU time elapsed is 27.438 sec
+Action gen_netlist: Process CPU time elapsed is 27.469 sec
+Current time: Tue Nov 24 12:36:28 2026
+Action gen_netlist: Peak memory pool usage is 1,329,799,168 bytes
 Process "Generate Netlist" done.
-Executing : gen_netlist -force_to_run -input_db_file C:/Users/YUAN/AppData/Local/Temp/mes50hp_board_0c9f4c48c4e64b82b7380b0370961dfc/pds_prj/place_route/mes50hp_board_top_pnr.adf -process_corner fast successfully.
+Executing : gen_netlist -force_to_run -input_db_file C:/Users/YUAN/AppData/Local/Temp/st11_mwu6b5oe/board_s19/mes50hp_board_b4ab87e9a2084a858919d0b1d46975fb/pds_prj/place_route/mes50hp_board_top_pnr.adf -process_corner fast successfully.

@@ -1,12 +1,20 @@
 # 2026 华南理工大学“紫光同创杯” — 纯 FPGA 双目实时拼接与融合系统
 
+## v0.1.1 上板联调版
+
+本版可测出垂直消隐内的双目起帧偏差。屏幕顶栏分别显示左目采集率 CAP、DDR 帧对提交率 PAIR 和 HDMI 实际新帧率 OUT。运行页用八颗板灯显示新帧心跳、速率档位、视图、融合、同步及丢帧。长按 KEY3 查看原诊断页，短按释放清除告警。[板载按键和 LED 对照](docs/BOARD_BRINGUP_TEST.md)
+
+8 个 ModelSim 测试台已通过。生产尺寸下，DDR 停顿 10,811 拍触发拒帧，HDMI 引脚帧戳证实重复刷页，OUT 正确保持。PDS 2021.4-SP1.2 已完成整板重建。双角片内违例为 0，正式源端约束下的 5 根 RGMII 输出仍有 40 项负裕量。位流 SHA-256 为 `D465C15CE1864E003207C500BF9DC258E0494E0045B8B4BE1DFB1DD7C795B780`。[v0.1.1 工程位流](pds_prj/reports/board/ddr_routed/production/engineering/mes50hp_board_top.sbit) · [完整验收与 Fmax](docs/VERIFICATION_REPORT.md) · [证据索引](pds_prj/reports/v0.1.1/index.json)
+
+v0.1.0 的 PDS 2021.4-SP1.2 独立重建复现了原资源与裕量。以相同输入运行 2022.2-SP6.7.1，整板减少 457 个 LUT，五根 RGMII 输出的裕量相同，DDR 校准到复位控制器新增三条慢角 setup 违例。[两版工具的整板对照](docs/VERIFICATION_REPORT.md) · [v0.1.0 独立重建的位流与 STA](pds_prj/reports/project_validation/board_rebuild.zip)
+
 ## v0.1.0 上板联调预发布
 
-本版面向 MES50HP 的网口 1 和双目 OV5640。六个 ModelSim 自检台与四个 Python 工具已通过，整板已完成 PDS 布局布线并生成工程位流。[PDS 离线工程包](pds_prj/reports/board/ddr_routed/mes50hp_pds_project.zip) · [本版工程位流](pds_prj/reports/board/ddr_routed/production/engineering/mes50hp_board_top.sbit) · [位流 SHA-256](pds_prj/reports/board/ddr_routed/production/engineering/bitstream.json)
+本版面向 MES50HP 的网口 1 和双目 OV5640。六个 ModelSim 自检台与四个 Python 工具已通过，整板已完成 PDS 布局布线并生成工程位流。[PDS 离线工程包](pds_prj/reports/v0.1.0/mes50hp_pds_project.zip) · [本版工程位流](pds_prj/reports/v0.1.0/production/engineering/mes50hp_board_top.sbit) · [位流 SHA-256](pds_prj/reports/v0.1.0/production/engineering/bitstream.json)
 
 正式源端约束下，52 位高速 I/O 的 228 项检查中有 188 项通过。其余 40 项集中在五根 RGMII 输出，慢角最差 setup / hold 为 −0.394 / −0.405 ns，快角为 −0.255 / −0.232 ns。工程位流标记为 `timing_met=false`。KEY4 热复位后，原厂 DDR3 模型在第二轮初始化报刷新超时。千兆收流、PCB 偏斜、DDR 热复位恢复和实屏显示均待实板验收。[正式整板验证报告](docs/VERIFICATION_REPORT.md)
 
-上板时连接网口 1，按 KEY8 打开上传，运行 `python scripts/pc_host_terminal.py` 可接收 UDP 6102 图像。KEY4 复位后，板面 LED2 对应 `ddr_init_done`，可结合读写数据或画面恢复判断运行状态。[上位机工具](scripts/README.md) · [按键和 LED 管脚表](pds_prj/reports/board_pin_audit.csv)
+上板时连接网口 1，按 KEY8 打开上传，使用下文的上位机专用 Python 运行 `scripts/pc_host_terminal.py` 接收 UDP 6102 图像。KEY4 复位后，板面 LED2 对应 `ddr_init_done`，可结合读写数据或画面恢复判断运行状态。[上位机工具](scripts/README.md) · [按键和 LED 管脚表](pds_prj/reports/board_pin_audit.csv)
 
 ## 工程目标
 
@@ -19,6 +27,7 @@
 
 ## 文档索引
 
+- **实板联调与验收测试手册（上板必读）**：[BOARD_BRINGUP_TEST.md](docs/BOARD_BRINGUP_TEST.md)
 - [ModelSim 回归、整板布线、时序裕量与待验项](docs/VERIFICATION_REPORT.md)
 - [MES50HP PDS 工程](pds_prj/mes50hp_stitch.pds) · [经独立布局布线复核的离线工程包](pds_prj/reports/board/ddr_routed/mes50hp_pds_project.zip)
 - [PDS 批处理入口](pds_prj/run_implementation.ps1) · [156 个球位与原理图连接器对照](pds_prj/reports/schematic_pins.csv) · [电气属性](pds_prj/reports/board_pin_audit.csv)
@@ -44,4 +53,10 @@
 .\sim\run_all_tests.ps1
 ```
 
-当前分支的入口严格编译硬件与仿真两个分支，运行 4 个 Python 工具和 7 个测试台。新增的 `tb_production_stress` 在双路 VGA 输入下逐包核对 RGMII 数据和 HDMI 像素。可用 `.\sim\run_all_tests.ps1 -Test tb_production_stress -StallCycles 10000` 重现一次 100 µs 的 DDR 服务停顿。原有缩小尺寸回归继续导出四种视图及 OSD 全景。[OSD 全景采样](sim/out/view0_osd.png) · [验证报告](docs/VERIFICATION_REPORT.md)
+当前分支的入口严格编译硬件与仿真两个分支，运行 4 个 Python 工具和 8 个测试台。`tb_uart_calibration` 把棋盘格标定文件经 UART 送入 RTL，逐点核对一幅 1024×480 全景的映射坐标。`tb_production_stress` 在双路 VGA 输入下核对 RGMII 与 HDMI 像素，并测量 DVP 到 HDMI 的延迟。可用 `.\sim\run_all_tests.ps1 -Test tb_production_stress -StallCycles 10000` 重现一次 100 µs 的 DDR 服务停顿。缩小尺寸的整机测试另导出四种视图和 OSD 全景。[OSD 全景采样](sim/out/view0_osd.png) · [验证报告](docs/VERIFICATION_REPORT.md)
+
+在本机装有 ModelSim、PDS 且项目根目录有板厂资料 `MES50HP_v2.rar` 时，运行 `python -B pds_prj/diagnostics/run_frame_hub_native.py` 可单独复测双路 DVP 经过生产帧存、原厂 DDR3 控制器和两颗 x16 模型的写入与读回。加 `--flip-read-bit` 会翻转首个左目读回像素的一位，预期返回 1。原始日志也能在没有 ModelSim 的电脑上用 Python 复核。[物理 DQ 读写核对脚本](pds_prj/diagnostics/check_frame_hub_dq.py) · [原厂模型运行记录](pds_prj/reports/modelsim/native_frame_hub/native_clean.zip)
+
+同一入口加 `--row-sweep` 会对六个帧槽每行的前 16 个像素做真实 DVP 写入与预取读回，覆盖行号 0–479。加 `--row-sweep --alias-row-bit` 可重现第 256 行覆盖第 0 行。[480 行原厂器件日志](pds_prj/reports/modelsim/native_frame_hub/native_rows480.zip)
+
+本机上位机的解释器为 `%LOCALAPPDATA%\MES50HP-Stitch\venv\Scripts\python.exe`。它包含有窗口的 OpenCV 和 pySerial。只统计 UDP 收包时，标准 Python 也能直接运行 `python -B scripts/pc_host_terminal.py --stats-only --seconds 600`。[桌面环境、标定、串口和预览命令](scripts/README.md)

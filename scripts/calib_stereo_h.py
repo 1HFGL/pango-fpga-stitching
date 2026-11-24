@@ -23,10 +23,13 @@ def corners(image, grid):
 
 
 def coefficients(matrix):
-    scaled = np.rint(matrix / matrix[2, 2] * 65536).astype(np.int64)
-    if np.any((scaled < -(1 << 27)) | (scaled >= 1 << 27)):
+    matrix = np.asarray(matrix, dtype=np.float64)
+    if matrix.shape != (3,3) or not np.isfinite(matrix).all() or matrix[2,2] == 0:
+        raise ValueError('Expected a finite 3x3 homography normalizable at the panorama origin')
+    scaled = np.rint(matrix / matrix[2, 2] * 65536)
+    if not np.isfinite(scaled).all() or np.any((scaled < -(1 << 27)) | (scaled >= 1 << 27)):
         raise ValueError("Coefficient outside signed Q12.16")
-    return scaled.ravel().tolist()
+    return scaled.astype(np.int64).ravel().tolist()
 
 
 def calibrate(left, right, grid, pano_width, clamp_dp_window=False):
@@ -75,8 +78,11 @@ def calibrate(left, right, grid, pano_width, clamp_dp_window=False):
 
 
 def export(data, path):
+    header = path.with_suffix('.vh')
+    if header == path:
+        raise ValueError('The JSON output and the generated .vh header need distinct filenames')
     path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
-    with path.with_suffix(".vh").open("w", encoding="ascii") as out:
+    with header.open("w", encoding="ascii") as out:
         for eye in ("l", "r"):
             for i, v in enumerate(data[f"h_{eye}"]):
                 print(f"localparam signed [27:0] CAL_{eye.upper()}_{i//3}{i%3} = 28'sh{v & 0xfffffff:07x};", file=out)
@@ -108,7 +114,10 @@ def main():
         cv2.imencode('.png', left)[1].tofile('checker_left.png')
         cv2.imencode('.png', right)[1].tofile('checker_right.png')
     elif args.left and args.right:
-        left, right = read_image(args.left), read_image(args.right)
+        try:
+            left, right = read_image(args.left), read_image(args.right)
+        except (OSError, ValueError, cv2.error) as exc:
+            parser.error(str(exc))
     else:
         parser.error("Supply left and right images")
     try:
@@ -134,7 +143,10 @@ def main():
         print("calibration wide=320..639 (320 px) centered=352..607 (256 px)")
     if args.self_test and (data["row_error_max_px"] > 0.25 or abs(data["ov_x_start"]-384) > 1):
         raise AssertionError(data)
-    export(data, args.out)
+    try:
+        export(data, args.out)
+    except (OSError,ValueError) as exc:
+        parser.error(str(exc))
     print(f"calibration corners={data['inliers']} max_row_error={data['row_error_max_px']:.4f}px overlap={data['ov_x_start']}..{data['ov_x_end']}")
 
 

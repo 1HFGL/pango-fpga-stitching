@@ -1,7 +1,7 @@
 {
   "top": "mes50hp_board_top",
   "design_status": "Some Constraints Violated.",
-  "routed_sha256": "4d5bdebd8f61e398fd1f521c70ba2082376253b66552d996aa02ffa629d68c26",
+  "routed_sha256": "5982c5bf1016238b4ace7718859c529fd9cfa8fe44a2706dbb59b1f0ae3d0006",
   "corners": {
     "Slow_Setup": {
       "launch": "clk_eth_tx",
@@ -48,63 +48,63 @@
     "Fast_Removal": {
       "launch": "clk_50m",
       "capture": "ddr_ioclk2",
-      "slack_ns": 0.325,
+      "slack_ns": 0.328,
       "failing_endpoint_pairs": 0
     }
   },
   "same_clock": {
     "Slow_Setup": {
       "clock": "clk_ddr_ui",
-      "slack_ns": 0.066,
+      "slack_ns": 0.55,
       "failing_endpoints": 0
     },
     "Slow_Hold": {
-      "clock": "cam_r_pclk",
-      "slack_ns": 0.146,
+      "clock": "clk_ddr_ui",
+      "slack_ns": 0.154,
       "failing_endpoints": 0
     },
     "Slow_Recovery": {
       "clock": "clk_ddr_ui",
-      "slack_ns": 2.928,
+      "slack_ns": 2.929,
       "failing_endpoints": 0
     },
     "Slow_Removal": {
-      "clock": "clk_50m",
-      "slack_ns": 0.609,
+      "clock": "cam_l_pclk",
+      "slack_ns": 0.606,
       "failing_endpoints": 0
     },
     "Fast_Setup": {
       "clock": "cam_l_pclk",
-      "slack_ns": 1.18,
+      "slack_ns": 1.323,
       "failing_endpoints": 0
     },
     "Fast_Hold": {
-      "clock": "clk_vout",
-      "slack_ns": 0.104,
+      "clock": "clk_ddr_ui",
+      "slack_ns": 0.109,
       "failing_endpoints": 0
     },
     "Fast_Recovery": {
       "clock": "clk_ddr_ui",
-      "slack_ns": 3.435,
+      "slack_ns": 3.438,
       "failing_endpoints": 0
     },
     "Fast_Removal": {
-      "clock": "clk_50m",
-      "slack_ns": 0.462,
+      "clock": "cam_l_pclk",
+      "slack_ns": 0.459,
       "failing_endpoints": 0
     }
   },
   "excluding_rgmii_output": {
     "Slow_Setup": {
       "launch": "clk_ddr_ui",
-      "capture": "clk_ddr_ui",
-      "slack_ns": 0.066,
+      "capture": "clk_50m",
+      "slack_ns": 0.413,
       "failing_endpoint_pairs": 0
     },
     "Slow_Hold": {
-      "launch": "cam_r_pclk",
-      "capture": "cam_r_pclk",
-      "slack_ns": 0.146,
+      "launch": "clk_ddr_ui",
+      "capture": "clk_ddr_ui",
+      "slack_ns": 0.154,
       "failing_endpoint_pairs": 0
     },
     "Slow_Recovery": {
@@ -122,13 +122,13 @@
     "Fast_Setup": {
       "launch": "cam_l_pclk",
       "capture": "cam_l_pclk",
-      "slack_ns": 1.18,
+      "slack_ns": 1.323,
       "failing_endpoint_pairs": 0
     },
     "Fast_Hold": {
-      "launch": "clk_vout",
-      "capture": "clk_vout",
-      "slack_ns": 0.104,
+      "launch": "clk_ddr_ui",
+      "capture": "clk_ddr_ui",
+      "slack_ns": 0.109,
       "failing_endpoint_pairs": 0
     },
     "Fast_Recovery": {
@@ -140,7 +140,7 @@
     "Fast_Removal": {
       "launch": "clk_50m",
       "capture": "ddr_ioclk2",
-      "slack_ns": 0.325,
+      "slack_ns": 0.328,
       "failing_endpoint_pairs": 0
     }
   },
@@ -149,8 +149,8 @@
     "DRM": 60.5,
     "IO": 156.0,
     "PLL": 4.0,
-    "FF": 15332,
-    "LUT": 16340
+    "FF": 15574,
+    "LUT": 16584
   },
   "unconstrained_ports": [
     "cam_l_rst_n",
@@ -266,13 +266,13 @@
       "clock": "ddr_ioclk0",
       "slack_ns": 0.397,
       "failing_endpoints": 0,
-      "checked_endpoints": 15207
+      "checked_endpoints": 15418
     },
     "Fast": {
       "clock": "ddr_ioclk0",
       "slack_ns": 0.568,
       "failing_endpoints": 0,
-      "checked_endpoints": 15207
+      "checked_endpoints": 15418
     }
   },
   "shared_ddr_dedicated_route": true,
@@ -327,6 +327,98 @@
       "upper": {
         "GTP_DRM9K": 1
       }
+    }
+  },
+  "clock_performance": {
+    "clk_50m": {
+      "requested_mhz": 50.0,
+      "estimated_mhz": 200.28,
+      "period_ns": 20.0,
+      "estimated_period_ns": 4.993,
+      "slack_ns": 15.007,
+      "matching_setup_corners": [
+        "Slow"
+      ]
+    },
+    "cam_l_pclk": {
+      "requested_mhz": 50.0,
+      "estimated_mhz": 63.54,
+      "period_ns": 20.0,
+      "estimated_period_ns": 15.738,
+      "slack_ns": 2.131,
+      "matching_setup_corners": [
+        "Slow"
+      ]
+    },
+    "cam_r_pclk": {
+      "requested_mhz": 50.0,
+      "estimated_mhz": 67.907,
+      "period_ns": 20.0,
+      "estimated_period_ns": 14.726,
+      "slack_ns": 2.637,
+      "matching_setup_corners": [
+        "Slow"
+      ]
+    },
+    "clk_ctrl": {
+      "requested_mhz": 50.0,
+      "estimated_mhz": 119.346,
+      "period_ns": 20.0,
+      "estimated_period_ns": 8.379,
+      "slack_ns": 11.621,
+      "matching_setup_corners": [
+        "Slow"
+      ]
+    },
+    "clk_ddr_ui": {
+      "requested_mhz": 100.0,
+      "estimated_mhz": 105.82,
+      "period_ns": 10.0,
+      "estimated_period_ns": 9.45,
+      "slack_ns": 0.55,
+      "matching_setup_corners": [
+        "Slow"
+      ]
+    },
+    "ddr_ioclk0": {
+      "requested_mhz": 400.0,
+      "estimated_mhz": 1237.624,
+      "period_ns": 2.5,
+      "estimated_period_ns": 0.808,
+      "slack_ns": 1.692,
+      "matching_setup_corners": [
+        "Slow"
+      ]
+    },
+    "ddr_ioclk1": {
+      "requested_mhz": 400.0,
+      "estimated_mhz": 1237.624,
+      "period_ns": 2.5,
+      "estimated_period_ns": 0.808,
+      "slack_ns": 1.692,
+      "matching_setup_corners": [
+        "Slow"
+      ]
+    },
+    "clk_eth_tx": {
+      "requested_mhz": 125.0,
+      "estimated_mhz": 136.78,
+      "period_ns": 8.0,
+      "estimated_period_ns": 7.311,
+      "slack_ns": 0.689,
+      "matching_setup_corners": [
+        "Slow"
+      ]
+    },
+    "clk_vout": {
+      "requested_mhz": 49.2,
+      "estimated_mhz": 66.37,
+      "period_ns": 20.325,
+      "estimated_period_ns": 15.067,
+      "slack_ns": 5.258,
+      "matching_setup_corners": [
+        "Slow"
+      ]
     }
   }
 }

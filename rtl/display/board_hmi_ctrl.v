@@ -24,6 +24,8 @@ module board_hmi_ctrl #(
     input  wire       eth_link_up,
     input  wire [7:0] cam_fps_val,
     input  wire [7:0] cam_sync_line_err,
+    input  wire [7:0] out_fps_val,
+    input  wire       disp_new_frame,
 
     output wire [1:0] view_mode_vout,
     output wire [1:0] blend_mode_vout,
@@ -40,12 +42,12 @@ module board_hmi_ctrl #(
 
     localparam SCAN_DIV = CLK_FREQ>=6000 ? CLK_FREQ/6000 : 1;
     reg [3:0] sw1,sw2;
-    wire [2:0] press;
+    wire [1:0] press;
     reg [1:0] view_sel,blend_sel;
     reg [31:0] scan_ticks;
     reg [2:0] digit;
     genvar k;
-    generate for(k=0;k<3;k=k+1) begin : key_filter
+    generate for(k=0;k<2;k=k+1) begin : key_filter
         stitch_key_press #(CLK_FREQ) filter(clk_ctrl,rst_ctrl_n,key_n[k],press[k]);
     end endgenerate
     always @(posedge clk_ctrl or negedge rst_ctrl_n) begin
@@ -60,7 +62,35 @@ module board_hmi_ctrl #(
             end else scan_ticks<=scan_ticks+1'b1;
         end
     end
-    assign clr_err_pulse_ctrl=press[2];
+    // KEY3 short release clears once; holding for half a second preserves
+    // the original fault latches long enough to read the diagnostic page.
+    wire key3_down,key3_press;
+    stitch_key_state #(CLK_FREQ) diagnostic_key(clk_ctrl,rst_ctrl_n,key_n[2],key3_press,key3_down);
+    localparam HOLD_STEPS=CLK_FREQ>=2 ? CLK_FREQ/SCAN_DIV/2 : 1;
+    reg [12:0] hold_steps;
+    reg was_down,diagnostic_hold,clear_short;
+    reg [4:0] heartbeat_count;
+    reg heartbeat;
+    reg [1:0] ready_pipe;
+    always @(posedge clk_ctrl or negedge rst_ctrl_n) begin
+        if(!rst_ctrl_n) begin
+            {hold_steps,was_down,diagnostic_hold,clear_short,heartbeat_count,heartbeat,ready_pipe}<=0;
+        end else begin
+            ready_pipe<={ready_pipe[0],pll_locked && ddr_init_done && cam_init_done};
+            was_down<=key3_down;
+            clear_short<=was_down && !key3_down && !diagnostic_hold;
+            if(!key3_down) begin hold_steps<=0; diagnostic_hold<=0; end
+            else if(!diagnostic_hold && scan_ticks==SCAN_DIV-1) begin
+                if(hold_steps==HOLD_STEPS-1) diagnostic_hold<=1;
+                else hold_steps<=hold_steps+1'b1;
+            end
+            if(disp_new_frame) begin
+                if(heartbeat_count==29) begin heartbeat<=!heartbeat; heartbeat_count<=0; end
+                else heartbeat_count<=heartbeat_count+1'b1;
+            end
+        end
+    end
+    assign clr_err_pulse_ctrl=clear_short;
     reg [7:0] controls1,controls2,controls3,controls;
     always @(posedge clk_vout or negedge rst_vout_n) begin
         if (!rst_vout_n) begin controls1<=8'h08; controls2<=8'h08; controls3<=8'h08; controls<=8'h08; end
@@ -72,8 +102,11 @@ module board_hmi_ctrl #(
     assign {en_eth_tx_vout,en_osd_vout,en_dp_seam_vout}=controls[7:5];
     assign en_color_comp_vout=controls[4] && view_mode_vout!=`VIEW_LEFT && view_mode_vout!=`VIEW_RIGHT;
     assign {blend_mode_vout,view_mode_vout}=controls[3:0];
-    assign led={eth_link_up,param_updated_led,cam_drop_err_r,cam_drop_err_l,
-                cam_sync_ok,cam_init_done,ddr_init_done,pll_locked};
+    wire [7:0] diagnostic_led={eth_link_up,param_updated_led,cam_drop_err_r,cam_drop_err_l,
+                              cam_sync_ok,cam_init_done,ddr_init_done,pll_locked};
+    wire rate_grade=out_fps_val>=60 || (out_fps_val>=25 && heartbeat);
+    assign led=!ready_pipe[1] || diagnostic_hold ? diagnostic_led :
+               {cam_drop_err_l || cam_drop_err_r,cam_sync_ok,blend_sel,view_sel,rate_grade,heartbeat};
     assign seg_sel=~(6'b000001<<digit);
     wire [11:0] fps_bcd,line_bcd;
     stitch_bcd8 fps_digits(clk_ctrl,rst_ctrl_n,1'b1,cam_fps_val,fps_bcd);

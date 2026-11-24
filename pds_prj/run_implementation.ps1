@@ -26,7 +26,11 @@ if (!$Python) {
     $installed = Join-Path $env:LOCALAPPDATA 'Python/pythoncore-3.14-64/python.exe'
     $Python = if (Test-Path -LiteralPath $installed) { $installed } else { 'python' }
 }
-if (($IoZeroReference -or $EvidenceDir) -and $Scope -ne 'io') { throw 'I/O options require -Scope io' }
+if ($IoZeroReference -and $Scope -ne 'io') { throw 'The zero-delay reference requires -Scope io' }
+if ($EvidenceDir) {
+    if ($Scope -notin @('board','core_pnr','io')) { throw 'EvidenceDir requires a routed board, core or I/O run' }
+    $EvidenceDir = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($EvidenceDir)
+}
 if ($OemDdrReference -and $Scope -ne 'board') { throw 'The original DDR PLL comparison requires -Scope board' }
 $shell = Join-Path $PdsBin 'pds_shell.exe'
 if (!(Test-Path -LiteralPath $shell -PathType Leaf)) { throw "Missing $shell" }
@@ -254,18 +258,19 @@ if ($Scope -eq 'pins' -or $Scope -eq 'board') {
     Write-Output "Verified $($balls.Count) locked physical pads and electrical settings."
 }
 if ($action -eq 'report_timing') {
-    $report = @(Get-ChildItem -LiteralPath (Join-Path $project 'report_timing') -Filter '*.rtr')
-    if ($report.Count -ne 1) { throw 'Expected a post-route .rtr report' }
+    $database = @(Get-ChildItem -LiteralPath (Join-Path $project 'place_route') -Filter '*_pnr.adf' -File)
+    if ($database.Count -ne 1) { throw 'Expected a unique routed database for STA and SDF' }
+    $designName = $database[0].BaseName -replace '_pnr$',''
+    $report = @(Get-Item -LiteralPath (Join-Path $project "report_timing/$designName.rtr"))
     $met = Select-String -LiteralPath $report[0].FullName -Pattern 'Design Summary : All Constraints Met' -Quiet
     if ($Scope -in @('core_pnr','board')) {
         $dest = Join-Path $PSScriptRoot "reports/$Scope"
         if ($OemDdrReference) { $dest = Join-Path $dest 'oem_5pll' }
         elseif ($Scope -eq 'board') { $dest = Join-Path $dest 'ddr_routed/production' }
         elseif ($Scope -eq 'core_pnr') { $dest = Join-Path $dest 'ddr_phase21' }
+        if ($EvidenceDir) { $dest = $EvidenceDir }
         & $Python -B (Join-Path $PSScriptRoot 'diagnostics/archive_pnr.py') $stage $dest
         if ($LASTEXITCODE -ne 0) { throw 'Native PNR evidence extraction failed' }
-        $database = @(Get-ChildItem -LiteralPath (Join-Path $project 'place_route') -Filter '*_pnr.adf')
-        if ($database.Count -ne 1) { throw 'Expected a unique routed database for STA and SDF' }
         & $Python -B (Join-Path $PSScriptRoot 'diagnostics/audit_gray_paths.py') --database $database[0].FullName $shell $dest
         if ($LASTEXITCODE -ne 0) { throw 'Routed Gray synchronizer audit failed' }
         if ($Scope -eq 'board') {
@@ -318,10 +323,9 @@ if ($action -eq 'report_timing') {
             }
         }
         $placement = @(Get-ChildItem -LiteralPath (Join-Path $project 'place_route') -Filter '*.prr')
-        $route = [IO.File]::ReadAllText($placement[0].FullName)
         $regionPll = if ($OemDdrReference) { 'phy/u_ipsxb_ddrphy_pll_1/u_pll_e3/goppll' } else { 'master_pll/pll/goppll' }
-        $dedicated = [regex]::Escape($regionPll) + '[^\r\n]*PLL_158_179[^\r\n]*CLKOUT0_WL[^\r\n]*I_GTP_IOCLKBUF_2[^\r\n]*IOCKGATE_'
-        if ($route -notmatch $dedicated) {
+        & $Python -B (Join-Path $PSScriptRoot 'diagnostics/archive_pnr.py') --check-region2 $placement[0].FullName $regionPll
+        if ($LASTEXITCODE -ne 0) {
             throw "Missing region 2 dedicated route from $regionPll"
         }
         Write-Output "Verified $($clocks.Count) declared clocks and the region 2 PLL route."

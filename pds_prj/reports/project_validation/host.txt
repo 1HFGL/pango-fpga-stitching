@@ -1,0 +1,26 @@
+$ pip check
+No broken requirements found.
+exit=0
+$ package versions
+3.14.5 4.13.0 WIN32 12.2.0 3.5 2.4.5
+exit=0
+$ uart_push_params.py --self-test
+pySerial loopback verified 168 bytes
+UART 21 packets, 168 bytes, wire_time_ms=14.583
+exit=0
+$ sim/check_host_loopback.py (receiver uses -S)
+Final complete_frames=4 missing_frames=1 partial_frames=1 unique_halves=3841 missing_halves=1919 duplicates=2 late_halves=0 discontinuities=0 edge_missing_halves=0 interior_missing_halves=1919
+PASS UDP 6102 loopback and empty-capture negative control
+exit=0
+$ sim/check_host_preview.py (private Win32 desktop)
+Listening on UDP 6102. Ctrl+C exits. Preview: Esc exits, R starts a new measurement interval.
+Final complete_frames=1 missing_frames=0 partial_frames=0 unique_halves=960 missing_halves=0 duplicates=0 late_halves=0 discontinuities=0 edge_missing_halves=0 interior_missing_halves=0
+PASS HighGUI=WIN32 UDP_halves=960 verified_BGR_pixels=491520 seam_panel=480x400
+exit=0
+$ RGB565 complete palette and conversion median
+palette_codes=65536 image=1024x480 trials=11 old_median_ms=18.724 lookup_median_ms=4.908
+exit=0
+4bd2cd4ef9c0afa87de73723c0a33c0edff62143e1432917458e26d3d195d87f  numpy-2.4.5-cp314-cp314-win_amd64.whl
+423d934c9fafb91aad38edf26efb46da91ffbc05f3f59c4b0c72e699720706f5  opencv_python-4.13.0.92-cp37-abi3-win_amd64.whl
+4e6c62e9d237e9b65fac06857d511e90d8461a32adcc1b9065ea0c0fa3a28150  pillow-12.2.0-cp314-cp314-win_amd64.whl
+c4451db6ba391ca6ca299fb3ec7bae67a5c55dde170964c7a14ceefec02f2cf0  pyserial-3.5-py2.py3-none-any.whl

@@ -1,0 +1,18 @@
+$ python -B pds_prj/diagnostics/check_frame_hub_dq.py pds_prj/reports/project_validation/frame_hub/native_clean.zip 
+FH_DQ chip0_w=12800 chip1_w=12800 chip0_r=14080 chip1_r=14080 physical_cells=15360 distinct_frame_pixels=20480 masked_unknown=4
+exit=0 sha256=e23fd8717f49ba6dd1189b7ea07f957f06ce429889374d2ca941e14e896d6351
+$ python -B pds_prj/diagnostics/check_frame_hub_dq.py pds_prj/reports/project_validation/frame_hub/native_read_bit.zip 
+FH_DQ chip0_w=2560 chip1_w=2560 chip0_r=448 chip1_r=448 physical_cells=896 distinct_frame_pixels=896 masked_unknown=0
+exit=0 sha256=97015d8306ce904eb5fea58497fcecb8cfbd300a415390a7c46db0554713f662
+$ python -B pds_prj/diagnostics/check_frame_hub_dq.py pds_prj/reports/modelsim/native_frame_hub/native_rows480.zip 
+FH_DQ_ROWS slots=6 rows_per_slot=480 columns_per_row=16 cells=46080 chip0_w=23040 chip1_w=23040 chip0_r=23040 chip1_r=23040
+exit=0 sha256=57580b7ff2f2ace3da05c3f5ffd5af25e33047bd25fb031715019ef90c49f08f
+$ python -B pds_prj/diagnostics/check_frame_hub_dq.py pds_prj/reports/modelsim/native_frame_hub/native_rows480.zip --flip-first-read
+FAIL Unexpected row-sweep DQ tag or chip at (0, 0, 8192, 0): (1, 1, 0, 1)
+exit=1 sha256=57580b7ff2f2ace3da05c3f5ffd5af25e33047bd25fb031715019ef90c49f08f
+$ python -B pds_prj/diagnostics/check_frame_hub_dq.py pds_prj/reports/modelsim/native_frame_hub/native_rows480_alias.zip 
+FH_DQ_ALIAS chip_bank_row_col=(0, 0, 8192, 0) eye=1 tag=1 row=0->256 col=0
+exit=0 sha256=0615e47c6b30122186b8671de86adc8820899d6799e765b0772052651723019f
+$ python -B pds_prj/diagnostics/check_frame_hub_dq.py pds_prj/reports/modelsim/native_frame_hub/native_rows480.zip 
+FH_DQ_ROWS slots=6 rows_per_slot=480 columns_per_row=16 cells=46080 chip0_w=23040 chip1_w=23040 chip0_r=23040 chip1_r=23040
+exit=0 sha256=57580b7ff2f2ace3da05c3f5ffd5af25e33047bd25fb031715019ef90c49f08f

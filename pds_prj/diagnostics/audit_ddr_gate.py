@@ -99,12 +99,16 @@ def routed_gate(netlist, board_reset_guard=False):
     control_nets = [guards[2]["Q"], r"\phy/u_ddrphy_top/controller_gate"]
     if board_reset_guard:
         control_nets.extend((requests[3]["Q"], pipeline[2]["Q"]))
-    for levels in itertools.product((0, 1), repeat=len(control_nets)):
-        values = dict(zip(control_nets, levels))
+    inputs = {port: net for port, net in pins.items() if re.fullmatch(r"I\d+", port)}
+    # An unused LUT input can appear open in a routed netlist. Prove both levels.
+    unused = [port for port, net in inputs.items() if not net]
+    for levels in itertools.product((0, 1), repeat=len(control_nets) + len(unused)):
+        values = dict(zip(control_nets + unused, levels))
         values["1'b1"] = 1
-        index = sum((0 if net in ground else values[net]) << int(port[1:])
-                    for port, net in pins.items() if re.fullmatch(r"I\d+", port))
-        require(((truth >> index) & 1) == int(any(levels)), "PLL gate truth table is not OR")
+        index = sum((0 if net in ground else values[net or port]) << int(port[1:])
+                    for port, net in inputs.items())
+        require(((truth >> index) & 1) == int(any(values[net] for net in control_nets)),
+                "PLL gate truth table is not OR")
     require(len(plls) == 2 and {v[1] for v in buffers.values()} == plls.keys() and
             {v[0] for v in buffers.values()} == {0, 1, 2}, "Incomplete gated PLL/clock regions")
     sites = {}
@@ -116,8 +120,10 @@ def routed_gate(netlist, board_reset_guard=False):
                 f"Wrong hard reset source at {group}")
         region, pll_net = buffers[pins["CLKA"]]
         sites[group] = (launch, site, region, plls[pll_net])
-    evidence.extend(ground[net] for net in sorted({leaf["D"] for _, leaf in leaves.values()} |
-                                                  {guards[0]["D"]}) if ground[net])
+    observed = [*requests.values(), *pipeline.values(), *guards.values(),
+                *(leaf for _, leaf in leaves.values()), gate_luts[0][1]]
+    tied_low = {net for ports in observed for net in ports.values() if ground.get(net)}
+    evidence.extend(ground[net] for net in sorted(tied_low))
     return sites, "\n\n".join(evidence)
 
 

@@ -59,7 +59,7 @@ module tb_full_system;
         dut.core.u_vout_timing_gen.V_ACT=HEIGHT,dut.core.u_vout_timing_gen.V_SYNC=2,
         dut.core.u_vout_timing_gen.V_BP=3,dut.core.u_vout_timing_gen.V_FP=2,
         dut.core.u_sccb_dual.CLK_FREQ=1600000,dut.core.u_calib_param_reg.CLK_FREQ=1152000,
-        dut.core.u_osd_overlay.BOTTOM_Y=TOP+CH,
+        dut.core.u_osd_overlay.BOTTOM_Y=TOP+CH,dut.core.u_ddr3_frame_hub.ONE_SEC_CYC=180000,
         dut.core.u_eth_udp_tx.HALF_W=PW/2,dut.core.u_eth_udp_tx.HEIGHT=CH,dut.core.u_eth_udp_tx.RESET_TICKS=8;
     model_ov5640 #(CW,CH,0) cam_l(pclk,cam_reset,lscl,lsda,left_stream,lv,lh,ld);
     model_ov5640 #(CW,CH,1) cam_r(rpclk,cam_r_reset,rscl,rsda,right_stream,rv,rh,rd);
@@ -67,6 +67,23 @@ module tb_full_system;
     wire burst_sweep_done,bcd_sweep_done,sccb_timing_done;
     check_board_controls board_controls(clk,rst,bcd_sweep_done,sccb_timing_done);
     check_native_bridge burst_sweep(clk,rst,burst_sweep_done);
+    check_frame_rates #(180000) rates(dut.core.clk_ddr_ui,dut.core.rst_ddr_n,
+        dut.core.u_ddr3_frame_hub.wr_bank,dut.core.u_ddr3_frame_hub.rd_bank,
+        dut.core.u_ddr3_frame_hub.sequence_id,dut.core.u_ddr3_frame_hub.latest_bank,
+        dut.core.u_ddr3_frame_hub.have_latest,dut.core.u_ddr3_frame_hub.switch_page,
+        clk,dut.core.rst_ctrl_n,dut.core.pair_commit,dut.core.disp_new_frame,
+        dut.core.pair_fps_val,dut.core.out_fps_val);
+    wire hmi_done;
+    check_run_leds hmi(clk,rst,hmi_done);
+    wire [7:0] diagnostic_word={dut.core.eth_link_up,dut.core.param_updated_led,
+        dut.core.cam_drop_err_r,dut.core.cam_drop_err_l,dut.core.cam_sync_ok,
+        dut.core.cam_init_done,dut.core.ddr_init_done,dut.core.pll_locked};
+    integer clears=0,diagnostic_samples=0;
+    always @(posedge clk) if(dut.core.clr_err_pulse_ctrl) clears=clears+1;
+    always @(negedge clk) if(dut.core.rst_ctrl_n && !dut.core.cam_init_done) begin
+        if(led!==diagnostic_word) die("power-up diagnostic LEDs");
+        diagnostic_samples=diagnostic_samples+1;
+    end
 
     task die;
         input [8*76-1:0] reason;
@@ -200,11 +217,12 @@ module tb_full_system;
         end
     end
     reg diag_ack=0,diag_seen=0,diag_blank;
-    reg [16:0] ctrl_sample,published_diag=0,display_diag=0;
-    wire [16:0] shown_diag={dut.core.u_osd_overlay.fps,dut.core.u_osd_overlay.lines,dut.core.u_osd_overlay.healthy};
+    reg [32:0] ctrl_sample,published_diag=0,display_diag=0;
+    wire [32:0] shown_diag={dut.core.u_osd_overlay.fps,dut.core.u_osd_overlay.pair_fps,
+        dut.core.u_osd_overlay.cap_fps,dut.core.u_osd_overlay.lines,dut.core.u_osd_overlay.healthy};
     integer diag_captures=0;
     always @(posedge dut.core.clk_ctrl) if(dut.core.rst_ctrl_n) begin
-        ctrl_sample={dut.core.cam_fps_val,dut.core.cam_sync_line_err,dut.core.cam_sync_ok};
+        ctrl_sample={dut.core.out_fps_val,dut.core.pair_fps_val,dut.core.cam_fps_val,dut.core.cam_sync_line_err,dut.core.cam_sync_ok};
         #0.01;
         if(dut.core.u_osd_overlay.ack!=diag_ack) begin
             published_diag=ctrl_sample; diag_ack=dut.core.u_osd_overlay.ack;
@@ -412,6 +430,8 @@ module tb_full_system;
         for(frame_no=0;frame_no<12;frame_no=frame_no+1) begin
             view_sel=frame_no/3; mode=(frame_no+2)%3;
             if(dut.core.view_mode_vout!=view_sel || dut.core.blend_mode_vout!=mode) die("key debounce or mode CDC");
+            if(led[5:2]!=={mode[1:0],view_sel[1:0]} || led[6]!==dut.core.cam_sync_ok)
+                die("board run-mode LEDs");
             check_frame;
         end
         option_press(4'b0101,4'b1111); key_press(0);
@@ -427,14 +447,125 @@ module tb_full_system;
         if(mode_requests!=11 || checked!=13*PW*CH || advances<10 || b64==0 || bshort==0 || pair_swaps<2 ||
            network_bursts<10 || ink_samples<100 || dp_pixels<100 || !dut.core.cam_sync_ok) die("insufficient system coverage");
         if({dut.core.cam_drop_err_l,dut.core.cam_drop_err_r}!==2'b01) die("damaged pair alarm");
+        if(led[7]!==1'b1 || !hmi_done || diagnostic_samples<20) die("board LED coverage");
+        @(negedge clk); keys[2]=0; repeat(560) @(negedge clk);
+        if(led!==diagnostic_word || led[5]!==1'b1 || clears!=0) die("KEY3 held diagnostic page");
+        keys[2]=1; repeat(40) @(negedge clk);
+        if(led[7]!==1'b1 || !dut.core.cam_drop_err_r || clears!=0) die("long release cleared alarm");
         key_press(2);
-        if(dut.core.cam_drop_err_r!==0) die("board error clear key");
+        if(dut.core.cam_drop_err_r!==0 || led[7]!==0 || clears!=1) die("board error clear key");
+        rates.check_totals;
+        if(rates.ctrl_pairs<10 || rates.ctrl_out<10) die("insufficient frame event coverage");
+        $display("BOARD_LED startup_samples=%0d short_clears=%0d long_clears=0 heartbeat_div=30 grade_boundaries=24,25,59,60",diagnostic_samples,clears);
         $display("tb_full_system PASS frames=13 views=4 blends=3 pano_pixels=%0d bar_pixels=%0d glyph_pixels=%0d distinct_changes=%0d bank_changes=%0d bursts64=%0d bursts4=%0d UDP_packets=%0d dp_pixels=%0d UART_crc_commit=1 queued_commits=2 rejected_bad_pair=1 midframe_switches=11 default_raster_clocks=818688 MS7210_writes=49 burst_lengths=64 BCD_values=256 SCCB_kHz=200 diag_snapshots=%0d osd_green=%0d osd_yellow=%0d osd_red=%0d blind_box=%0d balanced_pixels=%0d",
             checked,bar_samples,ink_samples,advances,pair_swaps,b64,bshort,network_bursts,dp_pixels,
             diag_captures,green_guides,yellow_guides,red_guides,box_pixels,comp_pixels);
         $finish;
     end
     initial begin #50000000; die("watchdog"); end
+endmodule
+
+// Reconstruct per-bank identities from the sensor sequence on accepted writes.
+// At each display boundary use the bank actually latched by the reader.
+module check_frame_rates #(parameter WINDOW=1000)(
+    input wire ui,ui_reset_n,input wire [1:0] writer,reader,
+    input wire [15:0] sensor_id,input wire [1:0] latest,
+    input wire valid_latest,page,input wire ctrl,ctrl_reset_n,pair_pulse,out_pulse,
+    input wire [7:0] pair_rate,out_rate);
+    integer bank_generation[0:2];
+    reg [15:0] bank_stamp[0:2];
+    integer commits=0,displays=0,repeats=0,last_generation=0;
+    integer ctrl_pairs=0,ctrl_out=0,windows=0,pair_windows=0,out_windows=0;
+    integer ticks=0,start_pairs=0,start_out=0;
+    integer expected_pairs=0,expected_out=0,peak_pairs=0,peak_out=0;
+    reg [1:0] before_write,before_read;
+    reg [15:0] displayed_id;
+    task fail;
+        input [8*64-1:0] reason;
+        begin $display("%m FAIL %0s t=%0t",reason,$time); $finish; end
+    endtask
+    always @(writer) if(ui_reset_n) begin
+        if(latest!==before_write) fail("published bank differs from completed writer");
+        commits=commits+1;
+        bank_generation[latest]=commits;
+        bank_stamp[latest]=sensor_id;
+    end
+    always @(posedge ui) begin
+        before_write=writer;
+        if(ui_reset_n && page && valid_latest) begin
+            before_read=latest;
+            if(bank_generation[latest]!=last_generation) begin
+                displayed_id=bank_stamp[latest];
+                last_generation=bank_generation[latest]; displays=displays+1;
+            end else begin
+                if(bank_stamp[latest]!==displayed_id) fail("repeat changed sensor ID");
+                repeats=repeats+1;
+            end
+            #1; if(reader!==before_read) fail("display boundary did not latch expected bank");
+        end
+    end
+    always @(posedge ctrl) if(ctrl_reset_n) begin
+        if(^{pair_pulse,out_pulse,pair_rate,out_rate}===1'bx) fail("unknown frame telemetry");
+        if(pair_pulse) ctrl_pairs=ctrl_pairs+1;
+        if(out_pulse) ctrl_out=ctrl_out+1;
+        if(ctrl_pairs>commits || ctrl_out>displays) fail("control pulse without source generation");
+        ticks=ticks+1;
+        if(ticks==WINDOW) begin
+            expected_pairs=ctrl_pairs-start_pairs; expected_out=ctrl_out-start_out;
+            start_pairs=ctrl_pairs; start_out=ctrl_out; ticks=0; windows=windows+1;
+            if(expected_pairs!=0) pair_windows=pair_windows+1;
+            if(expected_out!=0) out_windows=out_windows+1;
+            if(expected_pairs>255) expected_pairs=255;
+            if(expected_out>255) expected_out=255;
+            if(expected_pairs>peak_pairs) peak_pairs=expected_pairs;
+            if(expected_out>peak_out) peak_out=expected_out;
+        end
+        #1; if(pair_rate!==expected_pairs[7:0] || out_rate!==expected_out[7:0])
+            fail("published rate differs from window event count");
+    end
+    task check_totals;
+        begin
+            if(commits!=ctrl_pairs || displays!=ctrl_out || peak_pairs<2 || peak_out<2)
+                fail("event lost or rate windows empty");
+            $display("FRAME_RATE committed=%0d pair_pulses=%0d distinct_display=%0d out_pulses=%0d repeated_old=%0d window_cycles=%0d windows=%0d peak_pair=%0d peak_out=%0d",
+                commits,ctrl_pairs,displays,ctrl_out,repeats,WINDOW,windows,peak_pairs,peak_out);
+        end
+    endtask
+endmodule
+
+module check_run_leds(input wire clk,reset_n,output reg done=0);
+    reg pulse=0,ready=0;
+    reg [7:0] fps=0;
+    wire [7:0] lamps;
+    board_hmi_ctrl #(.CLK_FREQ(1000)) panel(.clk_ctrl(clk),.rst_ctrl_n(reset_n),
+        .clk_vout(clk),.rst_vout_n(reset_n),.key_n(4'hf),.sw(4'h0),
+        .pll_locked(1'b1),.ddr_init_done(ready),.cam_init_done(1'b1),.cam_sync_ok(1'b1),
+        .cam_drop_err_l(1'b1),.cam_drop_err_r(1'b0),.param_updated_led(1'b1),.eth_link_up(1'b0),
+        .cam_fps_val(8'd60),.cam_sync_line_err(8'd0),.out_fps_val(fps),.disp_new_frame(pulse),
+        .view_mode_vout(),.blend_mode_vout(),.en_color_comp_vout(),.en_dp_seam_vout(),
+        .en_osd_vout(),.en_eth_tx_vout(),.clr_err_pulse_ctrl(),.led(lamps),.seg_sel(),.seg_data());
+    integer i;
+    reg expected_heartbeat,expected_grade;
+    initial begin
+        wait(reset_n); repeat(4) @(negedge clk);
+        if(lamps!==8'h5d) begin $display("tb_full_system FAIL startup LED mapping"); $finish; end
+        ready=1; repeat(4) @(negedge clk);
+        for(i=0;i<=90;i=i+1) begin
+            if(i!=0) begin pulse=1; @(negedge clk); pulse=0; @(negedge clk); end
+            case(i%4)
+                0: fps=24; 1: fps=25; 2: fps=59; default: fps=60;
+            endcase
+            expected_heartbeat=(i/30)%2;
+            expected_grade=fps>=60 || (fps>=25 && expected_heartbeat);
+            repeat(3) @(negedge clk);
+            if(lamps!=={6'b111000,expected_grade,expected_heartbeat}) begin
+                $display("tb_full_system FAIL heartbeat/rate event=%0d fps=%0d LED=%h",i,fps,lamps); $finish;
+            end
+        end
+        repeat(1200) @(negedge clk);
+        if(lamps[0]!==expected_heartbeat) begin $display("tb_full_system FAIL heartbeat on stale page"); $finish; end
+        done=1;
+    end
 endmodule
 
 module model_ov5640 #(parameter W=272,H=40,EYE=0,
