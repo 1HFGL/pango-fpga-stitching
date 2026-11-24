@@ -40,4 +40,6 @@ py -3.14 -m venv (Join-Path $appDir 'venv')
 & $stitchPython scripts/pc_host_terminal.py --params calibration.json --port COM7
 ```
 
+采图时保持棋盘静止，在板上依次选择 `VIEW 1`、`VIEW 2`。预览收到对应完整帧后按 `S/s` 各保存一张 640×480 PNG，列范围为 192–831。`--capture-dir` 指定目录，`Z/z` 切换接缝窗口。KEY7 导引线及上位机的运动提示框均不会写入单眼原图。标定导出的 `max_row_v_span` 是同一扫描线上有效源行号的最大差，`required_source_rows` 计入双线性相邻行。超过 32 行时终端会指出具体眼别与峰值行。
+
 接缝面板和定点工具都用 `Y8=(R+2G+B)>>2`。`max_gray_step` 包含场景纹理的相邻列对比。`flat_max_gray_step` 只统计两眼均有效、且各眼在这两列之间亮度相同的行，`flat_overlap_rows` 给出样本数。该数为 0 时输出 `null`。可用 `python -B sim/check_host_loopback.py` 复测收包计数，用 `& $stitchPython -B sim/check_host_preview.py` 复测真实预览窗与接缝窗。[上位机实跑记录](../pds_prj/reports/project_validation/host.txt)

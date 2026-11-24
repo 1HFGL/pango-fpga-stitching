@@ -1,10 +1,16 @@
 # 2026 华南理工大学“紫光同创杯” — 纯 FPGA 双目实时拼接与融合系统
 
+## v0.1.2 上板联调版
+
+双目接收能适应两种 OV5640 VSYNC 极性。初始化期间的单边脉冲不进入同步计数，短按 KEY3 可重新对齐。全景底栏 DP 显示本帧实际使用的窄带融合，左右单眼模式可在开启车载 OSD 时通过 UDP 采集干净原图。诊断页 LED8 指示 MS7210 的 49 笔配置写入全部获应答。上位机按 S 保存居中 640×480 无损 PNG，Z 切换接缝窗口。标定工具会标出超过 32 行缓存的输出行。[板载按键与 LED](docs/BOARD_BRINGUP_TEST.md) · [上位机用法](scripts/README.md)
+
+9 个 ModelSim 测试台通过。PDS 2021.4-SP1.2 的整板位流 SHA-256 为 `106B8DD3B3208C955A890D1A9051F1019B42AE8CE4D9900F5A69C32BF31C9A97`。双角片内违例为 0，正式 RGMII 源端模型在 5 根输出上仍有 40 项负裕量。板上冷启、实屏与千兆收流待验。[工程位流](pds_prj/reports/board/ddr_routed/production/engineering/mes50hp_board_top.sbit) · [双角时序及反例](docs/VERIFICATION_REPORT.md) · [v0.1.2 验证归档](pds_prj/reports/v0.1.2/index.json)
+
 ## v0.1.1 上板联调版
 
 本版可测出垂直消隐内的双目起帧偏差。屏幕顶栏分别显示左目采集率 CAP、DDR 帧对提交率 PAIR 和 HDMI 实际新帧率 OUT。运行页用八颗板灯显示新帧心跳、速率档位、视图、融合、同步及丢帧。长按 KEY3 查看原诊断页，短按释放清除告警。[板载按键和 LED 对照](docs/BOARD_BRINGUP_TEST.md)
 
-8 个 ModelSim 测试台已通过。生产尺寸下，DDR 停顿 10,811 拍触发拒帧，HDMI 引脚帧戳证实重复刷页，OUT 正确保持。PDS 2021.4-SP1.2 已完成整板重建。双角片内违例为 0，正式源端约束下的 5 根 RGMII 输出仍有 40 项负裕量。位流 SHA-256 为 `D465C15CE1864E003207C500BF9DC258E0494E0045B8B4BE1DFB1DD7C795B780`。[v0.1.1 工程位流](pds_prj/reports/board/ddr_routed/production/engineering/mes50hp_board_top.sbit) · [完整验收与 Fmax](docs/VERIFICATION_REPORT.md) · [证据索引](pds_prj/reports/v0.1.1/index.json)
+8 个 ModelSim 测试台已通过。生产尺寸下，DDR 停顿 10,811 拍触发拒帧，HDMI 引脚帧戳证实重复刷页，OUT 正确保持。PDS 2021.4-SP1.2 已完成整板重建。双角片内违例为 0，正式源端约束下的 5 根 RGMII 输出仍有 40 项负裕量。位流 SHA-256 为 `D465C15CE1864E003207C500BF9DC258E0494E0045B8B4BE1DFB1DD7C795B780`。[v0.1.1 工程位流](https://github.com/1HFGL/pango-fpga-stitching/blob/v0.1.1/pds_prj/reports/board/ddr_routed/production/engineering/mes50hp_board_top.sbit) · [完整验收与 Fmax](docs/VERIFICATION_REPORT.md) · [证据索引](pds_prj/reports/v0.1.1/index.json)
 
 v0.1.0 的 PDS 2021.4-SP1.2 独立重建复现了原资源与裕量。以相同输入运行 2022.2-SP6.7.1，整板减少 457 个 LUT，五根 RGMII 输出的裕量相同，DDR 校准到复位控制器新增三条慢角 setup 违例。[两版工具的整板对照](docs/VERIFICATION_REPORT.md) · [v0.1.0 独立重建的位流与 STA](pds_prj/reports/project_validation/board_rebuild.zip)
 

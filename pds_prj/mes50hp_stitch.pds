@@ -118,7 +118,7 @@
         (_widget wgt_edit_route_cons (_input
             (_file "constraints/mes50hp_ddc.rcf" (_format rcf) (_timespec "2026-11-22T16:00:00"))
         ))
-        (_command cmd_pnr (_gci_state (_integer 0)) (_option gplace_seed (_integer 19)))
+        (_command cmd_pnr (_gci_state (_integer 0)) (_option gplace_seed (_integer 58)))
         (_command cmd_report_post_pnr_timing (_gci_state (_integer 0)))
     )
 )

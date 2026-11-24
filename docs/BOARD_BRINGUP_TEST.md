@@ -1,8 +1,8 @@
 # 盘古 50（MES50HP）实板联调与验收测试手册
 
-> 适用版本为 **v0.1.1**，目标器件为 `PGL50H-6FBG484`。烧录前将文件 SHA-256 与验证报告中同一版本的实跑记录核对。  
+> 适用版本为 **v0.1.2**，目标器件为 `PGL50H-6FBG484`。烧录前将文件 SHA-256 与验证报告中同一版本的实跑记录核对。
 > 正式位流路径为 `pds_prj/reports/board/ddr_routed/production/engineering/mes50hp_board_top.sbit`。
-> 该路径现为 **v0.1.1**，SHA-256 为 `D465C15CE1864E003207C500BF9DC258E0494E0045B8B4BE1DFB1DD7C795B780`。[版本及 SHA-256 记录](VERIFICATION_REPORT.md)
+> 该路径现为 **v0.1.2**，SHA-256 为 `106B8DD3B3208C955A890D1A9051F1019B42AE8CE4D9900F5A69C32BF31C9A97`。[版本及 SHA-256 记录](VERIFICATION_REPORT.md)
 > **上位机 Python**：`%LOCALAPPDATA%\MES50HP-Stitch\venv\Scripts\python.exe`（已含窗口版 OpenCV 与 `pySerial`）
 
 ---
@@ -37,7 +37,7 @@
 | KEY5 / J16 | 切换亮色均衡 | LED5 / C5 | 融合位 0 | 左目丢帧锁存 |
 | KEY6 / J19 | 切换 DP 使能 | LED6 / A5 | 融合位 1 | 右目丢帧锁存 |
 | KEY7 / H20 | 切换倒车线与盲区框 | LED7 / F7 | 双目同步正常 | UART 参数成功提交指示 |
-| KEY8 / H17 | 切换网口上传 | LED8 / F8 | 任一摄像头丢帧锁存 | 本地 PHY 复位释放 |
+| KEY8 / H17 | 切换网口上传 | LED8 / F8 | 任一摄像头丢帧锁存 | MS7210 已完成全部 49 笔 I²C 配置写入 |
 
 按高位在前读灯。LED4、LED3 的 `00/01/10/11` 对应全景、左原图、右原图、调试。LED6、LED5 的 `00/01/10` 对应硬切、全宽羽化、DP 窄带请求。KEY5 至 KEY8 上电默认关。KEY3 长按释放后回到运行页，告警保留。以上亮灭按逻辑高有效记录，上板先核实灯的实际极性。
 
@@ -49,12 +49,12 @@
    ```text
    pds_prj/reports/board/ddr_routed/production/engineering/mes50hp_board_top.sbit
    ```
-2. 冷上电时先看诊断页。PLL 锁定、DDR3 校准、双目初始化全部完成后自动显示运行页。等首个完整统计秒结束，记录 LED1 的闪烁周期和 LED2 的档位。停止产生新图像时，LED1 应保持停帧前的电平。若 LED8 报警，长按 KEY3 读出左右目锁存，再短按释放清除并观察是否复发。
+2. 冷上电时先看诊断页。PLL 锁定、DDR3 校准、双目初始化和 MS7210 配置全部完成后自动显示运行页。等首个完整统计秒结束，记录 LED1 的闪烁周期和 LED2 的档位。停止产生新图像时，LED1 应保持停帧前的电平。若 LED8 报警，长按 KEY3 读出左右目锁存，再短按释放清除。短按也会让同步监测在下一对行差合格的帧起点重建计数基准。
 3. 以下排障读数均在诊断页观察，运行时可按住 KEY3 进入该页。
    - `LED1` 不亮：查板载 50 MHz 晶振与供电；
    - `LED2` 不亮：DDR3 未完成校准，查核心板/底板接触、电源电流及芯片版本；
    - `LED3` 不亮：至少一路 OV5640 未回 SCCB ACK，查转接板排针、U27 24 MHz 是否起振、摄像头模组是否插紧；
-   - `LED3` 亮但 `LED4` 不亮：两路摄像头未同步输出或丢行，用示波器查双路 `PCLK` 与 `VSYNC`。
+   - `LED3` 亮但 `LED4` 不亮时，同时采两眼的 `PCLK`、`HREF`、`VSYNC`。每眼从 HREF 有效期间学习 VSYNC 空闲电平，正常后连续帧起点应相差至多一行。记录 24 MHz 参考、约 48 MHz 字节时钟以及实测帧率。
 
 ---
 
@@ -62,12 +62,12 @@
 
 1. 将 CLB7INH 屏幕输入源切到 **`HD IN`**，检查 `1024×600` 锁屏：
    - 拍下顶栏 `OUT`、`PAIR`、`CAP` 连续若干个完整秒的读数。三者依次计 HDMI 新显示帧、DDR 成功提交的双目帧对、左目 VSYNC。60 fps 目标看 `OUT`；同时记录 `SYNC 000 L Y` 或 `SYNC 001 L Y`、`DIFF` 和本地发送器状态 `ETH`。启动及两时钟相位不同可使单个窗口相差一帧。
-   - 初始底栏核对 `VIEW 0`、`BLEND 2`、`COLOR 0`、`OSD 0`。底栏 DP 跟随所选融合模式，ETH 跟随本地 PHY 复位完成状态。实际 DP 效果看调试缝线，上传使能看网口 1 收包。
+   - 初始底栏核对 `VIEW 0`、`BLEND 2`、`COLOR 0`、`OSD 0`。底栏 `DP 1` 表示刚显示的全景区有双目有效的重叠像素实际走过 DP 窄带融合。KEY6 关、接缝未就绪、使用硬切或全宽羽化时应读 `DP 0`。`ETH` 表示本地 PHY 已释放复位，上传是否工作由网口 1 实际收包确认。
 2. **验证左右原图**：
    - 按 1 次 **`KEY1`** 切至 `VIEW 1`（居中 `640×480` 左原图），手挡左镜头确认左右未接反，旋转镜头调焦环使画面清晰，确认色彩无红蓝反转或偏绿；
    - 再按 1 次 **`KEY1`** 切至 `VIEW 2`（右原图），同样核对右镜头。
 3. **异常快查**：
-   - **黑屏/无信号**：先确认屏幕 5V 独立电源；再用示波器测 `M22`（`hdmi_pclk` 应为 49.20 MHz）及 `P17/P18`（MS7210 I2C 配置波形）；
+   - **黑屏/无信号**：长按 KEY3 查看 LED8。熄灭时先测 MS7210 复位与 I²C 应答；亮起后检查屏幕 5V 独立电源，再用示波器测 `M22`（`hdmi_pclk` 应为 49.20 MHz）及 `P17/P18`（MS7210 I2C 配置波形）；
    - **红蓝反转/偏绿**：记录现象，后续微调 `rtl/capture/sccb_dual_master.v` 中 `0x4300` RGB565 字节序；
    - **偏暗/过曝**：已关闭独立 AEC/AWB（默认手动曝光 240 行），按实拍环境光照微调 `0x3501` 曝光与 `0x350B` 增益。
 
@@ -87,7 +87,7 @@
    $py = "$env:LOCALAPPDATA\MES50HP-Stitch\venv\Scripts\python.exe"
    & $py -B scripts/pc_host_terminal.py --bind 0.0.0.0
    ```
-   - 快捷键：`Space` 冻帧、`Z` 打开接缝放大与 RGB 灰阶跳变曲线、`Esc`/`q` 退出；在画面左右盲区挥手应出现橙色运动告警框。
+   - 快捷键：`Space` 冻帧、`Z/z` 切换接缝窗口、`S/s` 保存当前完整图像的居中 640×480 无损 PNG、`Esc`/`q` 退出；在画面左右盲区挥手应出现橙色运动告警框。
 4. **10 分钟长时无窗丢包统计**（可用于写进报告的实板网口验收证据）：
    ```powershell
    & $py -B scripts/pc_host_terminal.py --bind 0.0.0.0 --stats-only --seconds 600
@@ -101,13 +101,13 @@
 
 1. **采集同步棋盘格图**：
    - 固定双目位置，将 **8×6 方格（7×5 内角点）棋盘格** 放置在双目公共重叠区内；
-   - 分别在 `VIEW 1` 与 `VIEW 2` 下经上位机冻帧截屏（裁剪居中 `640×480` 有效区）得到 `left.png` 与 `right.png`。
+   - 保持棋盘格静止。切到 `VIEW 1`，等左图出现，按 `S` 保存；再切到 `VIEW 2`，等右图出现，按 `S` 保存。将终端打印的两个 PNG 分别命名为 `left.png`、`right.png`。KEY7 开启时单眼 UDP 图仍为纯原图。空格冻帧后保存的是当前显示帧。可用 `--capture-dir` 指定保存位置。
 2. **计算 Q12.16 定点单应矩阵**：
    ```powershell
    $py = "$env:LOCALAPPDATA\MES50HP-Stitch\venv\Scripts\python.exe"
    & $py -B scripts/calib_stereo_h.py left.png right.png --grid 7 5 --out calibration.json --clamp-dp-window
    ```
-   - 验收：终端输出 `max_row_error <= 2.0 px`（理想 `< 0.5 px`）；若重叠区超过 256 px，`--clamp-dp-window` 会自动居中选取 256 px 供 DP 缝合线使用。
+   - 验收：终端输出 `max_row_error <= 2.0 px`（理想 `< 0.5 px`）；若重叠区超过 256 px，`--clamp-dp-window` 会自动居中选取 256 px 供 DP 缝合线使用。另查 JSON 的 `required_source_rows`。大于 32 时终端列出眼别、超限行数和最大需求，此时需调整相机姿态或标定矩阵后重测。
 3. **串口热下发至 FPGA**（查设备管理器确认 CP2102 端口号，如 `COM5`）：
    ```powershell
    & $py -B scripts/uart_push_params.py calibration.json --port COM5

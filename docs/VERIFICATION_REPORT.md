@@ -1,8 +1,90 @@
 # 盘古50双目拼接系统 ModelSim 与 PDS 验证报告
 
+## 2026-11-24 · v0.1.2 双目启动、原图采集与板级诊断
+
+PDS 2021.4-SP1.2 build 96435 以 MES50HP 正式工程和种子 58 完成综合、布局布线、双角 STA 及位流生成。位流共 **2,101,696 字节**，SHA-256 为 `106B8DD3B3208C955A890D1A9051F1019B42AE8CE4D9900F5A69C32BF31C9A97`。97 个工程输入中，本轮修改 8 个 RTL 文件及布局种子。与 v0.1.1 相比，板顶物理端口声明、管脚 FDC 和管脚 CSV 逐字节一致。PDS 实际放置的 156 个球位、I/O 标准和 bank 电压均与底板、核心板、双目板原理图相符。[工程位流](../pds_prj/reports/board/ddr_routed/production/engineering/mes50hp_board_top.sbit) · [版本索引与哈希](../pds_prj/reports/v0.1.2/index.json) · [97 个工程输入](../pds_prj/reports/v0.1.2/mes50hp_pds_project.zip)
+
+### 五项反例与修复后实测
+
+| 检查 | v0.1.1 反例 | v0.1.2 结果 |
+|---|---|---|
+| OV5640 的两种 VSYNC 极性 | 同一帧 614,400 个 HREF 有效字节，极性翻转后输出 0 像素、0 EOF | 640×480、VTS=500，按默认设置跳过 8 帧。两种极性都逐像素核对了 **307,200 个 RGB565 和 1 个 EOF**。缩尺板顶覆盖左右目四种极性组合，每眼四帧收 43,520 像素，均观察到 DDR 提交 |
+| 初始化与 KEY3 | 开机单边多一次 VSYNC，短按 KEY3 后连续 8 对零行差帧仍有 8 对报错 | 左、右分别注入，上电阶段均计为 0/0。运行中注入真实的单边脉冲会报警，短按释放产生 1 个清除脉冲，下一对合格帧重建同步监测基准，此后两组各 **0/8 对误报**。消隐期双向 0、1、2、5 行实测分别读回 0、1、2、5，后两组同步位拉低 |
+| DP 状态与 UDP 单眼原图 | KEY6 已关而底栏仍显示 1。KEY7 打开后，左右 UDP 原图各有 674 个像素/帧被导引线改色 | 从 HDMI 引脚读底栏字形。KEY6 关、实际窄带生效、KEY6 开但 UART 设置 272 像素宽重叠导致路径未就绪，依次显示 **0、1、0**。VIEW 1/2 各测 KEY7 开和关，每个工况重组 2 帧、校验 160 个 Ethernet FCS。HDMI 与 UDP 的居中 272×40 眼图均为 **0/10,880 像素差异** |
+| MS7210 配置 | 持续 NACK 和 49 笔 ACK 的诊断页同为 0x8F | 386 次未获应答时为 **0x0F**，全部 49 笔写入得到应答后为 **0x8F**。诊断页 LED8 指示配置写完成。运行页 LED8 继续指示两目丢帧汇总，KEY3 长按可查看诊断 |
+| 上位机与 32 行滑窗 | 大写 Z 未开接缝窗，S/s 均未存图，超出滑窗时缺少定量提示 | 实际 UDP 6102 收齐 960 个半行和 491,520 像素。Z/z 切换接缝窗，S/s 两次从完整帧的 `x=192…831` 保存 640×480 PNG，解码后逐像素一致。恒等图需 2 行，倾斜图右目纵向跨度 57 加双线性邻行后需 **59 行**，480 个输出行中有 **474 行**超限。32 行通过、33 行告警的边界分别覆盖 |
+
+两路 SCCB 引脚都读回 `4740=22, 3035=31, 3036=5A, 3037=03`。按 24 MHz 输入计算，VCO 从 480 提至 720 MHz，字节时钟名义值为 48 MHz。每路在自己的 PCLK 域用 HREF 有效期间的 VSYNC 电平识别空闲极性。实物的 VCO 锁定和 DVP 电平、时钟波形还须上板测量。[原厂时钟说明](https://files.waveshare.com/upload/d/da/OV5640_DataSheet.pdf#page=25) · [Linux 驱动的 DVP 极性处理](https://code.googlesource.com/linux/torvalds/linux/+/826c484166f0f74bd8fc09220f99dc937c9297cf/drivers/media/i2c/ov5640.c#2646) · [v0.1.1 五项核查原始记录](../pds_prj/reports/project_validation/v011_five_findings.md)
+
+### ModelSim、故障注入与产线尺寸吞吐
+
+- ModelSim SE-64 10.6e 在 `hardware`、`work` 两库均以 `-vlog01compat -pedanticerrors -lint` 编译，**0 Errors、0 Warnings**。全量 9 个测试台通过，新板级测试包含 15 个工况。整机缩尺实测 4 种视图、3 种融合、57 次帧对提交和 22 次新显示。透视插值最大 RGB 误差 0 LSB，DP 对运动目标的鬼影像素 0，全宽羽化对照为 1,536，最大亮跳 0 灰阶。静态门禁通过，`runtime_divmod=0`、`artifacts=0`。
+- 生产尺寸实测两个完整统计窗。CAP 从 SCCB 就绪后开始计时，PAIR 与 OUT 从控制复位释放后开始计时。最初在第二个 DDR 窗口结束时一并检查 CAP，此时 CAP 显示上一窗口的 59 fps，距离当前 CAP 窗口结束还差 67,392 拍（1.348 ms），长测触发断言。原日志保留在 `regression.zip!logs/steady_second.log`。修订后的测试还从左右 VSYNC 引脚独立计数，各自完整的第二窗口读到 **60 帧**，CAP/PAIR/OUT 为 **60/60/60 fps**，HDMI 画面帧戳变化 116 次，重复 0 次。完整窗口的板灯读数为 `0x63`。
+- DDR 连续停顿 **10,810 拍**仍完整交付。10,811 拍触发拒收 1 对，HDMI 引脚帧戳重复 1 次，OUT 多计 0。原四项故障注入均由对应断言抓到，分别为透视 RGB 误差 8、鬼影宽 36 像素、UART 寄存器 9 的最低位翻转、重复显示伪造一个新帧脉冲。最后全量回归使用原始无注入输入。
+- 默认分辨率三帧压力测试逐眼各计时 1,437 个 DVP 至 HDMI 引脚样本，范围为 **30.481–33.724 ms**。4,220,864 个 100 MHz native 周期内，写/读 98,096/96,621 个 32 B 拍，合计 **147.622 MB/s**，占 3,200 MB/s 双向共享峰值的 **4.613%**。双目 640×480 RGB565 写入和逐显示刷新预取的预算为 147.574 MB/s。每行 2 KiB 地址步长中实际传输 1,280 B，即 40 个 BL8。原厂 DDR3 器件模型分别读回 28,160、46,080 个像素，逐行样例覆盖 6 个槽各 480 行。[仿真命令、日志与测试源](../pds_prj/reports/v0.1.2/regression.zip) · [双芯片 DQ 回读](../pds_prj/reports/v0.1.2/native_clean.zip) · [480 行地址检查](../pds_prj/reports/v0.1.2/native_rows480.zip)
+
+### 双角 STA、资源与未约束项
+
+下表是同一器件和正式 FDC 下的布线后最差裕量，单位 ns。片内与 DVP、HDMI 在两角均为 0 违例。慢角最差 setup 增加 0.130 ns，慢角最差 hold 减少 0.017 ns，快角最差 setup 减少 0.223 ns。种子 2、13、19、37、58 的布线摘要以及最终种子 58 的独立正式重建结果随证据包保存。[原生 STA、种子比较与逐引脚结果](../pds_prj/reports/v0.1.2/board_run.zip)
+
+| 最差裕量（ns） | v0.1.1 慢 | v0.1.2 慢 | v0.1.1 快 | v0.1.2 快 |
+|---|---:|---:|---:|---:|
+| Setup (excl. RGMII TX) | +0.413 | +0.543 | +1.323 | +1.100 |
+| Hold (excl. RGMII TX) | +0.154 | +0.137 | +0.109 | +0.108 |
+| DDC recovery | +0.109 | +0.105 | +0.122 | +0.119 |
+| DDC removal | +0.088 | +0.088 | +0.328 | +0.333 |
+| MPW | +0.397 | +0.397 | +0.568 | +0.568 |
+| DDR UI → 50 MHz setup | +0.413 | +0.674 | +3.554 | +3.798 |
+| DDR UI → 50 MHz hold | +6.365 | +6.280 | +4.133 | +4.093 |
+| RGMII TX setup | -0.394 | -0.394 | -0.255 | -0.255 |
+| RGMII TX hold | -0.405 | -0.405 | -0.232 | -0.232 |
+
+| 布线后资源 | LUT | FF | DRM18K 等效 | APM 等效 | PLL | I/O |
+|---|---:|---:|---:|---:|---:|---:|
+| v0.1.1 | 16,584 | 15,574 | 60.5 | 43.5 | 4 | 156 |
+| v0.1.2 | 16,713 | 15,619 | 60.5 | 43.5 | 4 | 156 |
+
+左右 32 行滑窗各推断 20 块 DRM18K，DP 前驱表使用 4 块 DRM18K。工具核对了 15 个声明时钟、共享 DDR PHY PLL 的 region 2 专用布线、8 路 DDC 复位以及慢/快角各 10 组 94 位 Gray CDC。PAIR/OUT 两条事件同步链已在双角布线后原语网表和 SDF 中逐级核对。
+
+| 时钟域 | 约束 MHz | v0.1.1 慢角 Fmax MHz | v0.1.2 慢角 Fmax MHz |
+|---|---:|---:|---:|
+| cam_l_pclk | 50 | 63.540 | 61.418 |
+| cam_r_pclk | 50 | 67.907 | 65.462 |
+| clk_50m | 50 | 200.280 | 198.413 |
+| clk_ctrl | 50 | 119.346 | 98.951 |
+| clk_ddr_ui | 100 | 105.820 | 105.742 |
+| clk_eth_tx | 125 | 136.780 | 135.593 |
+| clk_vout | 49.2 | 66.370 | 60.616 |
+| ddr_ioclk0 | 400 | 1237.624 | 1237.624 |
+| ddr_ioclk1 | 400 | 1237.624 | 1237.624 |
+
+Fmax 取自 PDS 布线后 `Performance Summary`，对应同域路径的估计。52 根高速信号的 228 项逐位边沿/角检查中有 188 项通过。DVP 左目、右目及 HDMI 最差 setup/hold 分别为 **+1.100 / +0.988、+1.564 / +0.206、+6.126 / +9.780 ns**。5 个 RGMII 输出在两角的上升沿/下降沿共 40 项负裕量。源端时钟与数据偏斜采用正式 ±0.500 ns 约束。整板入口按设计返回 2，位流元数据保留 `timing_met=false`。剩余未指定外部延时的端口按方向计输入 52、输出 90，双向重叠 43，合计 99 个不同端口。其中有 DDR 专用接口及低速控制。备用 `clk_eth_tx90` 无端点。[逐边沿报告](../pds_prj/reports/board/ddr_routed/production/highspeed_io/io_paths.csv) · [99 个端口明细](../pds_prj/reports/board/ddr_routed/production/unconstrained_ports.csv)
+
+### 复跑与上板边界
+
+在工程根目录运行以下 PowerShell。完整命令行、原始退出码、每个故障的首个错误与两次原厂器件仿真的入口均归档在本版本。正式位流和逐位 STA 对应同一布线库 `4cc12a681fb72430a338f42defec58ee705bb5888780521af0f7695e4a1bfd2a`。[版本索引](../pds_prj/reports/v0.1.2/index.json)
+
+```powershell
+$venvPython = "$env:LOCALAPPDATA\MES50HP-Stitch\venv\Scripts\python.exe"
+$pdsBin = 'C:/Library/PDS_2021.4-SP1.2-win64/PDS_2021.4-SP1.2-win64/PDS_2021.4-SP1.2/bin'
+python -B sim/check_rtl.py
+.\sim\run_all_tests.ps1 -Python $venvPython
+.\sim\run_all_tests.ps1 -Python $venvPython -Test tb_production_stress -FullRateWindow
+.\sim\run_all_tests.ps1 -Python $venvPython -Test tb_production_stress -StallCycles 10810
+.\sim\run_all_tests.ps1 -Python $venvPython -Test tb_production_stress -StallCycles 10811
+.\sim\run_all_tests.ps1 -Python $venvPython -Test tb_warp_bilinear -Fault warp
+.\sim\run_all_tests.ps1 -Python $venvPython -Test tb_dp_color_blend -Fault blend
+.\sim\run_all_tests.ps1 -Python $venvPython -Test tb_uart_calibration -Fault uart
+.\sim\run_all_tests.ps1 -Python $venvPython -Test tb_production_stress -StallCycles 10811 -Fault redisplay
+.\pds_prj\run_implementation.ps1 -Scope board -PdsBin $pdsBin
+Get-FileHash -Algorithm SHA256 pds_prj/reports/board/ddr_routed/production/engineering/mes50hp_board_top.sbit
+```
+
+**待实板验收。** 两路 OV5640 的冷启、VSYNC/HREF 电平及 48 MHz PCLK，MS7210 的实屏锁定与颜色，RTL8211E 延时配置、PCB 偏斜和千兆持续丢包率，DDR3 冷启动长跑与 KEY4 热复位后的首次刷新，均需在 MES50HP 上记录。传感器曝光至显示发光的整机延迟、实景标定和运动物体接缝效果也在实板验收范围内。[上板步骤及 LED 速查](BOARD_BRINGUP_TEST.md)
+
 ## 2026-11-24 · v0.1.1 双目同步、输出帧率与板载指示验收
 
-PDS 2021.4-SP1.2 build 96435 已在 MES50HP 正式工程上重建 **v0.1.1** 位流。97 个工程输入中，6 个 RTL 文件相对 v0.1.0 有更新，PDS 工程固定了本版布局布线选项。156 个球位已按三份原理图与布线报告复核。双角片内违例均为 0。整板仍有 5 个 RGMII 输出的源端偏斜检查为负，位流记录为 `timing_met=false`。[正式位流](../pds_prj/reports/board/ddr_routed/production/engineering/mes50hp_board_top.sbit) · [验收索引](../pds_prj/reports/v0.1.1/index.json)
+PDS 2021.4-SP1.2 build 96435 已在 MES50HP 正式工程上重建 **v0.1.1** 位流。97 个工程输入中，6 个 RTL 文件相对 v0.1.0 有更新，PDS 工程固定了本版布局布线选项。156 个球位已按三份原理图与布线报告复核。双角片内违例均为 0。整板仍有 5 个 RGMII 输出的源端偏斜检查为负，位流记录为 `timing_met=false`。[正式位流](https://github.com/1HFGL/pango-fpga-stitching/blob/v0.1.1/pds_prj/reports/board/ddr_routed/production/engineering/mes50hp_board_top.sbit) · [验收索引](../pds_prj/reports/v0.1.1/index.json)
 
 ### 已离线验证项
 
@@ -57,7 +139,7 @@ PDS 2021.4-SP1.2 build 96435 已在 MES50HP 正式工程上重建 **v0.1.1** 位
 | PLL | 5 | 4 | 4 | 80.00% |
 | I/O | 296 | 156 | 156 | 52.70% |
 
-左右 32 行滑窗各映射到 20 个 DRM18K，DP 前驱存储映射到 4 个 DRM18K。共享 DDR PHY PLL 实走 `PLL_158_179 → IOCKGATE_6_64` 专用通路，8 条 DDC 分支的布线均已逐支回读。[双角原生报告](../pds_prj/reports/board/ddr_routed/production/pds_reports.zip)
+左右 32 行滑窗各映射到 20 个 DRM18K，DP 前驱存储映射到 4 个 DRM18K。共享 DDR PHY PLL 实走 `PLL_158_179 → IOCKGATE_6_64` 专用通路，8 条 DDC 分支的布线均已逐支回读。[双角原生报告](https://github.com/1HFGL/pango-fpga-stitching/blob/v0.1.1/pds_prj/reports/board/ddr_routed/production/pds_reports.zip)
 
 | 路径或检查（ns） | v0.1.0 慢角 | v0.1.1 慢角 | v0.1.0 快角 | v0.1.1 快角 |
 |---|---:|---:|---:|---:|
@@ -81,7 +163,7 @@ PAIR 和 OUT 各自的翻转位、两级同步及历史寄存器已在布线后�
 | HDMI | 27 | +6.540 / +9.289 | +6.746 / +9.031 |
 | RGMII TX，双沿 | 5 | −0.394 / −0.405 | −0.394 / −0.405 |
 
-52 位高速端口的 228 项检查中，188 项通过，40 项负裕量均落在 `eth_txd[3:0]` 和 `eth_tx_ctl`，与基线逐端口、逐边沿、逐角一致。原生外部 delay 缺项为 99 个不同端口（输入 52、输出 90、两类重叠 43），与基线逐名一致，涉及 DDR 专用接口及异步、低速控制。PHY 内部延时生效情况与 PCB 时钟/数据偏斜待实板测量。[228 项逐位检查](../pds_prj/reports/board/ddr_routed/production/highspeed_io/io_paths.csv) · [99 个端口清单](../pds_prj/reports/board/ddr_routed/production/unconstrained_ports.csv)
+52 位高速端口的 228 项检查中，188 项通过，40 项负裕量均落在 `eth_txd[3:0]` 和 `eth_tx_ctl`，与基线逐端口、逐边沿、逐角一致。原生外部 delay 缺项为 99 个不同端口（输入 52、输出 90、两类重叠 43），与基线逐名一致，涉及 DDR 专用接口及异步、低速控制。PHY 内部延时生效情况与 PCB 时钟/数据偏斜待实板测量。[228 项逐位检查](https://github.com/1HFGL/pango-fpga-stitching/blob/v0.1.1/pds_prj/reports/board/ddr_routed/production/highspeed_io/io_paths.csv) · [99 个端口清单](https://github.com/1HFGL/pango-fpga-stitching/blob/v0.1.1/pds_prj/reports/board/ddr_routed/production/unconstrained_ports.csv)
 
 **慢角 Fmax。** 下列 9 行取自本次布线后的原生 `Performance Summary`，对应同域 setup 的慢角模型估计。DVP 使用工具给出的双沿周期。运行频率取正式约束。
 
@@ -97,7 +179,7 @@ PAIR 和 OUT 各自的翻转位、两级同步及历史寄存器已在布线后�
 | `clk_eth_tx` | 125 | 134.372 | 136.780 | +0.689 |
 | `clk_vout` | 49.2 | 61.470 | 66.370 | +5.258 |
 
-15 个声明时钟均已核对。其余 6 个时钟没有独立 Fmax 行。`clk_cam24` 为 24 MHz 参考，`ddr_ioclk2`（400 MHz）参与 DDR 复位检查，`ddr_gate_clk`（100 MHz）参与跨域控制，备用 `clk_eth_tx90`（125 MHz）无使用端点。`rgmii_txc`（125 MHz）和 `hdmi_pclk`（49.2 MHz）作为逐引脚输出时钟参考。[双角原生报告](../pds_prj/reports/board/ddr_routed/production/pds_reports.zip)
+15 个声明时钟均已核对。其余 6 个时钟没有独立 Fmax 行。`clk_cam24` 为 24 MHz 参考，`ddr_ioclk2`（400 MHz）参与 DDR 复位检查，`ddr_gate_clk`（100 MHz）参与跨域控制，备用 `clk_eth_tx90`（125 MHz）无使用端点。`rgmii_txc`（125 MHz）和 `hdmi_pclk`（49.2 MHz）作为逐引脚输出时钟参考。[双角原生报告](https://github.com/1HFGL/pango-fpga-stitching/blob/v0.1.1/pds_prj/reports/board/ddr_routed/production/pds_reports.zip)
 
 ### 实跑命令与上板边界
 
@@ -124,7 +206,7 @@ $candidate = Join-Path $env:TEMP ('mes50hp_v011_' + [guid]::NewGuid().ToString('
 .\pds_prj\run_implementation.ps1 -Scope board -PdsBin $pds21 -EvidenceDir $candidate
 ```
 
-正式入口本次用时 908.5 s，完成位流生成并返回 2。入口用该退出码保留源端 RGMII 的 STA 告警。工程记录的 `timing_met=false`、228 项逐位记录、双角的片内检查与位流均绑定到同一布线数据库。正式位流 SHA-256 为 `D465C15CE1864E003207C500BF9DC258E0494E0045B8B4BE1DFB1DD7C795B780`。[97 项工程输入](../pds_prj/reports/v0.1.1/mes50hp_pds_project.zip) · [布局对照、逐位审计与本轮回归](../pds_prj/reports/v0.1.1/board_run.zip) · [位流校验记录](../pds_prj/reports/board/ddr_routed/production/engineering/bitstream.json)
+正式入口本次用时 908.5 s，完成位流生成并返回 2。入口用该退出码保留源端 RGMII 的 STA 告警。工程记录的 `timing_met=false`、228 项逐位记录、双角的片内检查与位流均绑定到同一布线数据库。正式位流 SHA-256 为 `D465C15CE1864E003207C500BF9DC258E0494E0045B8B4BE1DFB1DD7C795B780`。[97 项工程输入](../pds_prj/reports/v0.1.1/mes50hp_pds_project.zip) · [布局对照、逐位审计与本轮回归](../pds_prj/reports/v0.1.1/board_run.zip) · [位流校验记录](https://github.com/1HFGL/pango-fpga-stitching/blob/v0.1.1/pds_prj/reports/board/ddr_routed/production/engineering/bitstream.json)
 
 **待上板验收。** 实屏连续新帧率与光学端到端延时、传感器 VSYNC 偏差与镜头标定、DDR3 训练及 KEY4 热复位、RGMII 源端偏斜及 PHY 实际接收窗口、长时间千兆收包、板灯实际电平和按键手感均需 MES50HP 实物取证。归档回退位流 v0.1.0 的 SHA-256 为 `BD65D5B9AEDA226C3AF8B62C09DC9B702EC348092D4A344D46651020A469851B`。[板测步骤与读数表](BOARD_BRINGUP_TEST.md)
 

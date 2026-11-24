@@ -1,6 +1,7 @@
 """Estimate panorama-to-camera homographies from a synchronized planar checkerboard."""
 import argparse
 import json
+import sys
 from pathlib import Path
 
 import cv2
@@ -30,6 +31,24 @@ def coefficients(matrix):
     if not np.isfinite(scaled).all() or np.any((scaled < -(1 << 27)) | (scaled >= 1 << 27)):
         raise ValueError("Coefficient outside signed Q12.16")
     return scaled.astype(np.int64).ravel().tolist()
+
+
+def row_window(matrix, width, height, pano_width):
+    from fixed_golden_model import homography_coords
+    x = np.arange(pano_width, dtype=np.int64)
+    required = exceeded = 0
+    peak_row = None
+    for y in range(height):
+        valid, _, v = homography_coords(matrix, x, y, width, height)
+        rows = v[valid] >> 4
+        if rows.size:
+            # Both floor(v) and floor(v)+1 are fetched by the four-bank sampler.
+            count = int(rows.max() - rows.min()) + 2
+            exceeded += int(count > 32)
+            if count > required:
+                required, peak_row = count, y
+    return dict(max_row_v_span=max(0, required - 2), required_source_rows=required,
+                peak_output_row=peak_row, exceeding_output_rows=exceeded)
 
 
 def calibrate(left, right, grid, pano_width, clamp_dp_window=False):
@@ -71,7 +90,10 @@ def calibrate(left, right, grid, pano_width, clamp_dp_window=False):
     if clamp_dp_window and end - start + 1 > 256:
         start += (end - start + 1 - 256) // 2
         end = start + 255
-    return dict(h_l=qleft, h_r=qright, float_h_l=left_map.ravel().tolist(),
+    windows = dict(left=row_window(qleft, w, h, pano_width), right=row_window(qright, w, h, pano_width))
+    return dict(row_window=windows, max_row_v_span=max(v['max_row_v_span'] for v in windows.values()),
+                required_source_rows=max(v['required_source_rows'] for v in windows.values()),
+                h_l=qleft, h_r=qright, float_h_l=left_map.ravel().tolist(),
                 float_h_r=right_map.ravel().tolist(), ov_x_start=start, ov_x_end=end,
                 footprint_overlap=footprint_bounds, camera=[w, h], panorama=[pano_width, h], inliers=int(mask.sum()),
                 row_error_max_px=float(residual.max()), row_error_rms_px=float(np.sqrt(np.mean(residual**2))))
@@ -124,6 +146,11 @@ def main():
         data = calibrate(left, right, tuple(args.grid), args.width, args.clamp_dp_window)
     except (ValueError, np.linalg.LinAlgError, cv2.error) as exc:
         parser.error(str(exc))
+    for eye, window in data["row_window"].items():
+        if window["required_source_rows"] > 32:
+            print(f"WARNING: {eye} exceeds the 32-row cache on {window['exceeding_output_rows']} output rows; "
+                  f"row {window['peak_output_row']} needs {window['required_source_rows']} source rows "
+                  f"(max_row_v_span={window['max_row_v_span']}).", file=sys.stderr)
     low, high = data["footprint_overlap"]
     if high - low + 1 > 256:
         if args.clamp_dp_window:

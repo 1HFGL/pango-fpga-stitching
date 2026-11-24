@@ -24,17 +24,24 @@ def luma8(pixels):
     return ((p[..., 0] + 2*p[..., 1] + p[..., 2]) >> 2).astype(np.uint8)
 
 
+def homography_coords(matrix, x, y, w, h):
+    """Quantized Q12.4 projection and the in-bounds region for all four taps."""
+    a, b, c, d, e, f, g, i, j = matrix
+    den = g*x + i*y + j
+    safe = np.where(den == 0, 1, den)
+    u = ((a*x + b*y + c)*16) // safe
+    v = ((d*x + e*y + f)*16) // safe
+    valid = (den != 0) & (u >= 0) & (v >= 0) & (u < (w-1)*16) & (v < (h-1)*16)
+    return valid, u, v
+
+
 def project(src, matrix, x, y, width, view, eye):
     h, w = src.shape
     if view in (1, 2):
         u, v = (x-(width-w)//2)*16, y*16
         ok = (view == eye+1) & (u>=0) & (v>=0) & (u<w*16) & (v<h*16)
     else:
-        a,b,c,d,e,f,g,i,j = matrix
-        den = g*x+i*y+j
-        safe = np.where(den==0, 1, den)
-        u, v = ((a*x+b*y+c)*16)//safe, ((d*x+e*y+f)*16)//safe
-        ok = (den!=0) & (u>=0) & (v>=0) & (u<(w-1)*16) & (v<(h-1)*16)
+        ok, u, v = homography_coords(matrix, x, y, w, h)
     u, v = np.where(ok,u,0), np.where(ok,v,0)
     xi, yi = u>>4, v>>4
     xj, yj = np.minimum(xi+1,w-1), np.minimum(yi+1,h-1)

@@ -2,8 +2,9 @@
 param(
     [string]$ModelSimBin = 'C:/Library/modelsim/win64',
     [string]$Python = '',
-    [ValidateSet('all','tb_top_skeleton','tb_dvp_sync_mon','tb_warp_bilinear','tb_dp_color_blend','tb_eth_udp_tx','tb_full_system','tb_production_stress','tb_uart_calibration')]
+    [ValidateSet('all','tb_top_skeleton','tb_dvp_sync_mon','tb_warp_bilinear','tb_dp_color_blend','tb_eth_udp_tx','tb_full_system','tb_production_stress','tb_uart_calibration','tb_board_bringup')]
     [string]$Test = 'all',
+    [ValidateRange(-1,14)][int]$BringupCase = -1,
     [ValidateSet('none','warp','blend','uart','redisplay')][string]$Fault = 'none',
     [ValidateRange(0,100000)][int]$StallCycles = 0,
     [ValidateRange(0,1000000)][int]$StallPeriod = 0,
@@ -39,7 +40,7 @@ function Invoke-Checked([string]$Program, [string[]]$Arguments) {
     }
     return $log
 }
-$benches = @('tb_top_skeleton','tb_dvp_sync_mon','tb_warp_bilinear','tb_dp_color_blend','tb_eth_udp_tx','tb_full_system','tb_production_stress','tb_uart_calibration')
+$benches = @('tb_top_skeleton','tb_dvp_sync_mon','tb_warp_bilinear','tb_dp_color_blend','tb_eth_udp_tx','tb_full_system','tb_production_stress','tb_uart_calibration','tb_board_bringup')
 if ($Test -ne 'all') { $benches = @($Test) }
 Push-Location -LiteralPath $runDir
 try {
@@ -57,7 +58,7 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Failed to link ddrip' }
     $rtl = @(Get-Content -LiteralPath 'sim/filelist.f' | Where-Object { $_ -match '^\.\./rtl/.*\.v$' } | ForEach-Object { $_.Substring(3) })
     $sims = @($benches | ForEach-Object { "sim/$_.v" })
-    if ($Test -eq 'tb_production_stress') { $sims += 'sim/tb_full_system.v' }
+    if ($Test -in @('tb_production_stress','tb_board_bringup')) { $sims += 'sim/tb_full_system.v' }
     elseif ($StallCycles -ne 0 -or $StallPeriod -ne 0) { throw 'Stall parameters apply to tb_production_stress' }
     if ($StallPeriod -gt 0 -and $StallPeriod -le $StallCycles) { throw 'StallPeriod must exceed StallCycles' }
     if ($Fault -in @('warp','blend','redisplay')) {
@@ -113,6 +114,21 @@ try {
     }
     [IO.File]::WriteAllLines((Join-Path $runDir 'run.do'), @('onerror {quit -code 1 -f}', 'run -all', 'quit -f'))
     foreach ($bench in $benches) {
+        if ($bench -eq 'tb_board_bringup') {
+            $cases = if ($BringupCase -lt 0) { 0..14 } else { @($BringupCase) }
+            foreach ($case in $cases) {
+                $top = if ($case -eq 11) { 'tb_vga_polarity' } else { $bench }
+                $result = Invoke-Checked "$ModelSimBin/vsim.exe" @('-c','-t','1ps','-onfinish','stop',"work.$top",'-do','run.do',"+AUDIT=$case")
+                if (!($result -match "$top PASS")) { throw "Missing $top PASS for case $case" }
+                if (($case -ge 5 -and $case -le 10) -or $case -eq 14) {
+                    $null = Invoke-Checked $Python @('-B',(Join-Path $PSScriptRoot 'check_bringup_pixels.py'),"$case")
+                }
+            }
+            if ($Test -eq 'all' -or $BringupCase -lt 0) {
+                $null = Invoke-Checked $Python @('-B',(Join-Path $PSScriptRoot 'check_bringup_host.py'),'--project',$project,'--out',(Join-Path $runDir 'host'))
+            }
+            continue
+        }
         $simArgs = @('-c','-t','1ps','-onfinish','stop',"work.$bench",'-do','run.do')
         if ($FullRateWindow) { $simArgs += '-gFULL_RATE_WINDOW=1' }
         if ($bench -eq 'tb_production_stress') { $simArgs += @("+STALL=$StallCycles","+PERIOD=$StallPeriod") }

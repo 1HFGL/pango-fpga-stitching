@@ -75,12 +75,12 @@ module tb_full_system;
         dut.core.pair_fps_val,dut.core.out_fps_val);
     wire hmi_done;
     check_run_leds hmi(clk,rst,hmi_done);
-    wire [7:0] diagnostic_word={dut.core.eth_link_up,dut.core.param_updated_led,
+    wire [7:0] diagnostic_word={dut.hdmi_configured,dut.core.param_updated_led,
         dut.core.cam_drop_err_r,dut.core.cam_drop_err_l,dut.core.cam_sync_ok,
         dut.core.cam_init_done,dut.core.ddr_init_done,dut.core.pll_locked};
     integer clears=0,diagnostic_samples=0;
     always @(posedge clk) if(dut.core.clr_err_pulse_ctrl) clears=clears+1;
-    always @(negedge clk) if(dut.core.rst_ctrl_n && !dut.core.cam_init_done) begin
+    always @(negedge clk) if(dut.core.rst_ctrl_n && (!dut.core.cam_init_done || !dut.hdmi_configured)) begin
         if(led!==diagnostic_word) die("power-up diagnostic LEDs");
         diagnostic_samples=diagnostic_samples+1;
     end
@@ -153,22 +153,7 @@ module tb_full_system;
             if(dut.sw!==expected) die("option release changed latched settings");
         end
     endtask
-    task uart_byte;
-        input [7:0] value; integer i;
-        begin
-            uart=0; repeat(10) @(negedge clk);
-            for(i=0;i<8;i=i+1) begin uart=value[i]; repeat(10) @(negedge clk); end
-            uart=1; repeat(12) @(negedge clk);
-        end
-    endtask
-    task command;
-        input [7:0] addr; input [31:0] value; input corrupt;
-        begin
-            uart_byte(8'haa); uart_byte(8'h55); uart_byte(addr); uart_byte(value[31:24]);
-            uart_byte(value[23:16]); uart_byte(value[15:8]); uart_byte(value[7:0]);
-            uart_byte(8'hff^addr^value[31:24]^value[23:16]^value[15:8]^value[7:0]^corrupt);
-        end
-    endtask
+    `include "sim/board_uart_tasks.vh"
     integer sccb_edges=0,network_bursts=0,b64=0,bshort=0,hdmi_checks=0,pair_swaps=0;
     reg ctl_d=0;
     always @(posedge ec) begin
@@ -427,6 +412,7 @@ module tb_full_system;
         if(dut.core.h_l_01!==28'sd65536) die("first queued UART commit missing");
         @(posedge dut.core.scan_vsync); repeat(5) @(negedge clk);
         if(dut.core.h_l_01!==0) die("UART restore failed");
+        wait(hd_ready); repeat(4) @(negedge clk);
         for(frame_no=0;frame_no<12;frame_no=frame_no+1) begin
             view_sel=frame_no/3; mode=(frame_no+2)%3;
             if(dut.core.view_mode_vout!=view_sel || dut.core.blend_mode_vout!=mode) die("key debounce or mode CDC");
@@ -540,7 +526,7 @@ module check_run_leds(input wire clk,reset_n,output reg done=0);
     board_hmi_ctrl #(.CLK_FREQ(1000)) panel(.clk_ctrl(clk),.rst_ctrl_n(reset_n),
         .clk_vout(clk),.rst_vout_n(reset_n),.key_n(4'hf),.sw(4'h0),
         .pll_locked(1'b1),.ddr_init_done(ready),.cam_init_done(1'b1),.cam_sync_ok(1'b1),
-        .cam_drop_err_l(1'b1),.cam_drop_err_r(1'b0),.param_updated_led(1'b1),.eth_link_up(1'b0),
+        .cam_drop_err_l(1'b1),.cam_drop_err_r(1'b0),.param_updated_led(1'b1),.hdmi_configured(1'b1),
         .cam_fps_val(8'd60),.cam_sync_line_err(8'd0),.out_fps_val(fps),.disp_new_frame(pulse),
         .view_mode_vout(),.blend_mode_vout(),.en_color_comp_vout(),.en_dp_seam_vout(),
         .en_osd_vout(),.en_eth_tx_vout(),.clr_err_pulse_ctrl(),.led(lamps),.seg_sel(),.seg_data());
@@ -548,7 +534,7 @@ module check_run_leds(input wire clk,reset_n,output reg done=0);
     reg expected_heartbeat,expected_grade;
     initial begin
         wait(reset_n); repeat(4) @(negedge clk);
-        if(lamps!==8'h5d) begin $display("tb_full_system FAIL startup LED mapping"); $finish; end
+        if(lamps!==8'hdd) begin $display("tb_full_system FAIL startup LED mapping"); $finish; end
         ready=1; repeat(4) @(negedge clk);
         for(i=0;i<=90;i=i+1) begin
             if(i!=0) begin pulse=1; @(negedge clk); pulse=0; @(negedge clk); end
@@ -571,13 +557,17 @@ endmodule
 module model_ov5640 #(parameter W=272,H=40,EYE=0,
     LINE_TICKS=2*W+10, FRAME_TICKS=H*LINE_TICKS+39, BAD_STAMP=17)(
     input wire pc,reset_n,scl,inout wire sda,output reg streaming=0,
-    output reg vs=0,href=0,output reg [7:0] data=0
+    output wire vs, output reg href=0,output reg [7:0] data=0
 );
     reg pull_low=0;
     assign sda=pull_low ? 1'b0 : 1'bz;
     reg [31:0] word_data;
     reg [15:0] dim_x=0,dim_y=0,hts=0,vts=0;
-    reg [7:0] format_reg=0,aec=0,awb=0;
+    reg [7:0] format_reg=0,aec=0,awb=0,polarity=0,pll_sys=0,pll_mul=0,pll_pre=0;
+    reg blank_pulse=0;
+    // The normal model follows Linux's observed polarity. The board test also drives
+    // the opposite interpretation independently on each eye.
+    assign vs=streaming && (blank_pulse ^ polarity[0]);
     integer byte_no,bit_no,n=0,frame=0,x,y;
     reg [15:0] pixel;
     reg [4:0] stamp,b; reg [5:0] g;
@@ -598,10 +588,19 @@ module model_ov5640 #(parameter W=272,H=40,EYE=0,
                 16'h380a: dim_y[15:8]=word_data[7:0]; 16'h380b: dim_y[7:0]=word_data[7:0];
                 16'h380c: hts[15:8]=word_data[7:0]; 16'h380d: hts[7:0]=word_data[7:0];
                 16'h380e: vts[15:8]=word_data[7:0]; 16'h380f: vts[7:0]=word_data[7:0];
+                16'h4740: polarity=word_data[7:0];
+                16'h3035: pll_sys=word_data[7:0];
+                16'h3036: pll_mul=word_data[7:0];
+                16'h3037: pll_pre=word_data[7:0];
                 16'h4300: format_reg=word_data[7:0]; 16'h3503: aec=word_data[7:0]; 16'h3406: awb=word_data[7:0];
                 16'h3008: if(word_data[7:0]==2) begin
                     if(dim_x!=640 || dim_y!=480 || hts*vts!=800000 || format_reg!=8'h61 || aec[1:0]!=3 || !awb[0]) begin
                         $display("tb_full_system FAIL SCCB VGA/exposure/white balance"); $finish;
+                    end
+                    if (polarity[5:1]!=5'b10001 || pll_pre[3:0]==0 || pll_sys[7:4]==0 ||
+                        24*pll_mul < 500*pll_pre[3:0] || 24*pll_mul > 800*pll_pre[3:0] ||
+                        24*pll_mul*2 != 48*pll_pre[3:0]*pll_sys[7:4]*(1+pll_pre[4])*5*2) begin
+                        $display("tb_full_system FAIL SCCB polarity pins or PLL clock ratios"); $finish;
                     end
                     streaming=1;
                 end
@@ -613,7 +612,7 @@ module model_ov5640 #(parameter W=272,H=40,EYE=0,
         wait(streaming); repeat(32) @(negedge pc);
         forever begin
             stamp=frame%30+1;
-            vs=1; repeat(4) @(negedge pc); vs=0; repeat(5) @(negedge pc);
+            blank_pulse=1; repeat(4) @(negedge pc); blank_pulse=0; repeat(5) @(negedge pc);
             for(y=0;y<H;y=y+1) begin
                 for(x=0;x<W;x=x+1) begin
                     g=x+3*y+7*EYE; b=x/8+y+11*EYE;

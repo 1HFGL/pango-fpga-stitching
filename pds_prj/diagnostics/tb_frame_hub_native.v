@@ -32,7 +32,7 @@ module tb_frame_hub_native #(parameter ROW_SWEEP=0);
             .cam_pclk(pclk[eye]),.rst_cam_n(cam_reset[eye]),.cam_init_done(hub_ready),
             .cam_vsync(vs[eye]),.cam_href(href[eye]),.cam_data(cam_data[eye]),
             .rx_pix_valid(valid[eye]),.rx_pix_rgb565(pixel[eye]),.rx_pix_col(column[eye]),
-            .rx_pix_row(row[eye]),.rx_frame_sof(sof[eye]),.rx_frame_eof(eof[eye]),.rx_drop_err(drop[eye]));
+            .rx_pix_row(row[eye]),.rx_frame_sof(sof[eye]),.rx_frame_eof(eof[eye]),.rx_drop_err(drop[eye]),.frame_vsync());
     end endgenerate
     wire [27:0] wa,ra;
     // A fault here is downstream of the frame hub and its address checker.

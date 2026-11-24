@@ -51,6 +51,19 @@ module tb_production_stress #(parameter FULL_RATE_WINDOW=0);
         dut.core.pair_fps_val,dut.core.out_fps_val);
     model_ov5640 #(640,480,0,1600,800000,-1) left(pclk,lrst,lscl,lsda,ls,lv,lh,ld);
     model_ov5640 #(640,480,1,1600,800000,-1) right(rpclk,rrst,rscl,rsda,rs,rv,rh,rd);
+    // Acquisition starts at SCCB completion. Its second full window closes
+    // later than the DDR window, which starts at control reset release.
+    integer pin_frames_l=0,pin_frames_r=0,first_l=0,first_r=0;
+    reg capture_window_closed=0;
+    always @(posedge lv) if(dut.core.cam_init_done) pin_frames_l=pin_frames_l+1;
+    always @(posedge rv) if(dut.core.cam_init_done) pin_frames_r=pin_frames_r+1;
+    initial if(FULL_RATE_WINDOW) begin
+        wait(dut.core.cam_init_done);
+        repeat(RATE_TICKS) @(posedge refclk);
+        @(negedge refclk); first_l=pin_frames_l; first_r=pin_frames_r;
+        repeat(RATE_TICKS) @(posedge refclk);
+        @(negedge refclk); capture_window_closed=1;
+    end
     integer stall=0,period=0;
     reg checking=0;
     task die;
@@ -299,7 +312,13 @@ module tb_production_stress #(parameter FULL_RATE_WINDOW=0);
         if(min_l==0 || min_r==0 || max_l>100000000 || max_r>100000000) die("DVP to HDMI exceeded 100 ms");
         if(FULL_RATE_WINDOW) begin
             wait(rates.windows==2); @(negedge refclk);
+            $display("DDR_WINDOW cap_at_ddr_close=%0d cap_ticks=%0d pair=%0d out=%0d",
+                dut.core.cam_fps_val,dut.core.u_cam_sync_mon.cycles,dut.core.pair_fps_val,dut.core.out_fps_val);
+            wait(capture_window_closed);
             rates.check_totals;
+            $display("CAP_WINDOW pin_left=%0d pin_right=%0d cap=%0d LED=%02h changed=%0d torn=%0d unmatched=%0d",
+                pin_frames_l-first_l,pin_frames_r-first_r,dut.core.cam_fps_val,lamps,changed_stamp,torn,unmatched);
+            if(pin_frames_l-first_l!=60 || pin_frames_r-first_r!=60) die("physical VSYNC count in capture window");
             if(dut.core.cam_fps_val!=60 || dut.core.pair_fps_val!=60 || dut.core.out_fps_val!=60 ||
                lamps[1]!==1'b1 || lamps[0]!==((rates.ctrl_out/30)%2) || torn || rejected ||
                over_l || over_r || miss_l || miss_r || unmatched || changed_stamp<100)

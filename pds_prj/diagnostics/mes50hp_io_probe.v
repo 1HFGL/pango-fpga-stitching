@@ -22,11 +22,11 @@ module mes50hp_io_probe(
     wire left_valid, right_valid, left_drop, right_drop;
     dvp_rx_channel left(.cam_pclk(cam_l_pclk), .rst_cam_n(left_reset_n), .cam_init_done(1'b1),
         .cam_vsync(cam_l_vsync), .cam_href(cam_l_href), .cam_data(cam_l_data),
-        .rx_pix_valid(left_valid), .rx_pix_rgb565(left_pixel), .rx_drop_err(left_drop),
+        .frame_vsync(),.rx_pix_valid(left_valid), .rx_pix_rgb565(left_pixel), .rx_drop_err(left_drop),
         .rx_pix_col(), .rx_pix_row(), .rx_frame_sof(), .rx_frame_eof());
     dvp_rx_channel right(.cam_pclk(cam_r_pclk), .rst_cam_n(right_reset_n), .cam_init_done(1'b1),
         .cam_vsync(cam_r_vsync), .cam_href(cam_r_href), .cam_data(cam_r_data),
-        .rx_pix_valid(right_valid), .rx_pix_rgb565(right_pixel), .rx_drop_err(right_drop),
+        .frame_vsync(),.rx_pix_valid(right_valid), .rx_pix_rgb565(right_pixel), .rx_drop_err(right_drop),
         .rx_pix_col(), .rx_pix_row(), .rx_frame_sof(), .rx_frame_eof());
     assign led[0] = (^left_pixel) ^ left_valid ^ left_drop;
     assign led[1] = (^right_pixel) ^ right_valid ^ right_drop;

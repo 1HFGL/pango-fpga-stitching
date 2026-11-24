@@ -20,7 +20,8 @@ module cam_sync_mon #(
     output reg  [7:0] cam_sync_line_err,
     output reg  [7:0] cam_fps_val,
     output reg        cam_drop_err_l,
-    output reg        cam_drop_err_r
+    output reg        cam_drop_err_r,
+    input  wire       cam_init_done
 );
 
     reg [5:0] meta, sync, delayed;
@@ -28,6 +29,7 @@ module cam_sync_mon #(
     wire lv = rising[5], rv = rising[4];
     reg [15:0] frames_l, frames_r;
     reg [1:0] waiting;
+    reg align_pair;
     reg [7:0] lines, fps;
     localparam TIMEOUT=ONE_SEC_CYC/30<32 ? 32 : ONE_SEC_CYC/30;
     reg [31:0] cycles,timeout_ticks;
@@ -38,6 +40,7 @@ module cam_sync_mon #(
     wire [16:0] line_ticks={1'b0,line_limit}+17'd1;
     always @(posedge clk_ctrl or negedge rst_ctrl_n) begin
         if(!rst_ctrl_n) begin {href_age,line_limit,have_href,period_valid}<=0; end
+        else if (!cam_init_done) begin have_href<=0; period_valid<=0; href_age<=0; end
         else if(lv || sync[5] || waiting!=0) begin href_age<=0; have_href<=0; end
         else if(rising[3]) begin
             if(have_href && href_age!=0 && !(&href_age)) begin
@@ -54,7 +57,12 @@ module cam_sync_mon #(
         if (!rst_ctrl_n) begin
             {meta,sync,delayed,frames_l,frames_r,waiting,lines,fps,cycles,timeout_ticks} <= 0;
             {wait_limit,wait_ticks,timed_pair}<=0;
+            align_pair<=1;
             {cam_fps_val,cam_sync_ok,cam_sync_line_err,cam_drop_err_l,cam_drop_err_r} <= 0;
+        end else if (!cam_init_done) begin
+            {meta,sync,delayed,frames_l,frames_r,waiting,lines,fps,cycles,timeout_ticks} <= 0;
+            {cam_fps_val,cam_sync_ok,cam_sync_line_err,cam_drop_err_l,cam_drop_err_r} <= 0;
+            align_pair<=1;
         end else begin
             meta <= {cam_l_vsync,cam_r_vsync,cam_l_href,cam_r_href,rx_drop_err_l,rx_drop_err_r};
             sync <= meta;
@@ -73,8 +81,12 @@ module cam_sync_mon #(
             end
             if(waiting==0 || lv || rv) timeout_ticks<=0;
             else if(timeout_ticks<TIMEOUT) timeout_ticks<=timeout_ticks+1'b1;
-            if (lv && rv) begin
-                cam_sync_ok <= frames_l == frames_r;
+            if (clr_err_pulse) begin
+                {frames_l,frames_r,waiting,lines,cam_sync_line_err,cam_sync_ok}<=0;
+                align_pair<=1;
+            end else if (lv && rv) begin
+                cam_sync_ok <= align_pair || frames_l == frames_r;
+                if (align_pair) begin frames_l<=1; frames_r<=1; align_pair<=0; end
                 cam_sync_line_err <= 0;
                 waiting <= 0;
                 lines <= 0;
@@ -82,7 +94,10 @@ module cam_sync_mon #(
                 waiting <= 0;
                 cam_sync_line_err <= measured;
                 cam_sync_ok <= measured <= `SYNC_MAX_LINE_ERR &&
-                               frames_l+{15'd0,lv} == frames_r+{15'd0,rv};
+                               (align_pair || frames_l+{15'd0,lv} == frames_r+{15'd0,rv});
+                if (align_pair && measured <= `SYNC_MAX_LINE_ERR) begin
+                    frames_l<=1; frames_r<=1; align_pair<=0;
+                end
             end else if (lv || rv) begin
                 waiting <= {lv,rv};
                 if(waiting!=0) cam_sync_ok<=0;

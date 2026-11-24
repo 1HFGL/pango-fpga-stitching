@@ -22,16 +22,16 @@ module sccb_dual_master #(
         input [7:0] index;
         begin
             case(index)
-                // Reset, standby, digital pads and PLL. 24 MHz / 3 * 60 / 2 / 2.5 / 2 = 48 MHz SCLK.
+                // Reset, standby, digital pads and PLL. 24 MHz / 3 * 90 = 720 MHz VCO. SYS /3, root /1, bit /2.5, SCLK /2 = 48 MHz.
                 8'd0: config_word=24'h300882;
                 8'd1: config_word=24'h300842;
                 8'd2: config_word=24'h310311;
                 8'd3: config_word=24'h3017ff;
                 8'd4: config_word=24'h3018ff;
                 8'd5: config_word=24'h30341a;
-                8'd6: config_word=24'h303511;
-                8'd7: config_word=24'h30363c;
-                8'd8: config_word=24'h303713;
+                8'd6: config_word=24'h303531;
+                8'd7: config_word=24'h30365a;
+                8'd8: config_word=24'h303703;
                 8'd9: config_word=24'h310801;
                 8'd10: config_word=24'h310303;
                 // Analog and binning settings for the DVP readout.
@@ -101,7 +101,7 @@ module sccb_dual_master #(
                 8'd72: config_word=24'h501f01;
                 8'd73: config_word=24'h500006;
                 8'd74: config_word=24'h5001a3;
-                8'd75: config_word=24'h474023;
+                8'd75: config_word=24'h474022;
                 // Manual exposure (240 lines), unity analog gain and fixed R/G/B gains.
                 8'd76: config_word=24'h350307;
                 8'd77: config_word=24'h350000;

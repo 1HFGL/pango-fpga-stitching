@@ -25,9 +25,9 @@ module tb_dp_color_blend;
     wire [9:0] by;
     wire [23:0] blend,baseline,bl,br;
     alpha_blender dp_mix(clk,rst,2'd2,11'd32,end_x,sx,ready,ev,eh,ed,ex,ey,ep,px,py,l,r,el,er,eo,
-        sy,,,bd,,,,bx,by,blend,bl,br,bmask,on_seam);
+        sy,,,bd,,,,bx,by,blend,bl,br,bmask,on_seam,);
     alpha_blender wide_mix(clk,rst,2'd1,11'd32,end_x,sx,ready,ev,eh,ed,ex,ey,ep,px,py,l,r,el,er,eo,
-        ,,,,,,,,,baseline,,,,);
+        ,,,,,,,,,baseline,,,,,);
     integer polarity=0,phase=0,measure=0,frames,i,j,k,offset;
     integer max_jump,max_diff,max_raw,dp_ghost,wide_ghost,contaminated,rows_tested,mask_samples;
     integer seam_min,seam_max,fallback_count,dp_runs,wide_runs,object_width,step_y;

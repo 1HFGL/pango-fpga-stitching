@@ -65,8 +65,7 @@ module mes50hp_board_top #(
     wire ref50_global,phy_pll_reset,phy_ioclk_gate,shared_ioclk,shared_locked;
     // KEY1..3: view, blend, clear. KEY5..8 toggle color, DP, OSD, Ethernet.
     // Reset selects panorama, narrow DP blend and four disabled option bits.
-    // hdmi_configured records the acknowledged MS7210 sequence for observation.
-    // The eight physical LEDs retain the core diagnostic assignments.
+    // Diagnostic LED8 reports completion of the MS7210 acknowledged write sequence.
     wire clk_ddr_ui_in,ddr_calibrated,clk_ctrl,rst_ctrl_n,hdmi_configured;
     wire [3:0] option_press;
     reg [3:0] sw;
@@ -104,7 +103,7 @@ module mes50hp_board_top #(
     wire ui_rlast;
     top_dual_stitch #(.CAM_W(CAM_W),.CAM_H(CAM_H),.PANO_W(PANO_W),.PANO_H(PANO_H),
         .SKIP_FRAMES(SKIP_FRAMES),.ONE_SEC_CYC(ONE_SEC_CYC)) core(
-        .clk_50m(ref50_global),
+        .clk_50m(ref50_global),.hdmi_configured(hdmi_configured),
         .phy_pll_reset(phy_pll_reset),.phy_ioclk_gate(phy_ioclk_gate),
         .shared_ioclk(shared_ioclk),.shared_locked(shared_locked),
         .sys_rst_n(sys_rst_n),

@@ -35,6 +35,7 @@ module osd_overlay #(
     input  wire [23:0] blend_r_rgb,
     input  wire        blend_valid_mask,
     input  wire        blend_on_seam,
+    input  wire        blend_dp_used,
 
     output reg         osd_vsync,
     output reg         osd_hsync,
@@ -49,6 +50,14 @@ module osd_overlay #(
     wire [1:0] frame_view,frame_blend;
     wire frame_osd,frame_comp;
     stitch_frame_setting #(6,22,8) frame_settings(clk_vout,rst_vout_n,blend_vsync,{en_osd,en_color_comp,blend_mode,view_mode},{frame_osd,frame_comp,frame_blend,frame_view});
+
+    // The bottom bar follows the panorama. Accumulate actual narrow-band pixels for this frame.
+    reg dp_this_frame;
+    always @(posedge clk_vout or negedge rst_vout_n) begin
+        if (!rst_vout_n) dp_this_frame<=0;
+        else if (blend_vsync) dp_this_frame<=0;
+        else if (blend_de && blend_in_pano && blend_dp_used) dp_this_frame<=1;
+    end
 
     // ASCII cells contain a 5x7 face centered in an 8x16 grid.
     function [34:0] glyph;
@@ -203,7 +212,7 @@ module osd_overlay #(
                 29: symbol="0"+frame_comp;
                 34: symbol="D";
                 35: symbol="P";
-                37: symbol="0"+(frame_blend==2);
+                37: symbol="0"+dp_this_frame;
                 42: symbol="O";
                 43: symbol="S";
                 44: symbol="D";
@@ -248,7 +257,12 @@ module osd_overlay #(
             {osd_vsync,osd_hsync,osd_de,osd_rgb,osd_l_rgb,osd_r_rgb,osd_valid_mask,osd_on_seam}<=0;
         end else begin
             {osd_vsync,osd_hsync,osd_de}<={blend_vsync,blend_hsync,blend_de};
-            osd_rgb<=bar ? bar_rgb : scene;
+            if (bar) osd_rgb<=bar_rgb;
+            else case (frame_view)
+                `VIEW_LEFT:  osd_rgb<=blend_l_rgb;
+                `VIEW_RIGHT: osd_rgb<=blend_r_rgb;
+                default:     osd_rgb<=scene;
+            endcase
             osd_l_rgb<=bar ? bar_rgb : blend_l_rgb;
             osd_r_rgb<=bar ? bar_rgb : blend_r_rgb;
             osd_valid_mask<=blend_valid_mask && !bar;

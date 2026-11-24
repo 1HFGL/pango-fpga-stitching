@@ -21,7 +21,7 @@ module board_hmi_ctrl #(
     input  wire       cam_drop_err_l,
     input  wire       cam_drop_err_r,
     input  wire       param_updated_led,
-    input  wire       eth_link_up,
+    input  wire       hdmi_configured,
     input  wire [7:0] cam_fps_val,
     input  wire [7:0] cam_sync_line_err,
     input  wire [7:0] out_fps_val,
@@ -76,7 +76,7 @@ module board_hmi_ctrl #(
         if(!rst_ctrl_n) begin
             {hold_steps,was_down,diagnostic_hold,clear_short,heartbeat_count,heartbeat,ready_pipe}<=0;
         end else begin
-            ready_pipe<={ready_pipe[0],pll_locked && ddr_init_done && cam_init_done};
+            ready_pipe<={ready_pipe[0],pll_locked && ddr_init_done && cam_init_done && hdmi_configured};
             was_down<=key3_down;
             clear_short<=was_down && !key3_down && !diagnostic_hold;
             if(!key3_down) begin hold_steps<=0; diagnostic_hold<=0; end
@@ -102,7 +102,7 @@ module board_hmi_ctrl #(
     assign {en_eth_tx_vout,en_osd_vout,en_dp_seam_vout}=controls[7:5];
     assign en_color_comp_vout=controls[4] && view_mode_vout!=`VIEW_LEFT && view_mode_vout!=`VIEW_RIGHT;
     assign {blend_mode_vout,view_mode_vout}=controls[3:0];
-    wire [7:0] diagnostic_led={eth_link_up,param_updated_led,cam_drop_err_r,cam_drop_err_l,
+    wire [7:0] diagnostic_led={hdmi_configured,param_updated_led,cam_drop_err_r,cam_drop_err_l,
                               cam_sync_ok,cam_init_done,ddr_init_done,pll_locked};
     wire rate_grade=out_fps_val>=60 || (out_fps_val>=25 && heartbeat);
     assign led=!ready_pipe[1] || diagnostic_hold ? diagnostic_led :

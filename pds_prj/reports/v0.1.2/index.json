@@ -1,0 +1,704 @@
+{
+  "archive_sha256": {
+    "board_run.zip": "e63aef9cda839939435e3ea0a932958b0c48af22fa489f0fd4054c7d0ab0189f",
+    "mes50hp_pds_project.zip": "d08bf5c3069c29bd27e00a6d8ff935b8ef2cf40ea3dd1a98fd605919e7dc6f22",
+    "native_clean.zip": "8cb7221118d762b60028e0ea21f3e177206e541095d3a1cb6fc1f5f238d3808d",
+    "native_rows480.zip": "2a653e128c570b16bd2b22b3907cdabca41cabd1e49e4569c4fd9943ae9bb5bc",
+    "regression.zip": "b18119998104ac30a8e62e06de264c5c69a33171fa56e41e3bb0bcb2b06de43c"
+  },
+  "archived_bitstream": "board_run.zip!production/engineering/mes50hp_board_top.sbit",
+  "date": "2026-11-24",
+  "formal_bitstream": "pds_prj/reports/board/ddr_routed/production/engineering/mes50hp_board_top.sbit",
+  "pds": {
+    "bitstream_bytes": 2101696,
+    "board_entry": {
+      "argv": [
+        "powershell.exe",
+        "-NoProfile",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-File",
+        "pds_prj/run_implementation.ps1",
+        "-Scope",
+        "board",
+        "-PdsBin",
+        "C:/Library/PDS_2021.4-SP1.2-win64/PDS_2021.4-SP1.2-win64/PDS_2021.4-SP1.2/bin",
+        "-Python",
+        "C:/Users/YUAN/AppData/Local/Python/pythoncore-3.14-64/python.exe",
+        "-EvidenceDir",
+        "C:\\Users\\YUAN\\AppData\\Local\\Temp\\mes_v012_qg0523mb\\selected"
+      ],
+      "returncode": 2,
+      "seconds": 767.71
+    },
+    "checked_io_edges": 228,
+    "clock_performance": {
+      "cam_l_pclk": {
+        "estimated_mhz": 61.418,
+        "estimated_period_ns": 16.282,
+        "matching_setup_corners": [
+          "Slow"
+        ],
+        "period_ns": 20.0,
+        "requested_mhz": 50.0,
+        "slack_ns": 1.859
+      },
+      "cam_r_pclk": {
+        "estimated_mhz": 65.462,
+        "estimated_period_ns": 15.276,
+        "matching_setup_corners": [
+          "Slow"
+        ],
+        "period_ns": 20.0,
+        "requested_mhz": 50.0,
+        "slack_ns": 2.362
+      },
+      "clk_50m": {
+        "estimated_mhz": 198.413,
+        "estimated_period_ns": 5.04,
+        "matching_setup_corners": [
+          "Slow"
+        ],
+        "period_ns": 20.0,
+        "requested_mhz": 50.0,
+        "slack_ns": 14.96
+      },
+      "clk_ctrl": {
+        "estimated_mhz": 98.951,
+        "estimated_period_ns": 10.106,
+        "matching_setup_corners": [
+          "Slow"
+        ],
+        "period_ns": 20.0,
+        "requested_mhz": 50.0,
+        "slack_ns": 9.894
+      },
+      "clk_ddr_ui": {
+        "estimated_mhz": 105.742,
+        "estimated_period_ns": 9.457,
+        "matching_setup_corners": [
+          "Slow"
+        ],
+        "period_ns": 10.0,
+        "requested_mhz": 100.0,
+        "slack_ns": 0.543
+      },
+      "clk_eth_tx": {
+        "estimated_mhz": 135.593,
+        "estimated_period_ns": 7.375,
+        "matching_setup_corners": [
+          "Slow"
+        ],
+        "period_ns": 8.0,
+        "requested_mhz": 125.0,
+        "slack_ns": 0.625
+      },
+      "clk_vout": {
+        "estimated_mhz": 60.616,
+        "estimated_period_ns": 16.497,
+        "matching_setup_corners": [
+          "Slow"
+        ],
+        "period_ns": 20.325,
+        "requested_mhz": 49.2,
+        "slack_ns": 3.828
+      },
+      "ddr_ioclk0": {
+        "estimated_mhz": 1237.624,
+        "estimated_period_ns": 0.808,
+        "matching_setup_corners": [
+          "Slow"
+        ],
+        "period_ns": 2.5,
+        "requested_mhz": 400.0,
+        "slack_ns": 1.692
+      },
+      "ddr_ioclk1": {
+        "estimated_mhz": 1237.624,
+        "estimated_period_ns": 0.808,
+        "matching_setup_corners": [
+          "Slow"
+        ],
+        "period_ns": 2.5,
+        "requested_mhz": 400.0,
+        "slack_ns": 1.692
+      }
+    },
+    "ddr_resets": {
+      "ddc": {
+        "checks": 160,
+        "corners": {
+          "Fast_Recovery": 119,
+          "Fast_Removal": 333,
+          "Slow_Recovery": 105,
+          "Slow_Removal": 88
+        },
+        "sites": 8
+      },
+      "iserdes": {
+        "checks": 128,
+        "corners": {
+          "Fast_Recovery": 2506,
+          "Fast_Removal": 6583,
+          "Slow_Recovery": 4040,
+          "Slow_Removal": 4609
+        },
+        "sites": 32
+      }
+    },
+    "ddr_ui": {
+      "Fast_Hold": {
+        "endpoints": 16820,
+        "failing": 0,
+        "slack_ns": 0.108
+      },
+      "Fast_Recovery": {
+        "endpoints": 4329,
+        "failing": 0,
+        "slack_ns": 3.435
+      },
+      "Fast_Removal": {
+        "endpoints": 4329,
+        "failing": 0,
+        "slack_ns": 0.495
+      },
+      "Fast_Setup": {
+        "endpoints": 16820,
+        "failing": 0,
+        "slack_ns": 3.105
+      },
+      "Slow_Hold": {
+        "endpoints": 16820,
+        "failing": 0,
+        "slack_ns": 0.137
+      },
+      "Slow_Recovery": {
+        "endpoints": 4329,
+        "failing": 0,
+        "slack_ns": 2.932
+      },
+      "Slow_Removal": {
+        "endpoints": 4329,
+        "failing": 0,
+        "slack_ns": 0.664
+      },
+      "Slow_Setup": {
+        "endpoints": 16820,
+        "failing": 0,
+        "slack_ns": 0.543
+      }
+    },
+    "ddr_ui_to_50": {
+      "Fast_Hold": {
+        "endpoints": 44,
+        "failing": 0,
+        "slack_ns": 4.093
+      },
+      "Fast_Setup": {
+        "endpoints": 44,
+        "failing": 0,
+        "slack_ns": 3.798
+      },
+      "Slow_Hold": {
+        "endpoints": 44,
+        "failing": 0,
+        "slack_ns": 6.28
+      },
+      "Slow_Setup": {
+        "endpoints": 44,
+        "failing": 0,
+        "slack_ns": 0.674
+      }
+    },
+    "declared_clocks": 15,
+    "distinct_missing_ports": 99,
+    "gplace_seed": 58,
+    "gray": {
+      "fast": {
+        "bits": 94,
+        "bundles": 10,
+        "worst_delay_ps": 878,
+        "worst_spread_ps": 452
+      },
+      "slow": {
+        "bits": 94,
+        "bundles": 10,
+        "worst_delay_ps": 1355,
+        "worst_spread_ps": 690
+      }
+    },
+    "io_domains": {
+      "DVP_l": {
+        "bits": 10,
+        "common_from_ns": -5.988,
+        "common_to_ns": 10.1,
+        "hold_failing_bits": 0,
+        "hold_ns": 0.988,
+        "setup_failing_bits": 0,
+        "setup_ns": 1.1
+      },
+      "DVP_r": {
+        "bits": 10,
+        "common_from_ns": -5.206,
+        "common_to_ns": 10.564,
+        "hold_failing_bits": 0,
+        "hold_ns": 0.206,
+        "setup_failing_bits": 0,
+        "setup_ns": 1.564
+      },
+      "HDMI": {
+        "bits": 27,
+        "common_from_ns": -9.78,
+        "common_to_ns": 6.126,
+        "hold_failing_bits": 0,
+        "hold_ns": 9.78,
+        "setup_failing_bits": 0,
+        "setup_ns": 6.126
+      },
+      "RGMII": {
+        "bits": 5,
+        "common_from_ns": 0.405,
+        "common_to_ns": -0.394,
+        "hold_failing_bits": 5,
+        "hold_ns": -0.405,
+        "setup_failing_bits": 5,
+        "setup_ns": -0.394
+      }
+    },
+    "missing_external_delay_counts": {
+      "both": 43,
+      "input": 52,
+      "output": 90
+    },
+    "mpw": {
+      "Fast": {
+        "checked_endpoints": 15451,
+        "clock": "ddr_ioclk0",
+        "failing_endpoints": 0,
+        "slack_ns": 0.568
+      },
+      "Slow": {
+        "checked_endpoints": 15451,
+        "clock": "ddr_ioclk0",
+        "failing_endpoints": 0,
+        "slack_ns": 0.397
+      }
+    },
+    "non_rgmii": {
+      "Fast_Hold": {
+        "capture": "clk_ddr_ui",
+        "failing_endpoint_pairs": 0,
+        "launch": "clk_ddr_ui",
+        "slack_ns": 0.108
+      },
+      "Fast_Recovery": {
+        "capture": "ddr_ioclk2",
+        "failing_endpoint_pairs": 0,
+        "launch": "clk_50m",
+        "slack_ns": 0.119
+      },
+      "Fast_Removal": {
+        "capture": "ddr_ioclk0",
+        "failing_endpoint_pairs": 0,
+        "launch": "clk_50m",
+        "slack_ns": 0.333
+      },
+      "Fast_Setup": {
+        "capture": "cam_l_pclk",
+        "failing_endpoint_pairs": 0,
+        "launch": "cam_l_pclk",
+        "slack_ns": 1.1
+      },
+      "Slow_Hold": {
+        "capture": "clk_ddr_ui",
+        "failing_endpoint_pairs": 0,
+        "launch": "clk_ddr_ui",
+        "slack_ns": 0.137
+      },
+      "Slow_Recovery": {
+        "capture": "ddr_ioclk2",
+        "failing_endpoint_pairs": 0,
+        "launch": "clk_50m",
+        "slack_ns": 0.105
+      },
+      "Slow_Removal": {
+        "capture": "ddr_ioclk0",
+        "failing_endpoint_pairs": 0,
+        "launch": "clk_50m",
+        "slack_ns": 0.088
+      },
+      "Slow_Setup": {
+        "capture": "clk_ddr_ui",
+        "failing_endpoint_pairs": 0,
+        "launch": "clk_ddr_ui",
+        "slack_ns": 0.543
+      }
+    },
+    "passing_io_edges": 188,
+    "physical_io_bits": 52,
+    "pin_matches": 156,
+    "ram": {
+      "dp_primitives_per_memory": {
+        "cell_energy": {
+          "GTP_DRM9K": 1
+        },
+        "cost": {
+          "GTP_RAM32X1DP": 72
+        },
+        "cost_1": {
+          "GTP_RAM32X1DP": 72
+        },
+        "predecessor": {
+          "GTP_DRM18K": 4
+        },
+        "seam": {
+          "GTP_DRM9K": 1
+        },
+        "upper": {
+          "GTP_DRM9K": 1
+        }
+      },
+      "strip_drm18k_per_eye": {
+        "l": 20,
+        "r": 20
+      }
+    },
+    "routed_sha256": "4cc12a681fb72430a338f42defec58ee705bb5888780521af0f7695e4a1bfd2a",
+    "sbit_sha256": "106B8DD3B3208C955A890D1A9051F1019B42AE8CE4D9900F5A69C32BF31C9A97",
+    "scope": "mes50hp_board_top",
+    "shared_pll_dedicated_route": true,
+    "summary_status": "Some Constraints Violated.",
+    "timing_met": false,
+    "tool": "Fabric Compiler (version 2021.4-SP1.2 <build 96435>)",
+    "unused_clock": [
+      "clk_eth_tx90"
+    ],
+    "utilization": {
+      "APM": 43.5,
+      "DRM": 60.5,
+      "FF": 15619,
+      "IO": 156.0,
+      "LUT": 16713,
+      "PLL": 4.0
+    },
+    "whole": {
+      "Fast_Hold": {
+        "capture": "rgmii_txc",
+        "failing_endpoint_pairs": 5,
+        "launch": "clk_eth_tx",
+        "slack_ns": -0.232
+      },
+      "Fast_Recovery": {
+        "capture": "ddr_ioclk2",
+        "failing_endpoint_pairs": 0,
+        "launch": "clk_50m",
+        "slack_ns": 0.119
+      },
+      "Fast_Removal": {
+        "capture": "ddr_ioclk0",
+        "failing_endpoint_pairs": 0,
+        "launch": "clk_50m",
+        "slack_ns": 0.333
+      },
+      "Fast_Setup": {
+        "capture": "rgmii_txc",
+        "failing_endpoint_pairs": 5,
+        "launch": "clk_eth_tx",
+        "slack_ns": -0.255
+      },
+      "Slow_Hold": {
+        "capture": "rgmii_txc",
+        "failing_endpoint_pairs": 5,
+        "launch": "clk_eth_tx",
+        "slack_ns": -0.405
+      },
+      "Slow_Recovery": {
+        "capture": "ddr_ioclk2",
+        "failing_endpoint_pairs": 0,
+        "launch": "clk_50m",
+        "slack_ns": 0.105
+      },
+      "Slow_Removal": {
+        "capture": "ddr_ioclk0",
+        "failing_endpoint_pairs": 0,
+        "launch": "clk_50m",
+        "slack_ns": 0.088
+      },
+      "Slow_Setup": {
+        "capture": "rgmii_txc",
+        "failing_endpoint_pairs": 5,
+        "launch": "clk_eth_tx",
+        "slack_ns": -0.394
+      }
+    }
+  },
+  "pds_source": {
+    "actual_place_route_seed": 58,
+    "board_header_sha256": "d9f91776dc31590e9e6df90d35e0e810ab1abc3e36d2137ad5df118cb1dcd31e",
+    "changed_vs_v011": [
+      "pds_prj/mes50hp_stitch.pds",
+      "rtl/blend/alpha_blender.v",
+      "rtl/board/mes50hp_board_top.v",
+      "rtl/capture/cam_sync_mon.v",
+      "rtl/capture/dvp_rx_channel.v",
+      "rtl/capture/sccb_dual_master.v",
+      "rtl/display/board_hmi_ctrl.v",
+      "rtl/display/osd_overlay.v",
+      "rtl/top_dual_stitch.v"
+    ],
+    "frozen": {
+      "pds_prj/constraints/mes50hp_pins.fdc": "34834839e2b85c14ad36c0ab72a999878e004e0c514d52d049d43fa1c6cf8366",
+      "pds_prj/reports/board_pin_audit.csv": "60753450dcd4cc215f0676d3e53699aa0a611a5b658bf84e0e438a2d9505228c",
+      "rtl/include/stitch_params.vh": "1354aad816671e68fac372130de833d86a299b002e10002d6962cbed7b5d0fb6"
+    },
+    "functional_implementation_inputs_matched": 96,
+    "independent_trial_matching_fields": [
+      "corners",
+      "same_clock",
+      "excluding_rgmii_output",
+      "utilization",
+      "minimum_pulse_width",
+      "video_ram_inference",
+      "clock_performance"
+    ],
+    "release_project_count": 97
+  },
+  "predecessor_commit": "29be8c617706221b430cd19d9b63adf00a8a2bf6",
+  "predecessor_sbit_sha256": "d465c15ce1864e003207c500bf9dc258e0494e0045b8b4be1dfb1dd7c795b780",
+  "predecessor_tag": "v0.1.1",
+  "simulation": {
+    "accepted_boundary": 10810,
+    "bringup_cases": 15,
+    "checksums": {
+      "view0.png": "a531411b225124fbe8136e1bc5881c45404709565c3b60804b704e0744ff6cb0",
+      "view0_osd.png": "385aab239999f9b6f010264eaf23bf3525fa9e590f2be05046bc0e5db8556c28",
+      "view1.png": "c6ea0e590d06c697046719d2d707065411ade6a0cdf9b11f9c5a73b27906cb80",
+      "view2.png": "08add738d9837cccd2230b10cdaba1c59ac87ca0f99a5c1b58d51a61d1a669f2",
+      "view3.png": "bb6aa5c7dc899dff3ae89f5f7380df4c43ea7f1ef48cbac501f7d6e8bb94bd35"
+    },
+    "clean_view": {
+      "10": {
+        "DP_glyph": "1",
+        "FCS_verified": 160,
+        "UDP_frames": 2,
+        "glyph_white": 20
+      },
+      "14": {
+        "DP_glyph": "0",
+        "FCS_verified": 160,
+        "UDP_frames": 2,
+        "glyph_white": 38
+      },
+      "5": {
+        "DP_glyph": "0",
+        "FCS_verified": 160,
+        "UDP": [
+          {
+            "changed": 0,
+            "frame_id": 9,
+            "pixels": 10880,
+            "stamp": 17
+          },
+          {
+            "changed": 0,
+            "frame_id": 11,
+            "pixels": 10880,
+            "stamp": 22
+          }
+        ],
+        "UDP_frames": 2,
+        "glyph_white": 38,
+        "hdmi_clean_pixels": 10880
+      },
+      "6": {
+        "DP_glyph": "0",
+        "FCS_verified": 160,
+        "UDP": [
+          {
+            "changed": 0,
+            "frame_id": 9,
+            "pixels": 10880,
+            "stamp": 17
+          },
+          {
+            "changed": 0,
+            "frame_id": 11,
+            "pixels": 10880,
+            "stamp": 22
+          }
+        ],
+        "UDP_frames": 2,
+        "glyph_white": 38,
+        "hdmi_clean_pixels": 10880
+      },
+      "7": {
+        "DP_glyph": "0",
+        "FCS_verified": 160,
+        "UDP": [
+          {
+            "changed": 0,
+            "frame_id": 9,
+            "pixels": 10880,
+            "stamp": 17
+          },
+          {
+            "changed": 0,
+            "frame_id": 11,
+            "pixels": 10880,
+            "stamp": 22
+          }
+        ],
+        "UDP_frames": 2,
+        "glyph_white": 38,
+        "hdmi_clean_pixels": 10880
+      },
+      "8": {
+        "DP_glyph": "0",
+        "FCS_verified": 160,
+        "UDP": [
+          {
+            "changed": 0,
+            "frame_id": 9,
+            "pixels": 10880,
+            "stamp": 17
+          },
+          {
+            "changed": 0,
+            "frame_id": 11,
+            "pixels": 10880,
+            "stamp": 22
+          }
+        ],
+        "UDP_frames": 2,
+        "glyph_white": 38,
+        "hdmi_clean_pixels": 10880
+      },
+      "9": {
+        "DP_glyph": "0",
+        "FCS_verified": 160,
+        "UDP_frames": 2,
+        "glyph_white": 38
+      }
+    },
+    "faults_expected_to_fail": [
+      "warp_mutation",
+      "blend_mutation",
+      "uart_mutation",
+      "redisplay_mutation",
+      "stall10811"
+    ],
+    "host_and_calibration": {
+      "calibration": {
+        "identity": {
+          "CLI": "Overlap 0..639 uses wide feathering. Select --clamp-dp-window for a centered 256-pixel DP window.\r\ncalibration corners=35 max_row_error=0.0000px overlap=0..639",
+          "inliers": 35,
+          "left": {
+            "exceeding_output_rows": 0,
+            "output_row": 478,
+            "rows_including_neighbor": 2,
+            "v0_span": 0
+          },
+          "max_residual_px": 0.0,
+          "returncode": 0,
+          "right": {
+            "exceeding_output_rows": 0,
+            "output_row": 478,
+            "rows_including_neighbor": 2,
+            "v0_span": 0
+          }
+        },
+        "tilt": {
+          "CLI": "WARNING: right exceeds the 32-row cache on 474 output rows; row 29 needs 59 source rows (max_row_v_span=57).\r\nOverlap 0..639 uses wide feathering. Select --clamp-dp-window for a centered 256-pixel DP window.\r\ncalibration corners=35 max_row_error=0.1113px overlap=0..639",
+          "inliers": 35,
+          "left": {
+            "exceeding_output_rows": 0,
+            "output_row": 478,
+            "rows_including_neighbor": 2,
+            "v0_span": 0
+          },
+          "max_residual_px": 0.1113433837890625,
+          "returncode": 0,
+          "right": {
+            "exceeding_output_rows": 474,
+            "output_row": 450,
+            "rows_including_neighbor": 59,
+            "v0_span": 57
+          }
+        }
+      },
+      "preview": {
+        "files": [
+          "frame-00042-1795515172511844000.png",
+          "frame-00042-1795515172557895800.png"
+        ],
+        "injected": [
+          "Z",
+          "S",
+          "s",
+          "z",
+          "q"
+        ],
+        "raw_center_shape": [
+          480,
+          640,
+          3
+        ],
+        "received_pixels": 491520,
+        "stdout": "Listening on UDP 6102. Ctrl+C exits. Esc exits. S saves the 640x480 center, Z toggles seam zoom, R restarts statistics.\nSaved frame-00042-1795515172511844000.png\nSaved frame-00042-1795515172557895800.png\nFinal complete_frames=1 missing_frames=0 partial_frames=0 unique_halves=960 missing_halves=0 duplicates=0 late_halves=0 discontinuities=0 edge_missing_halves=0 interior_missing_halves=0\n",
+        "windows": [
+          [
+            "receive",
+            "Panorama | blind-zone motion",
+            [
+              480,
+              1024,
+              3
+            ]
+          ],
+          [
+            "Z",
+            "Seam",
+            [
+              400,
+              480,
+              3
+            ]
+          ]
+        ]
+      }
+    },
+    "primary": [
+      "STATIC PASS rtl=21 runtime_divmod=0 ddr_ref=clk_50m ddr_pads=15 root=mes50hp_board_top artifacts=0",
+      "STRESS stall=0 fifo_start=1,22 fifo_max=8,67 overflow=0,0 rejected=0 accepted=3 cache_miss=0,0 stamp_errors=0 HDMI_pixels=1474560 UDP_packets=1920 UDP_frames=2 native_write=8626 native_read=8640",
+      "NATIVE period=0 measured_ui=4220864 blocked_ui=0 write_beats32B=98096 read_beats32B=96621",
+      "DVP_HDMI samples_l=1437 samples_r=1437 min_l_ns=30484091 max_l_ns=33723864 min_r_ns=30480968 max_r_ns=33720740 hdmi_period_ns=16640652",
+      "HDMI_RATE_CHECK stall=0 rejected=0 same_stamp=0 changed_stamp=2 extra_new=0",
+      "DDR_WINDOW cap_at_ddr_close=59 cap_ticks=49932608 pair=60 out=60",
+      "FRAME_RATE committed=118 pair_pulses=118 distinct_display=118 out_pulses=118 repeated_old=0 window_cycles=50000000 windows=2 peak_pair=60 peak_out=60",
+      "CAP_WINDOW pin_left=60 pin_right=60 cap=60 LED=63 changed=116 torn=0 unmatched=0",
+      "ONE_SECOND ctrl_ticks=50000000 cap=60 pair=60 out=60 HDMI_stamp_changes=116 repeated=0 UDP_frames=58 LED=63",
+      "tb_production_stress PASS",
+      "STATIC PASS rtl=21 runtime_divmod=0 ddr_ref=clk_50m ddr_pads=15 root=mes50hp_board_top artifacts=0"
+    ],
+    "source_and_commands": "regression.zip!results.json",
+    "standalone_native_dq": [
+      "native_clean.zip",
+      "native_rows480.zip"
+    ],
+    "testbenches": 9,
+    "vsync_full_vga": {
+      "EOF_per_polarity": 1,
+      "input_bytes": 614400,
+      "pixels_high": 307200,
+      "pixels_low": 307200
+    }
+  },
+  "validation_boundary": [
+    "RGMII source model: 5 TX outputs, 40 negative edge/corner checks",
+    "OV5640 PLL lock, HREF/VSYNC board levels and PCLK need physical confirmation",
+    "MS7210 acknowledged all writes in simulation; actual panel/connector/cable await measurement",
+    "DDR hot reset tRFC and sustained operation await hardware verification",
+    "Receiver delay straps, board trace skew and loss at gigabit line rate need hardware measurement"
+  ],
+  "version": "v0.1.2"
+}

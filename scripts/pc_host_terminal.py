@@ -1,4 +1,4 @@
-"""Receive UDP 6102 half-lines. Space freezes, Z inspects the seam, U sends calibration."""
+"""Receive UDP 6102 half-lines. Space freezes, Z inspects the seam, S saves a centered calibration PNG, U sends calibration."""
 import argparse
 import binascii
 import socket
@@ -233,6 +233,24 @@ def seam_panel(frame, pos):
     return np.vstack((crop,plot))
 
 
+def save_capture(frame, frame_id, directory):
+    """Save the unmarked center crop of the displayed complete or frozen frame."""
+    import cv2
+    height, width = frame.shape[:2]
+    if height != 480 or width < 640:
+        raise ValueError(f"Cannot extract a 640x480 camera view from {width}x{height}")
+    first = (width - 640) // 2
+    ok, encoded = cv2.imencode(".png", frame[:, first:first+640])
+    if not ok:
+        raise OSError("PNG encoder failed")
+    directory = Path(directory)
+    directory.mkdir(parents=True, exist_ok=True)
+    path = directory / f"frame-{frame_id:05d}-{time.time_ns()}.png"
+    with path.open("xb") as output:
+        output.write(encoded.tobytes())
+    return path
+
+
 def preview(args):
     if not args.stats_only:
         import cv2
@@ -243,7 +261,7 @@ def preview(args):
         # One BGR triplet per RGB565 code, shared across the whole capture.
         palette = expand565(np.arange(65536, dtype=np.uint16)).astype(np.uint8)[:, ::-1].copy()
     rx=FrameReceiver(frame_step=args.frame_step,assemble=not args.stats_only)
-    last=current=previous=None
+    last=current=current_id=previous=None
     frozen=zoom=False
     next_ui=0.0
     start=time.monotonic()
@@ -253,7 +271,7 @@ def preview(args):
             sock.setsockopt(socket.SOL_SOCKET,socket.SO_RCVBUF,4<<20)
             sock.bind((args.bind,6102))
             sock.settimeout(0.03)
-            print("Listening on UDP 6102. Ctrl+C exits. Preview: Esc exits, R starts a new measurement interval.",flush=True)
+            print("Listening on UDP 6102. Ctrl+C exits. Esc exits. S saves the 640x480 center, Z toggles seam zoom, R restarts statistics.",flush=True)
             while not args.seconds or time.monotonic()-start < args.seconds:
                 result=None
                 try:
@@ -274,7 +292,7 @@ def preview(args):
                     bgr=palette[image]
                     gray=cv2.cvtColor(bgr,cv2.COLOR_BGR2GRAY)
                     if not frozen:
-                        current=bgr
+                        current, current_id=bgr, fid
                         marked=current.copy()
                         if previous is not None:
                             change=cv2.threshold(cv2.absdiff(gray,previous),25,255,cv2.THRESH_BINARY)[1]
@@ -297,9 +315,15 @@ def preview(args):
                         rx.finish()
                         print("Previous interval:",rx.summary(),flush=True)
                         rx=FrameReceiver(frame_step=args.frame_step)
-                        last=previous=None
+                        last=current=current_id=previous=None
                     if key==32: frozen=not frozen
-                    if key==ord("z") and current is not None:
+                    if key in (ord("s"), ord("S")) and current is not None:
+                        try:
+                            path = save_capture(current, current_id, getattr(args, "capture_dir", "."))
+                            print(f"Saved {path}", flush=True)
+                        except (OSError, ValueError, cv2.error) as exc:
+                            print(f"Could not save frame {current_id}: {exc}", flush=True)
+                    if key in (ord("z"), ord("Z")) and current is not None:
                         zoom=not zoom
                         if zoom: cv2.imshow("Seam",seam_panel(current,args.seam))
                         else: cv2.destroyWindow("Seam")
@@ -322,6 +346,7 @@ def main():
     p.add_argument("--port",help="Serial port for calibration update")
     p.add_argument("--params")
     p.add_argument("--seam",type=int,default=512)
+    p.add_argument("--capture-dir", type=Path, default=Path("."), help="Directory for S-key lossless camera crops")
     p.add_argument("--stats-only", action="store_true", help="Count received half-lines without opening a window")
     p.add_argument("--seconds", type=float, default=0, help="Measurement duration; 0 runs until stopped")
     p.add_argument("--frame-step", type=int, choices=(1,2), default=2, help="FPGA frame divider (production: 2)")

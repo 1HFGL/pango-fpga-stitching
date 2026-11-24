@@ -12,10 +12,10 @@ module tb_dvp_sync_mon;
     wire [7:0] lines,fps;
     wire blank_done;
     check_vblank_skew blank_cases(blank_done);
-    dvp_rx_channel #(4,3,8) left(pc,rst,init_done,vs[0],href[0],dl,valid[0],pl,xl,yl,sof[0],eof[0],drop[0]);
-    dvp_rx_channel #(4,3,8) right(pc,rst,init_done,vs[1],href[1],dr,valid[1],pr,xr,yr,sof[1],eof[1],drop[1]);
+    dvp_rx_channel #(4,3,8) left(pc,rst,init_done,vs[0],href[0],dl,valid[0],pl,xl,yl,sof[0],eof[0],drop[0],);
+    dvp_rx_channel #(4,3,8) right(pc,rst,init_done,vs[1],href[1],dr,valid[1],pr,xr,yr,sof[1],eof[1],drop[1],);
     cam_sync_mon #(512) monitor(cc,rst,clear,vs[0],href[0],vs[1],href[1],drop[0],drop[1],
-                              ok,lines,fps,latch_err[0],latch_err[1]);
+                              ok,lines,fps,latch_err[0],latch_err[1],init_done);
     integer n=0,lcount=0,rcount=0,ls=0,rs=0,le=0,re=0;
     integer x,y,k;
     reg [15:0] a,b;
@@ -113,7 +113,7 @@ module check_vblank_skew(output reg done);
     cam_sync_mon monitor(.clk_ctrl(clk),.rst_ctrl_n(rst),.clr_err_pulse(1'b0),
         .cam_l_vsync(vs[0]),.cam_r_vsync(vs[1]),.cam_l_href(href[0]),.cam_r_href(href[1]),
         .rx_drop_err_l(1'b0),.rx_drop_err_r(1'b0),.cam_sync_ok(ok),.cam_sync_line_err(lines),
-        .cam_fps_val(),.cam_drop_err_l(),.cam_drop_err_r());
+        .cam_init_done(1'b1),.cam_fps_val(),.cam_drop_err_l(),.cam_drop_err_r());
     time left_vs,right_vs,elapsed;
     integer href_edges=0;
     always @(posedge vs[0]) left_vs=$time;

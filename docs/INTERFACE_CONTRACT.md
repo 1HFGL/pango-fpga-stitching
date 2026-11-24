@@ -108,12 +108,14 @@ MES50HP 的 KEY1、KEY2、KEY3 依次切换视图、融合方式和清错，KEY4
 |---|---|---|
 | `ddr_init_done` | 1 | DDR3 初始化校准完成（高有效） |
 | `cam_init_done` | 1 | 双路 OV5640 并行 I2C 配置完成（高有效） |
-| `cam_sync_ok` | 1 | 左右行同步偏差 `<= 1` 行且帧号一致时为 `1` |
-| `cam_sync_line_err` | 8 | 实时测量的左右 VSYNC 行差（像素行数） |
+| `cam_sync_ok` | 1 | 初始化后的双目帧起点相差 `<= 1` 行且相对计数一致时为 `1`。KEY3 短按后从下一对合格帧重建基准 |
+| `cam_sync_line_err` | 8 | 在各自 PCLK 域按 HREF 识别 VSYNC 空闲极性，再在控制域测量两个帧起点的行差 |
 | `cam_fps_val` | 8 | 每秒左目 VSYNC 数，送核心数码管接口和顶栏 CAP |
 | `pair_commit` / `disp_new_frame` | 1 / 1 | 控制域单拍脉冲，分别对应成功发布到 latest_bank 的帧对、显示页实际采纳的新提交代次 |
 | `pair_fps_val` / `out_fps_val` | 8 / 8 | 每 ONE_SEC_CYC 个控制时钟发布前一窗口的 PAIR / OUT，终拍事件计入本窗口，各计数饱和于 255 |
 | `cam_drop_err_l` / `cam_drop_err_r` | 1 / 1 | 左/右丢帧或像素数不完整锁存告警。KEY3 经消抖后短按释放清零，长按查看诊断 |
+
+板顶的 `hdmi_configured` 在 49 笔 MS7210 配置写全部获 ACK 后置位，控制域诊断页通过 LED8 输出。底栏 DP 接收与融合像素同拍的实际窄带选择，其显示值记录当前有效全景区内是否使用过 DP。
 
 帧存 UI 域为两种事件各翻转一位，每位分别经控制域两级寄存器同步并与本地前值比较。源事件间隔至少一个实际采集帧或显示周期，远大于两个控制时钟。写入快于显示时，多个提交可以合并为一次显示更新；同一代次重复扫描保持 OUT 计数。两个时钟域由同一系统复位异步置位、分别同步释放。
 
@@ -125,7 +127,7 @@ MES50HP 的 KEY1、KEY2、KEY3 依次切换视图、融合方式和清错，KEY4
 |---|---|---|---|
 | `en_eth_tx_vout` | Input | 1 | 来自 `board_hmi_ctrl` (`sw[3]`) 的上传使能 |
 | `osd_vsync` / `osd_hsync` / `osd_de` | Input | 1 / 1 / 1 | 经过 OSD 叠加后的视频同步信号（仅采样不反压） |
-| `osd_rgb` | Input | 24 | 经过 OSD 叠加后的 RGB888 像素流 |
+| `osd_rgb` | Input | 24 | 与扫描时序同拍的 RGB888。左右原图模式在全景区输出对应眼图，前后栏保留状态文字；全景与调试模式按 KEY7 叠加导引图形。UDP 只取中间 480 行 |
 | `eth_link_up` | Output | 1 | 本地发送器完成 PHY 复位的就绪状态，回送 OSD 和 LED。物理协商状态需通过 PHY 或接收机确认 |
 
 ---

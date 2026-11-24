@@ -65,6 +65,7 @@ module top_dual_stitch #(
     output wire        eth_txc,
     output wire        eth_tx_ctl,
     output wire [3:0]  eth_txd,
+    input wire hdmi_configured,
     input wire phy_pll_reset,phy_ioclk_gate,
     output wire shared_ioclk,shared_locked,
     input wire clk_ddr_ui_in,ddr_calibrated,
@@ -117,6 +118,7 @@ module top_dual_stitch #(
     //--------------------------------------------------------------------------
     // 2. 成员 A: 采集通道与 DDR3 三缓冲 <-> 成员 B 行预取总线
     //--------------------------------------------------------------------------
+    wire        frame_vsync_l,frame_vsync_r;
     wire        rx_l_pix_valid;
     wire [15:0] rx_l_pix_rgb565;
     wire [9:0]  rx_l_pix_col;
@@ -239,7 +241,7 @@ module top_dual_stitch #(
     wire [10:0] blend_pano_x;
     wire [9:0]  blend_pano_y;
     wire [23:0] blend_rgb, blend_l_rgb, blend_r_rgb;
-    wire        blend_valid_mask, blend_on_seam;
+    wire        blend_valid_mask, blend_on_seam, blend_dp_used;
 
     wire        osd_vsync, osd_hsync, osd_de;
     wire [23:0] osd_rgb, osd_l_rgb, osd_r_rgb;
@@ -301,6 +303,7 @@ module top_dual_stitch #(
         .rx_pix_row     (rx_l_pix_row),
         .rx_frame_sof   (rx_l_frame_sof),
         .rx_frame_eof   (rx_l_frame_eof),
+        .frame_vsync    (frame_vsync_l),
         .rx_drop_err    (rx_l_drop_err)
     );
 
@@ -321,6 +324,7 @@ module top_dual_stitch #(
         .rx_pix_row     (rx_r_pix_row),
         .rx_frame_sof   (rx_r_frame_sof),
         .rx_frame_eof   (rx_r_frame_eof),
+        .frame_vsync    (frame_vsync_r),
         .rx_drop_err    (rx_r_drop_err)
     );
 
@@ -330,9 +334,10 @@ module top_dual_stitch #(
         .clk_ctrl          (clk_ctrl),
         .rst_ctrl_n        (rst_ctrl_n),
         .clr_err_pulse     (clr_err_pulse_ctrl),
-        .cam_l_vsync       (cam_l_vsync),
+        .cam_init_done     (cam_init_done),
+        .cam_l_vsync       (frame_vsync_l),
         .cam_l_href        (cam_l_href),
-        .cam_r_vsync       (cam_r_vsync),
+        .cam_r_vsync       (frame_vsync_r),
         .cam_r_href        (cam_r_href),
         .rx_drop_err_l     (rx_l_drop_err),
         .rx_drop_err_r     (rx_r_drop_err),
@@ -738,6 +743,7 @@ module top_dual_stitch #(
         .blend_l_rgb      (blend_l_rgb),
         .blend_r_rgb      (blend_r_rgb),
         .blend_valid_mask (blend_valid_mask),
+        .blend_dp_used    (blend_dp_used),
         .blend_on_seam    (blend_on_seam)
     );
 
@@ -767,6 +773,7 @@ module top_dual_stitch #(
         .blend_l_rgb       (blend_l_rgb),
         .blend_r_rgb       (blend_r_rgb),
         .blend_valid_mask  (blend_valid_mask),
+        .blend_dp_used     (blend_dp_used),
         .blend_on_seam     (blend_on_seam),
         .osd_vsync         (osd_vsync),
         .osd_hsync         (osd_hsync),
@@ -814,7 +821,7 @@ module top_dual_stitch #(
         .cam_drop_err_l       (cam_drop_err_l),
         .cam_drop_err_r       (cam_drop_err_r),
         .param_updated_led    (param_updated_led),
-        .eth_link_up          (eth_link_up),
+        .hdmi_configured      (hdmi_configured),
         .cam_fps_val          (cam_fps_val),
         .cam_sync_line_err    (cam_sync_line_err),
         .view_mode_vout       (view_mode_vout),

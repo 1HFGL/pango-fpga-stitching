@@ -39,7 +39,8 @@ module alpha_blender (
     output reg  [23:0] blend_l_rgb,
     output reg  [23:0] blend_r_rgb,
     output wire        blend_valid_mask,
-    output wire        blend_on_seam
+    output wire        blend_on_seam,
+    output wire        blend_dp_used
 );
 
     wire [1:0] frame_blend;
@@ -124,7 +125,7 @@ module alpha_blender (
     wire [48:0] side_q;
     stitch_delay #(49,1) side_input(clk_vout,rst_vout_n,
         {eq_vsync,eq_hsync,eq_de,eq_x,eq_y,eq_in_pano,eq_pano_x,eq_pano_y},side_q);
-    stitch_delay #(51,2) control(clk_vout,rst_vout_n,
-        {lv1|rv1,ov1 && posn==(dp ? {1'b0,seam_x_cur} : center),side_q},
-        {blend_valid_mask,blend_on_seam,blend_vsync,blend_hsync,blend_de,blend_x,blend_y,blend_in_pano,blend_pano_x,blend_pano_y});
+    stitch_delay #(52,2) control(clk_vout,rst_vout_n,
+        {dp && ov1 && lv1 && rv1,lv1|rv1,ov1 && posn==(dp ? {1'b0,seam_x_cur} : center),side_q},
+        {blend_dp_used,blend_valid_mask,blend_on_seam,blend_vsync,blend_hsync,blend_de,blend_x,blend_y,blend_in_pano,blend_pano_x,blend_pano_y});
 endmodule
