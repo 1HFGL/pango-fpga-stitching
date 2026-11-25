@@ -1,6 +1,6 @@
 # 离线标定、定点仿真、刷参与千兆网监控脚本目录（成员 B 主导 / 对接全系统）
 
-四个工具共用工程的定点格式、UART 寄存器地址和 UDP 半行协议。[冻结接口契约](../docs/INTERFACE_CONTRACT.md)
+四个工具共用工程的定点格式、UART 寄存器地址和 UDP 半行协议。[冻结接口契约](../docs/接口契约与命名字典.md)
 
 1. **`calib_stereo_h.py`**（成员 B）
    - 读取双目同步拍摄的棋盘格/测试墙图像，用 OpenCV `findHomography(RANSAC)` 计算左/右图到统一全景投影面（`1024×480`）的逆矩阵 $H_L^{-1}, H_R^{-1}$ 与重叠区边界 `[ov_x_start, ov_x_end]`。
@@ -9,7 +9,7 @@
    - 严格复现 `warp_coord_gen`（Q12.4）+ `bilinear_interp`（4-bit 小数）+ `color_equalizer`（Q3.9）+ `alpha_blender`（Q0.8）的位精确定点运算。
    - 输出浮点 vs 定点最大像素误差、行对齐误差（目标 `<= 2px`）与接缝灰阶跳变统计（目标 `<= 5 灰阶`），直接供设计文档与 ModelSim Testbench 逐像素比对。
 3. **`uart_push_params.py`**（成员 B）
-   - 按 `INTERFACE_CONTRACT.md` 第 4 节的 8 字节协议（`[0xAA][0x55][REG_ID][DATA_3..0][XOR_CRC]`，115200bps）向盘古50 `calib_param_reg` 一键热更新 18 个系数与重叠边界，并写 `0xFF` 触发场消隐原子切换（赛场 1 秒免重编译改参）。
+   - 按 `接口契约与命名字典.md` 第 4 节的 8 字节协议（`[0xAA][0x55][REG_ID][DATA_3..0][XOR_CRC]`，115200bps）向盘古50 `calib_param_reg` 一键热更新 18 个系数与重叠边界，并写 `0xFF` 触发场消隐原子切换（赛场 1 秒免重编译改参）。
 4. **`pc_host_terminal.py`**（配合提高 5 与现场验收）
    - 监听千兆网 `UDP 6102` 端口，重组 `eth_udp_tx.v` 发来的半行分片图像（每包 512px = `1032B` 载荷），实现车载/安防全景宽屏实时预览与轻量目标盲区警示。
    - 内置答辩质检面板：一键冻帧放大接缝局部、绘制横截面 RGB 灰阶跳变曲线（实证 `<= 5 灰阶`）并联动调用 `uart_push_params.py` 刷参。
