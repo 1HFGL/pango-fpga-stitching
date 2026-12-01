@@ -364,7 +364,7 @@ module tb_full_system;
                             expected=lvalid && rvalid ? interpolate(l,r,weight) : lvalid ? l : rvalid ? r : `BG_FILL_RGB;
                             mark=marking(col,py);
                             if(mark==0 && expected!=before_gain) comp_pixels=comp_pixels+1;
-                            if(mark==2) begin expected=24'hff3838; box_pixels=box_pixels+1; end
+                            if(mark==2) begin expected=24'h38ed88; box_pixels=box_pixels+1; end
                             else if(mark==1) begin
                                 if(py>=380*CH/480) begin expected=24'hff3838; red_guides=red_guides+1; end
                                 else if(py>=270*CH/480) begin expected=24'hffce38; yellow_guides=yellow_guides+1; end

@@ -4,7 +4,9 @@
 
 module osd_overlay #(
     parameter [11:0] BOTTOM_Y=`UI_BOT_Y0,
-    parameter integer PANO_W=`DEF_PANO_W,PANO_H=`DEF_PANO_H
+    parameter integer PANO_W=`DEF_PANO_W,PANO_H=`DEF_PANO_H,
+    parameter [11:0] BLIND_THRESH=12'd112,
+    parameter integer BLIND_HOLD_FRAMES=16
 ) (
     input  wire        clk_ctrl,rst_ctrl_n,
     input  wire        clk_vout,
@@ -139,9 +141,129 @@ module osd_overlay #(
     stitch_bcd8 cap_digits(clk_vout,rst_vout_n,blend_vsync,cap_fps,cap_bcd);
     stitch_bcd8 sync_digits(clk_vout,rst_vout_n,blend_vsync,lines,lines_bcd);
     stitch_bcd8 diff_digits(clk_vout,rst_vout_n,blend_vsync,delta,delta_bcd);
+
+    localparam LAST_X=PANO_W-1;
+    localparam BOX_LEFT=24*PANO_W/1024, BOX_RIGHT=160*PANO_W/1024;
+    localparam BOX_TOP=156*PANO_H/480, BOX_BOTTOM=300*PANO_H/480;
+    localparam RIGHT_LEFT=LAST_X-BOX_RIGHT, RIGHT_RIGHT=LAST_X-BOX_LEFT;
+    localparam INNER_W=BOX_RIGHT-BOX_LEFT-1, INNER_H=BOX_BOTTOM-BOX_TOP-1;
+    localparam CELL_X1=BOX_LEFT+1+INNER_W/4, CELL_X2=BOX_LEFT+1+INNER_W/2;
+    localparam CELL_X3=BOX_LEFT+1+3*INNER_W/4;
+    localparam CELL_Y1=BOX_TOP+1+INNER_H/4, CELL_Y2=BOX_TOP+1+INNER_H/2;
+    localparam CELL_Y3=BOX_TOP+1+3*INNER_H/4;
+
+    function integer ceil_log2;
+        input integer value;
+        integer remaining;
+        begin
+            ceil_log2=0;
+            for(remaining=value-1;remaining>0;remaining=remaining>>1)
+                ceil_log2=ceil_log2+1;
+        end
+    endfunction
+    localparam MAX_CELL_AREA=((INNER_W+3)/4)*((INNER_H+3)/4);
+    localparam AREA_SHIFT=ceil_log2(MAX_CELL_AREA), SUM_BITS=AREA_SHIFT+8;
+    localparam SIG_SHIFT=AREA_SHIFT+3;
+    localparam [3:0] SIG_GAIN=MAX_CELL_AREA>0 ? (1<<SIG_SHIFT)/MAX_CELL_AREA : 8;
+    localparam HOLD_BITS=BLIND_HOLD_FRAMES<2 ? 1 : ceil_log2(BLIND_HOLD_FRAMES+1);
+
+    function [7:0] signature;
+        input [SUM_BITS-1:0] total;
+        reg [SUM_BITS+2:0] extended,scaled;
+        begin
+            extended={3'b0,total};
+            scaled=(extended<<3)+(SIG_GAIN[2] ? extended<<2 : 0)
+                                +(SIG_GAIN[1] ? extended<<1 : 0)
+                                +(SIG_GAIN[0] ? extended : 0);
+            signature=scaled[SIG_SHIFT+:8];
+        end
+    endfunction
+
+    wire [10:0] px=blend_pano_x;
+    wire [9:0] py=blend_pano_y;
+    wire blind_enabled=frame_osd && frame_view!=`VIEW_LEFT && frame_view!=`VIEW_RIGHT;
+    wire box_sample=blind_enabled && blend_de && blend_in_pano && !blend_vsync && py>BOX_TOP && py<BOX_BOTTOM;
+    wire sample_l=box_sample && px>BOX_LEFT && px<BOX_RIGHT;
+    wire sample_r=box_sample && px>RIGHT_LEFT && px<RIGHT_RIGHT;
+    wire [1:0] cell_row=py<CELL_Y1 ? 2'd0 : py<CELL_Y2 ? 2'd1 : py<CELL_Y3 ? 2'd2 : 2'd3;
+    wire [1:0] cell_col_l=px<CELL_X1 ? 2'd0 : px<CELL_X2 ? 2'd1 : px<CELL_X3 ? 2'd2 : 2'd3;
+    wire [1:0] cell_col_r=px>LAST_X-CELL_X1 ? 2'd0 : px>LAST_X-CELL_X2 ? 2'd1 : px>LAST_X-CELL_X3 ? 2'd2 : 2'd3;
+    wire [9:0] luma_sum={2'b0,blend_rgb[23:16]}+{1'b0,blend_rgb[15:8],1'b0}+{2'b0,blend_rgb[7:0]};
+    wire [7:0] y8=luma_sum[9:2];
+
+    reg [SUM_BITS-1:0] curr_l [0:15],curr_r [0:15];
+    reg [7:0] prev_sig_l [0:15],prev_sig_r [0:15];
+    reg have_prev,sampled,compare_busy;
+    reg [3:0] cell_idx;
+    reg [11:0] sad_l,sad_r;
+    reg [HOLD_BITS-1:0] hold_l,hold_r;
+    reg [2:0] blink_cnt;
+    wire alert_l=hold_l!=0,alert_r=hold_r!=0;
+    wire alert_blink=blink_cnt[2];
+    wire frame_blank=blend_vsync && !vs_d;
+    wire [3:0] bank_l=compare_busy ? cell_idx : {cell_row,cell_col_l};
+    wire [3:0] bank_r=compare_busy ? cell_idx : {cell_row,cell_col_r};
+    wire [SUM_BITS-1:0] sum_l=curr_l[bank_l],sum_r=curr_r[bank_r];
+    wire [7:0] sig_l=signature(sum_l),sig_r=signature(sum_r);
+    wire [7:0] old_l=prev_sig_l[cell_idx],old_r=prev_sig_r[cell_idx];
+    wire rising_l=sig_l>=old_l,rising_r=sig_r>=old_r;
+    wire [7:0] abs_l=(rising_l ? sig_l : old_l)-(rising_l ? old_l : sig_l);
+    wire [7:0] abs_r=(rising_r ? sig_r : old_r)-(rising_r ? old_r : sig_r);
+    wire [11:0] next_sad_l=sad_l+abs_l,next_sad_r=sad_r+abs_r;
+    wire [SUM_BITS-1:0] pixel_sum_l=sum_l+y8,pixel_sum_r=sum_r+y8;
+
+    genvar slot;
+    generate for(slot=0;slot<16;slot=slot+1) begin : blind_cells
+        always @(posedge clk_vout or negedge rst_vout_n) begin
+            if(!rst_vout_n) begin
+                curr_l[slot]<=0; curr_r[slot]<=0;
+                prev_sig_l[slot]<=0; prev_sig_r[slot]<=0;
+            end else if(!blind_enabled) begin
+                curr_l[slot]<=0; curr_r[slot]<=0;
+            end else if(compare_busy) begin
+                if(cell_idx==slot) begin
+                    curr_l[slot]<=0; curr_r[slot]<=0;
+                    prev_sig_l[slot]<=sig_l; prev_sig_r[slot]<=sig_r;
+                end
+            end else begin
+                if(sample_l && bank_l==slot) curr_l[slot]<=pixel_sum_l;
+                if(sample_r && bank_r==slot) curr_r[slot]<=pixel_sum_r;
+            end
+        end
+    end endgenerate
+    always @(posedge clk_vout or negedge rst_vout_n) begin
+        if(!rst_vout_n) begin
+            {have_prev,sampled,compare_busy,cell_idx,sad_l,sad_r,hold_l,hold_r,blink_cnt}<=0;
+        end else begin
+            if(frame_blank) blink_cnt<=blink_cnt+1'b1;
+            if(!blind_enabled) begin
+                {have_prev,sampled,compare_busy,hold_l,hold_r}<=0;
+            end else if(compare_busy) begin
+                sad_l<=next_sad_l; sad_r<=next_sad_r;
+                cell_idx<=cell_idx+1'b1;
+                if(cell_idx==4'd15) begin
+                    compare_busy<=0; have_prev<=1;
+                    if(have_prev && next_sad_l>=BLIND_THRESH) hold_l<=BLIND_HOLD_FRAMES[HOLD_BITS-1:0];
+                    else if(alert_l) hold_l<=hold_l-1'b1;
+                    if(have_prev && next_sad_r>=BLIND_THRESH) hold_r<=BLIND_HOLD_FRAMES[HOLD_BITS-1:0];
+                    else if(alert_r) hold_r<=hold_r-1'b1;
+                end
+            end else if(frame_blank) begin
+                sampled<=0; compare_busy<=sampled;
+                {cell_idx,sad_l,sad_r}<=0;
+                if(!sampled) begin
+                    have_prev<=0;
+                    if(alert_l) hold_l<=hold_l-1'b1;
+                    if(alert_r) hold_r<=hold_r-1'b1;
+                end
+            end else if(sample_l || sample_r) sampled<=1;
+        end
+    end
+
     wire top_bar=blend_y<`UI_TOP_H;
     wire [11:0] text_y=top_bar ? blend_y-12'd16 : blend_y-BOTTOM_Y-12'd16;
     wire [7:0] cell_no=blend_x[10:3];
+    wire alert_badge=blind_enabled && (alert_l || alert_r);
     reg [7:0] symbol;
     always @* begin
         symbol=" ";
@@ -189,6 +311,13 @@ module osd_overlay #(
                 64: symbol="0"+cap_bcd[11:8];
                 65: symbol="0"+cap_bcd[7:4];
                 66: symbol="0"+cap_bcd[3:0];
+                70: if(alert_badge) symbol="B";
+                71: if(alert_badge) symbol="L";
+                72: if(alert_badge) symbol="I";
+                73: if(alert_badge) symbol="N";
+                74: if(alert_badge) symbol="D";
+                76: if(alert_badge) symbol=alert_l ? "L" : "R";
+                77: if(alert_badge && alert_l && alert_r) symbol="R";
                 default: symbol=" ";
             endcase
         end else begin
@@ -234,24 +363,31 @@ module osd_overlay #(
     end
     wire [23:0] bar_rgb=ink ? 24'hffffff : top_bar ? 24'h153148 : 24'h203948;
     wire bar=blend_de && (top_bar || blend_y>=BOTTOM_Y);
-    localparam RAIL_TOP=412*PANO_W/1024, LAST_X=PANO_W-1;
+    localparam RAIL_TOP=412*PANO_W/1024;
     localparam [23:0] RAIL_SLOPE=(64'd480*PANO_W*65536)/(2048*PANO_H);
     localparam THICK=(3*PANO_W+512)/1024>0 ? (3*PANO_W+512)/1024 : 1;
-    localparam BOX_LEFT=24*PANO_W/1024, BOX_RIGHT=160*PANO_W/1024;
-    localparam BOX_TOP=156*PANO_H/480, BOX_BOTTOM=300*PANO_H/480;
     localparam GUIDE_TOP=160*PANO_H/480, LINE1=232*PANO_H/480, LINE2=320*PANO_H/480, LINE3=416*PANO_H/480;
     localparam YELLOW_Y=270*PANO_H/480, RED_Y=380*PANO_H/480;
-    wire [10:0] px=blend_pano_x;
-    wire [9:0] py=blend_pano_y;
+    localparam BLIND_W_LIMIT=(BOX_RIGHT-BOX_LEFT+1)/2, BLIND_H_LIMIT=(BOX_BOTTOM-BOX_TOP+1)/2;
+    localparam BLIND_LIMIT=BLIND_W_LIMIT<BLIND_H_LIMIT ? BLIND_W_LIMIT : BLIND_H_LIMIT;
+    localparam BLIND_THICK=BLIND_LIMIT>=3 ? 3 : BLIND_LIMIT>=1 ? BLIND_LIMIT : 1;
     wire [33:0] incline=py*RAIL_SLOPE;
     wire [10:0] rail=RAIL_TOP-(incline>>16),mirror=LAST_X-rail;
     wire guides=py>GUIDE_TOP && ((px>=rail && px<rail+THICK) || (px<=mirror && px+THICK>mirror) ||
                ((py==LINE1 || py==LINE2 || py==LINE3) && px>=rail && px<=mirror));
-    wire box_x=(px>=BOX_LEFT && px<=BOX_RIGHT) || (px>=LAST_X-BOX_RIGHT && px<=LAST_X-BOX_LEFT);
-    wire blind=box_x && (py==BOX_TOP || py==BOX_BOTTOM || (py>BOX_TOP && py<BOX_BOTTOM &&
-               (px==BOX_LEFT || px==BOX_RIGHT || px==LAST_X-BOX_RIGHT || px==LAST_X-BOX_LEFT)));
-    wire [23:0] guide_rgb=blind || py>=RED_Y ? 24'hff3838 : py>=YELLOW_Y ? 24'hffce38 : 24'h38ed88;
-    wire [23:0] scene=blend_in_pano && frame_osd && (guides || blind) ? guide_rgb : blend_rgb;
+    wire box_y=py>=BOX_TOP && py<=BOX_BOTTOM;
+    wire edge_y=py==BOX_TOP || py==BOX_BOTTOM;
+    wire bold_y=py<BOX_TOP+BLIND_THICK || py>BOX_BOTTOM-BLIND_THICK;
+    wire blind_l=box_y && px>=BOX_LEFT && px<=BOX_RIGHT &&
+               (edge_y || px==BOX_LEFT || px==BOX_RIGHT ||
+                (alert_l && (bold_y || px<BOX_LEFT+BLIND_THICK || px>BOX_RIGHT-BLIND_THICK)));
+    wire blind_r=box_y && px>=RIGHT_LEFT && px<=RIGHT_RIGHT &&
+               (edge_y || px==RIGHT_LEFT || px==RIGHT_RIGHT ||
+                (alert_r && (bold_y || px<RIGHT_LEFT+BLIND_THICK || px>RIGHT_RIGHT-BLIND_THICK)));
+    wire [23:0] alert_rgb=alert_blink ? 24'hffce38 : 24'hff3838;
+    wire [23:0] blind_rgb=(blind_l && alert_l) || (blind_r && alert_r) ? alert_rgb : 24'h38ed88;
+    wire [23:0] guide_rgb=py>=RED_Y ? 24'hff3838 : py>=YELLOW_Y ? 24'hffce38 : 24'h38ed88;
+    wire [23:0] scene=blend_in_pano && frame_osd ? (blind_l || blind_r ? blind_rgb : guides ? guide_rgb : blend_rgb) : blend_rgb;
     always @(posedge clk_vout or negedge rst_vout_n) begin
         if (!rst_vout_n) begin
             {osd_vsync,osd_hsync,osd_de,osd_rgb,osd_l_rgb,osd_r_rgb,osd_valid_mask,osd_on_seam}<=0;
