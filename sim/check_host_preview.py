@@ -92,6 +92,139 @@ def exercise():
     print(f'PASS HighGUI={cv2.currentUIFramework()} UDP_halves=960 verified_BGR_pixels=491520 seam_panel=480x400')
 
 
+def exercise_cockpit():
+    import tempfile
+    import cv2
+    import numpy as np
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
+    import pc_host_terminal as host
+    from calib_stereo_h import test_chart
+    from fixed_golden_model import rgb565
+
+    chart = test_chart(1024, 410, 24)
+    left_frame = np.zeros((480, 1024, 3), np.uint8)
+    right_frame = np.zeros((480, 1024, 3), np.uint8)
+    left_frame[:, 192:832] = chart[:, :640]
+    right_frame[:, 192:832] = chart[:, 384:]
+    # OpenCV BGR -> RGB for rgb565 packing
+    left_565 = rgb565(left_frame[:, :, ::-1])
+    right_565 = rgb565(right_frame[:, :, ::-1])
+
+    ready = threading.Event()
+    got_left = threading.Event()
+    got_right = threading.Event()
+    seen_hud = False
+    seen_watch = False
+    seam_views = []
+    stage = 0
+
+    def send_frame(sock, fid, pix565):
+        for row in range(480):
+            for half in (1, 0):
+                header = struct.pack('>4H', 0xaa55, fid, row | (half << 15), 512)
+                sock.sendto(header + pix565[row, 512 * half:512 * (half + 1)].astype('>u2').tobytes(), ('127.0.0.1', 6102))
+            if row % 8 == 0:
+                time.sleep(.002)
+
+    def send():
+        if not ready.wait(8):
+            raise TimeoutError('Cockpit preview did not enter its socket loop')
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as tx:
+            send_frame(tx, 100, left_565)
+            if not got_left.wait(6):
+                raise TimeoutError('Left capture key was not reached')
+            send_frame(tx, 102, right_565)
+
+    real_show, real_key = cv2.imshow, cv2.waitKey
+
+    def observe(name, image):
+        nonlocal seen_hud, seen_watch
+        if name.startswith('Panorama'):
+            if image.shape != (480, 1024, 3):
+                raise ValueError(f'Unexpected HUD panorama shape: {image.shape}')
+            if not np.array_equal(image, left_frame) and not np.array_equal(image, right_frame):
+                seen_hud = True
+        elif name == 'Latency Stopwatch':
+            if image.shape != (220, 640, 3):
+                raise ValueError(f'Unexpected stopwatch shape: {image.shape}')
+            seen_watch = True
+        elif name == 'Seam':
+            if image.shape != (400, 480, 3):
+                raise ValueError(f'Unexpected shifted seam shape: {image.shape}')
+            seam_views.append(image.copy())
+        real_show(name, image)
+        real_key(1)
+        if cv2.getWindowProperty(name, cv2.WND_PROP_VISIBLE) < 1:
+            raise ValueError(f'HighGUI window unavailable: {name}')
+
+    def key(delay):
+        nonlocal stage
+        real_key(delay)
+        ready.set()
+        if stage == 0 and seen_hud:
+            stage = 1
+            return ord('1')
+        if stage == 1:
+            got_left.set()
+            stage = 2
+            return ord('t')
+        if stage == 2 and seen_watch:
+            stage = 3
+            return ord('z')
+        if stage == 3 and len(seam_views) >= 1:
+            stage = 4
+            return ord('.')
+        if stage == 4 and len(seam_views) >= 2:
+            stage = 5
+            return 255
+        if stage == 5:
+            # Wait until second frame (fid=102) has arrived before pressing 2 and C.
+            if not got_right.is_set():
+                return 255
+            stage = 6
+            return ord('2')
+        if stage == 6:
+            stage = 7
+            return ord('c')
+        if stage == 7:
+            return ord('q')
+        return 255
+
+    orig_detect = host.detect_blind_motion
+    frames_seen = 0
+
+    def spy_detect(gray, previous, width=None):
+        nonlocal frames_seen
+        frames_seen += 1
+        if frames_seen >= 2:
+            got_right.set()
+        return orig_detect(gray, previous, width)
+
+    with tempfile.TemporaryDirectory(prefix='cockpit_preview_') as tmp:
+        out_json = Path(tmp) / 'live.json'
+        args = SimpleNamespace(frame_step=2, stats_only=False, bind='127.0.0.1', seconds=10,
+                               seam=512, port='COM9', params=str(out_json),
+                               capture_dir=Path(tmp), cockpit=True, beep=False,
+                               method='auto', clamp_dp_window=False, grid=(7, 5))
+        with ThreadPoolExecutor(max_workers=1) as runner:
+            sending = runner.submit(send)
+            with patch.object(cv2, 'imshow', side_effect=observe), \
+                 patch.object(cv2, 'waitKey', side_effect=key), \
+                 patch.object(host, 'detect_blind_motion', side_effect=spy_detect), \
+                 patch.object(host, 'push', return_value=b'') as mocked_push:
+                host.preview(args)
+            sending.result()
+        if not seen_hud or not seen_watch:
+            raise ValueError(f'Missing cockpit HUD ({seen_hud}) or stopwatch ({seen_watch})')
+        if len(seam_views) < 2 or np.array_equal(seam_views[0], seam_views[1]):
+            raise ValueError('Seam shift hotkey did not update seam panel')
+        if not out_json.is_file() or not out_json.with_suffix('.vh').is_file():
+            raise ValueError('Live 1/2/C calibration did not export JSON and .vh')
+        mocked_push.assert_called_once()
+    print('PASS Cockpit HUD + Latency Stopwatch (640x220) + live seam shift + 1/2/C calibration & UART push')
+
+
 if __name__=='__main__':
     with test_desktop():
         exercise()
+        exercise_cockpit()
