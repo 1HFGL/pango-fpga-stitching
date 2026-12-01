@@ -65,6 +65,8 @@ module tb_board_bringup;
     // Exercise both OV5640 polarity interpretations independently on each eye.
     wire model_l,model_r,raw_l,raw_r;
     integer test_case;
+    wire blind_done;
+    audit_blind_zones blind_zones(test_case==0,blind_done);
     reg extra_l=0,extra_r=0;
     wire [7:0] pol_l,pol_r,mul_l,mul_r,div_l,div_r,sys_l,sys_r;
     audit_snoop sl(lscl,lsda,cam_reset,pol_l,mul_l,div_l,sys_l);
@@ -251,9 +253,148 @@ module tb_board_bringup;
         if({pol_l,pol_r,mul_l,mul_r,div_l,div_r,sys_l,sys_r}!==64'h22225a5a03033131) begin
             $display("tb_board_bringup FAIL unexpected SCCB registers %h %h %h %h %h %h",pol_l,pol_r,mul_l,mul_r,div_l,div_r); $finish;
         end
+        if(test_case==0) wait(blind_done);
         $display("tb_board_bringup PASS case=%0d",test_case); $finish;
     end
     initial begin #45000000; $display("tb_board_bringup FAIL watchdog"); $finish; end
+endmodule
+
+module audit_blind_zones(input wire start,output reg done=0);
+    reg clk=0,rst_n=0,vs=0,de=0,pano=0,en_osd=0;
+    reg [1:0] view_mode=`VIEW_PANO;
+    reg [11:0] x=0,y=0;
+    reg [9:0] py=0;
+    reg [7:0] luma=0;
+    wire [23:0] rgb;
+    localparam [23:0] LEFT_RGB=24'h123456, RIGHT_RGB=24'habcdef;
+    always begin
+        wait(start && !done);
+        #0.5 clk=~clk;
+    end
+    osd_overlay dut(.clk_ctrl(clk),.rst_ctrl_n(rst_n),.clk_vout(clk),.rst_vout_n(rst_n),
+        .en_osd(en_osd),.view_mode(view_mode),.blend_mode(2'd0),.en_color_comp(1'b0),
+        .eth_link_up(1'b0),.cam_fps_val(8'd0),.pair_fps_val(8'd0),.out_fps_val(8'd0),
+        .cam_sync_line_err(8'd0),.cam_sync_ok(1'b0),.stat_luma_diff(8'd0),
+        .blend_vsync(vs),.blend_hsync(1'b0),.blend_de(de),.blend_x(x),.blend_y(y),
+        .blend_in_pano(pano),.blend_pano_x(x[10:0]),.blend_pano_y(py),
+        .blend_rgb({luma,luma,luma}),.blend_l_rgb(LEFT_RGB),.blend_r_rgb(RIGHT_RGB),
+        .blend_valid_mask(1'b1),.blend_on_seam(1'b0),.blend_dp_used(1'b0),
+        .osd_vsync(),.osd_hsync(),.osd_de(),.osd_rgb(rgb),.osd_l_rgb(),.osd_r_rgb(),
+        .osd_valid_mask(),.osd_on_seam());
+
+    integer blanks=0;
+    task blank;
+        input [1:0] next_view;
+        input next_osd;
+        begin
+            de=0; pano=0; view_mode=next_view; en_osd=next_osd;
+            repeat(24) @(negedge clk);
+            vs=1; blanks=blanks+1;
+            repeat(24) @(negedge clk);
+            vs=0;
+        end
+    endtask
+    function [34:0] badge_face;
+        input [7:0] letter;
+        begin
+            case(letter)
+                "B": badge_face=35'h7a31f463e;
+                "L": badge_face=35'h42108421f;
+                "I": badge_face=35'h38842108e;
+                "N": badge_face=35'h4739ace71;
+                "D": badge_face=35'h7a318c63e;
+                "R": badge_face=35'h7a31f5251;
+                default: badge_face=0;
+            endcase
+        end
+    endfunction
+    task check_badge;
+        input [63:0] badge;
+        integer cell_num,glyph_x,glyph_y;
+        reg [34:0] face;
+        reg [23:0] expected;
+        begin
+            de=1; pano=0;
+            for(cell_num=0;cell_num<8;cell_num=cell_num+1) begin
+                face=badge_face(badge[(7-cell_num)*8+:8]);
+                for(glyph_y=0;glyph_y<16;glyph_y=glyph_y+1) begin
+                    y=16+glyph_y;
+                    for(glyph_x=0;glyph_x<8;glyph_x=glyph_x+1) begin
+                        x=(70+cell_num)*8+glyph_x;
+                        expected=24'h153148;
+                        if(glyph_x>=1 && glyph_x<=5 && glyph_y<14)
+                            if(face[(6-glyph_y/2)*5+5-glyph_x]) expected=24'hffffff;
+                        @(negedge clk);
+                        if(rgb!==expected) begin
+                            $display("tb_board_bringup FAIL badge '%s' blank=%0d x=%0d y=%0d got=%h expected=%h",
+                                badge,blanks,x,y,rgb,expected); $finish;
+                        end
+                    end
+                end
+            end
+            de=0;
+        end
+    endtask
+    task sweep;
+        input [7:0] base;
+        input [1:0] motion,alerts;
+        integer row,col,near_x,edge_distance;
+        reg side,check_pixel;
+        reg [23:0] expected,alert_color;
+        begin
+            if({dut.alert_r,dut.alert_l}!==alerts) begin
+                $display("tb_board_bringup FAIL blind state blank=%0d got=%b%b expected=%b",blanks,dut.alert_r,dut.alert_l,alerts);
+                $finish;
+            end
+            alert_color=blanks[2] ? 24'hffce38 : 24'hff3838;
+            de=1; pano=1;
+            for(row=0;row<480;row=row+1) begin
+                py=row; y=48+row;
+                for(col=0;col<1024;col=col+1) begin
+                    x=col; side=col>=512; near_x=side ? 1023-col : col;
+                    luma=(motion[side] && near_x>=25 && near_x<=92 && row>=157 && row<=228) ? base+8'd40 : base;
+                    check_pixel=1;
+                    if(view_mode==`VIEW_LEFT) expected=LEFT_RGB;
+                    else if(view_mode==`VIEW_RIGHT) expected=RIGHT_RGB;
+                    else if((near_x==64 && row>=156 && row<=159) || (row==160 && near_x>=24 && near_x<=27)) begin
+                        edge_distance=row==160 ? near_x-24 : row-156;
+                        if(alerts[side] && edge_distance<3) expected=alert_color;
+                        else if(edge_distance==0) expected=24'h38ed88;
+                        else expected={luma,luma,luma};
+                    end else check_pixel=0;
+                    @(negedge clk);
+                    if(check_pixel && rgb!==expected) begin
+                        $display("tb_board_bringup FAIL blind pixel blank=%0d view=%0d x=%0d py=%0d got=%h expected=%h",
+                            blanks,view_mode,x,py,rgb,expected); $finish;
+                    end
+                end
+            end
+            de=0; pano=0;
+        end
+    endtask
+    integer frame;
+    initial begin
+        wait(start); repeat(4) @(negedge clk); rst_n=1;
+        blank(`VIEW_PANO,1); check_badge("        "); sweep(64,0,0);
+        blank(`VIEW_PANO,1); check_badge("        "); sweep(64,0,0);
+        blank(`VIEW_PANO,1); check_badge("        "); sweep(66,0,0);
+        blank(`VIEW_PANO,1); check_badge("        "); sweep(66,1,0);
+        blank(`VIEW_PANO,1); check_badge("BLIND L "); sweep(66,1,1);
+        blank(`VIEW_LEFT,1); sweep(128,3,0);
+        blank(`VIEW_RIGHT,1); sweep(64,3,0);
+        blank(`VIEW_DEBUG,1); check_badge("        "); sweep(66,0,0);
+        blank(`VIEW_DEBUG,1); check_badge("        "); sweep(66,2,0);
+        blank(`VIEW_DEBUG,1); check_badge("BLIND R "); sweep(66,2,2);
+        blank(`VIEW_PANO,0);
+        blank(`VIEW_PANO,1); check_badge("        "); sweep(66,0,0);
+        blank(`VIEW_PANO,1); check_badge("        "); sweep(66,3,0);
+        for(frame=0;frame<16;frame=frame+1) begin
+            blank(`VIEW_PANO,1); check_badge("BLIND LR"); sweep(66,3,3);
+        end
+        blank(`VIEW_PANO,1); check_badge("        "); sweep(66,3,0);
+        $display("BLIND_ZONES production geometry, luma drift, side badges, blink, hold and raw-eye PASS");
+        done=1;
+    end
 endmodule
 
 // Passive decoder of the on-wire SCCB device address, sub-address and data.
