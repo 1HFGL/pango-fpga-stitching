@@ -1,17 +1,17 @@
 {
-  "routed_sha256": "4cc12a681fb72430a338f42defec58ee705bb5888780521af0f7695e4a1bfd2a",
+  "routed_sha256": "63f0fb4abc7cd361045e8adc4081d21f9f0e6193dfb7f2b5213fbc9768c45ad9",
   "corners": {
     "slow": {
       "bits": 94,
       "bundles": 10,
-      "worst_delay_ps": 1355,
-      "worst_spread_ps": 690
+      "worst_delay_ps": 1384,
+      "worst_spread_ps": 778
     },
     "fast": {
       "bits": 94,
       "bundles": 10,
-      "worst_delay_ps": 878,
-      "worst_spread_ps": 452
+      "worst_delay_ps": 920,
+      "worst_spread_ps": 521
     }
   }
 }
