@@ -104,12 +104,10 @@ module tb_top_skeleton;
         .hdmi_vsync   (hdmi_vsync),
         .hdmi_hsync   (hdmi_hsync),
         .hdmi_de      (hdmi_de),
-        .hdmi_rgb     (hdmi_rgb),
-        .eth_rst_n    (eth_rst_n),
-        .eth_txc      (eth_txc),
-        .eth_tx_ctl   (eth_tx_ctl),
-        .eth_txd      (eth_txd)
+        .hdmi_rgb     (hdmi_rgb)
     );
+    assign {eth_rst_n, eth_txc, eth_tx_ctl, eth_txd} =
+        {u_dut.core.eth_rst_n, u_dut.core.eth_txc, u_dut.core.eth_tx_ctl, u_dut.core.eth_txd};
 
     initial begin
         sys_rst_n   = 1'b0;

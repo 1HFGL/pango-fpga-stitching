@@ -9,13 +9,14 @@ module mes50hp_board_top #(
     parameter [3:0]   SKIP_FRAMES = 4'd8,
     parameter integer ONE_SEC_CYC = 50_000_000
 ) (
-    // 板载系统时钟、复位与串口
+    // 板载系统时钟、复位与串口 (MES-HDMI-BASE V1.1: 外部 3.3V USB-TTL 接 J16.15/16)
     input  wire        clk_50m,
     input  wire        sys_rst_n,
     input  wire        uart_rx,
     output wire        uart_tx,
 
-    // KEY1..3 select view, blend, clear. KEY4 is sys_rst_n.
+    // KEY0..2 (B1/R9/R8) select view, blend, clear. KEY3 (U6) is sys_rst_n.
+    // KEY4..7 (T7/W9/Y8/Y7) toggle color, DP, OSD, reserved bit.
     input  wire [2:0]  key_n,
     input  wire [3:0]  option_key_n,
     output wire [7:0]  led,
@@ -40,19 +41,13 @@ module mes50hp_board_top #(
     output wire        cam_r_scl,
     inout  wire        cam_r_sda,
 
-    // MS7210 RGB24, CLB7INH 1024x600
+    // MS7210 RGB24 (Bank 0 on MES-HDMI-BASE V1.1), CLB7INH 1024x600
     output reg         hdmi_rst_n,
     output wire        hdmi_pclk,
     output wire        hdmi_vsync,
     output wire        hdmi_hsync,
     output wire        hdmi_de,
     output wire [23:0] hdmi_rgb,
-
-    // 板载千兆以太网 RGMII 发送接口 (UDP 图像上传至上位机)
-    output wire        eth_rst_n,
-    output wire        eth_txc,
-    output wire        eth_tx_ctl,
-    output wire [3:0]  eth_txd,
     output wire hdmi_i2c_scl,
     inout wire hdmi_i2c_sda,
     output wire mem_rst_n,mem_ck,mem_ck_n,mem_cke,mem_cs_n,mem_ras_n,mem_cas_n,mem_we_n,mem_odt,
@@ -135,10 +130,10 @@ module mes50hp_board_top #(
         .hdmi_hsync(hdmi_hsync),
         .hdmi_de(hdmi_de),
         .hdmi_rgb(hdmi_rgb),
-        .eth_rst_n(eth_rst_n),
-        .eth_txc(eth_txc),
-        .eth_tx_ctl(eth_tx_ctl),
-        .eth_txd(eth_txd),
+        .eth_rst_n(),
+        .eth_txc(),
+        .eth_tx_ctl(),
+        .eth_txd(),
         .clk_ddr_ui_in(clk_ddr_ui_in),.ddr_calibrated(ddr_calibrated),
         .clk_ctrl_out(clk_ctrl),.rst_ctrl_out(rst_ctrl_n),
         .ui_awaddr(ui_awaddr),

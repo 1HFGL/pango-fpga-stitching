@@ -84,7 +84,7 @@ if ($OemDdrReference) {
     $constraintFile = Join-Path $project 'constraints/mes50hp_timing_template.fdc'
     $constraintText = [IO.File]::ReadAllText($constraintFile)
     # The five-PLL supplier reference retains its original reset placement.
-    $projectResetLoc = '(?m)^define_attribute \{i:phy\.u_ddrphy_top\.ddrphy_reset_ctrl\.(?:ddrphy_rst_n_rg|u_ddrphy_rstn_sync\.sig_async_r[12]\[0\]|u_(?:ddrphy_rstn|dll_rst)_sync\.align_release\.release_on_fall)\} \{PAP_LOC\} [^\r\n]+\r?\n?'
+    $projectResetLoc = '(?m)^define_attribute \{i:phy\.u_ddrphy_top\.ddrphy_reset_ctrl\.(?:ddrphy_(?:rst_n|dll_rst)_rg|u_ddrphy_rstn_sync\.sig_async_r[12]\[0\]|u_(?:ddrphy_rstn|dll_rst)_sync\.align_release\.release_on_fall)\} \{PAP_LOC\} [^\r\n]+\r?\n?'
     $constraintText = [regex]::Replace($constraintText, $projectResetLoc, '')
     $localReleaseLoc = '(?m)^define_attribute \{i:phy\.u_ddrphy_top\.ddrphy_slice_top\.[^}]+\} \{PAP_LOC\} [^\r\n]+\r?\n?'
     $constraintText = [regex]::Replace($constraintText, $localReleaseLoc, '')

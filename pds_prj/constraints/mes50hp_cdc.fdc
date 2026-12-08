@@ -36,12 +36,7 @@ set_max_delay -datapath_only -from [get_cells {core.u_osd_overlay.mailbox[*]}] -
 set_max_skew -from [get_cells {core.u_osd_overlay.mailbox[*]}] -to [get_cells {core.u_osd_overlay.fps[*] core.u_osd_overlay.pair_fps[*] core.u_osd_overlay.cap_fps[*] core.u_osd_overlay.lines[*] core.u_osd_overlay.healthy}] 8.000
 set_max_delay -datapath_only -from [get_cells {core.u_osd_overlay.ack}] -to [get_cells {core.u_osd_overlay.ack_video[0]}] 16.000
 
-# 3. eth_udp_tx: 32-bit held slot metadata + publish toggle (clk_vout -> clk_eth_tx, T_eth = 8.000 ns).
-set_max_delay -datapath_only -from [get_cells {core.u_eth_udp_tx.meta0[*] core.u_eth_udp_tx.meta1[*]}] -to [get_cells {core.u_eth_udp_tx.tag[*]}] 6.000
-set_max_skew -from [get_cells {core.u_eth_udp_tx.meta0[*] core.u_eth_udp_tx.meta1[*]}] -to [get_cells {core.u_eth_udp_tx.tag[*]}] 3.000
-set_max_delay -datapath_only -from [get_cells {core.u_eth_udp_tx.published[*]}] -to [get_cells {core.u_eth_udp_tx.pub1[*]}] 6.000
-
-# 4. ddr3_frame_hub line readers: 10-bit held active_row + toggle (clk_vout -> clk_ddr_ui, T_ddr = 10.000 ns).
+# 3. ddr3_frame_hub line readers: 10-bit held active_row + toggle (clk_vout -> clk_ddr_ui, T_ddr = 10.000 ns).
 set_max_delay -datapath_only -from [get_cells {core.u_ddr3_frame_hub.fetch_l.active_row[*] core.u_ddr3_frame_hub.fetch_r.active_row[*]}] -to [get_cells {core.u_ddr3_frame_hub.read_row[*] core.u_ddr3_frame_hub.araddr[*]}] 8.000
 set_max_skew -from [get_cells {core.u_ddr3_frame_hub.fetch_l.active_row[*] core.u_ddr3_frame_hub.fetch_r.active_row[*]}] -to [get_cells {core.u_ddr3_frame_hub.read_row[*] core.u_ddr3_frame_hub.araddr[*]}] 4.000
 set_max_delay -datapath_only -from [get_cells {core.u_ddr3_frame_hub.fetch_l.toggle core.u_ddr3_frame_hub.fetch_r.toggle}] -to [get_cells {core.u_ddr3_frame_hub.fetch_l.synced[*] core.u_ddr3_frame_hub.fetch_r.synced[*]}] 8.000

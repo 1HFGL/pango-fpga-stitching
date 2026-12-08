@@ -43,14 +43,14 @@ def check_board_pins(sources):
             ports.update([f"{name}[{i}]" for i in range(int(width)+1)] if width else [name])
     with (project / "reports/board_pin_audit.csv").open(encoding="utf-8", newline="") as stream:
         audit = {row["port"]: row for row in csv.DictReader(stream)}
-    require(ports == set(audit) and len(ports) == 156, "physical ports vs MES50HP schematic")
+    require(ports == set(audit) and len(ports) == 149, "physical ports vs MES-HDMI-BASE V1.1 schematic")
     fdc = (project / "constraints/mes50hp_pins.fdc").read_text(encoding="utf-8")
     for attr, field in (("LOC","ball"), ("VCCIO","bank_voltage_V"), ("STANDARD","io_standard")):
         pairs = re.findall(r"define_attribute \{p:([^}]+)\} \{PAP_IO_"+attr+r"\} \{([^}]+)\}", fdc)
         require(len(pairs) == len(ports) and dict(pairs) == {k:v[field] for k,v in audit.items()},
                 "physical pad attributes " + attr)
-    require(len({v["ball"] for v in audit.values()}) == len(ports), "duplicate MES50HP ball")
-    print(f"MES50HP pin audit: {len(ports)} physical bits, balls, I/O standards and bank voltages match")
+    require(len({v["ball"] for v in audit.values()}) == len(ports), "duplicate MES-HDMI-BASE V1.1 ball")
+    print(f"MES-HDMI-BASE V1.1 pin audit: {len(ports)} physical bits, balls, I/O standards and bank voltages match")
 
 
 def check_clocks(sources, ip_files):

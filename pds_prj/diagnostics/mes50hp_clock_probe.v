@@ -4,7 +4,7 @@
 `timescale 1ns/1ps
 module mes50hp_clock_probe(
     input wire clk_50m,sys_rst_n,cam_l_pclk,cam_r_pclk,
-    output wire hdmi_pclk,eth_txc,eth_tx_ctl,
+    output wire hdmi_pclk,
     output wire [2:0] region_pin,
     output wire [7:0] led
 );
@@ -12,7 +12,7 @@ module mes50hp_clock_probe(
     wire [2:0] ioclk;
     mes50hp_probe_phy phy(clk_50m,sys_rst_n,shared_ioclk,shared_locked,ref50,ui,gate,ioclk);
     mes50hp_probe_core core(ref50,sys_rst_n,cam_l_pclk,cam_r_pclk,ui,gate,
-                            shared_ioclk,shared_locked,locked,hdmi_pclk,eth_txc,eth_tx_ctl,led);
+                            shared_ioclk,shared_locked,locked,hdmi_pclk,led);
     reg [7:0] pattern;
     always @(posedge ui or negedge sys_rst_n)
         if(!sys_rst_n) pattern<=1; else pattern<={pattern[6:0],pattern[7]^pattern[5]};
@@ -25,7 +25,7 @@ module mes50hp_clock_probe(
 endmodule
 
 module mes50hp_probe_core(input wire ref50,resetn,lp,rp,ui,gate,
-    output wire shared,shared_lock,locked,hp,ec,ctl,output wire [7:0] led);
+    output wire shared,shared_lock,locked,hp,output wire [7:0] led);
     wire ctrl,video,eth,eth90,ctrl_release,video_release,ui_release,l_release,r_release;
     sys_clk_rst u_sys_clk_rst(.clk_50m(ref50),.sys_rst_n(resetn),.cam_l_pclk(lp),.cam_r_pclk(rp),
         .clk_ddr_ui_in(ui),.ddr_init_done(1'b1),.phy_pll_reset(!resetn),.phy_ioclk_gate(gate),
@@ -35,12 +35,10 @@ module mes50hp_probe_core(input wire ref50,resetn,lp,rp,ui,gate,
         .rst_ddr_n(ui_release),.rst_caml_n(l_release),.rst_camr_n(r_release),
         .cam_rst_n_sync(),.cam_pwdn_sync());
     stitch_oddr hdmi_forward(video,!video_release,1'b0,1'b1,hp);
-    stitch_oddr eth_forward(eth,!resetn,1'b1,1'b0,ec);
     reg eth_pattern;
     always @(posedge eth or negedge resetn)
         if(!resetn) eth_pattern<=0; else eth_pattern<=!eth_pattern;
-    stitch_oddr eth_control(eth,!resetn,eth_pattern,!eth_pattern,ctl);
-    assign led={shared_lock,locked,l_release,r_release,ctrl_release,video_release,ui_release,gate};
+    assign led={shared_lock,locked,l_release,r_release,ctrl_release,video_release,ui_release,gate ^ eth_pattern};
 endmodule
 
 module mes50hp_probe_phy(input wire ref_clk,resetn,shared_ioclk,shared_locked,

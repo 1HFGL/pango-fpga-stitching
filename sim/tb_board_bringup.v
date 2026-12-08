@@ -32,7 +32,6 @@ module tb_board_bringup;
             .cam_l_pclk(pclk),.cam_l_vsync(lv),.cam_l_href(lh),.cam_l_data(ld),.cam_l_scl(lscl),.cam_l_sda(lsda),
             .cam_r_pclk(rpclk),.cam_r_vsync(rv),.cam_r_href(rh),.cam_r_data(rd),.cam_r_scl(rscl),.cam_r_sda(rsda),
             .hdmi_pclk(pixel_clk),.hdmi_vsync(vs),.hdmi_hsync(hs),.hdmi_de(de),.hdmi_rgb(rgb),
-            .eth_rst_n(er),.eth_txc(ec),.eth_tx_ctl(ectl),.eth_txd(edata),
             .mem_rst_n(mem_rst_n),
             .mem_ck(mem_ck),
             .mem_ck_n(mem_ck_n),
@@ -53,6 +52,7 @@ module tb_board_bringup;
     assign lxc=dut.core.cam_l_xclk;
     assign pwdn=dut.core.cam_pwdn;
     assign {sel,segments}={dut.core.seg_sel,dut.core.seg_data};
+    assign {er,ec,ectl,edata}={dut.core.eth_rst_n,dut.core.eth_txc,dut.core.eth_tx_ctl,dut.core.eth_txd};
     defparam dut.hdmi_init.CLK_FREQ=1600000;
     defparam dut.core.u_vout_timing_gen.H_ACT=PW,dut.core.u_vout_timing_gen.H_SYNC=8,
         dut.core.u_vout_timing_gen.H_BP=16,dut.core.u_vout_timing_gen.H_FP=24,

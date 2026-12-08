@@ -17,7 +17,7 @@ def require(condition, message):
         raise ValueError(message)
 
 
-def contracts(profile):
+def contracts(profile, has_rgmii=True):
     limits = (0.0, 0.0) if profile == "reference" else (-5.0, 9.0)
     pins = {}
     for side in ("l", "r"):
@@ -26,8 +26,9 @@ def contracts(profile):
             pins[prefix + name] = ("DVP_" + side, prefix + "pclk", *limits)
     for name in [f"rgb[{i}]" for i in range(24)] + ["de", "hsync", "vsync"]:
         pins["hdmi_" + name] = ("HDMI", "hdmi_pclk", -0.220, 0.879)
-    for name in [f"txd[{i}]" for i in range(4)] + ["tx_ctl"]:
-        pins["eth_" + name] = ("RGMII", "rgmii_txc", 0.500, 3.500)
+    if has_rgmii:
+        for name in [f"txd[{i}]" for i in range(4)] + ["tx_ctl"]:
+            pins["eth_" + name] = ("RGMII", "rgmii_txc", 0.500, 3.500)
     return pins
 
 
@@ -116,7 +117,10 @@ def read_paths(path, routed, pins, balls):
 
 def audit(stage, dest, profile):
     require(profile in {"board", "reference"}, "Unknown I/O profile")
-    pins = contracts(profile)
+    with (Path(__file__).resolve().parents[1] / "reports/board_pin_audit.csv").open(encoding="utf-8-sig") as f:
+        board = {row["port"]: row for row in csv.DictReader(f)}
+    has_rgmii = "eth_txc" in board
+    pins = contracts(profile, has_rgmii=has_rgmii)
     project = stage / "pds_prj"
     routed, = (project / "place_route").glob("*_pnr.adf")
     design = routed.stem.removesuffix("_pnr")
@@ -132,8 +136,6 @@ def audit(stage, dest, profile):
                      query / "query.log", query / "report_io_paths.tcl"]
     archive_files.extend(sorted((project / "constraints").glob("*.fdc")))
     archive_files.extend(sorted(query.glob("*/report_io_paths.tcl")))
-    with (Path(__file__).resolve().parents[1] / "reports/board_pin_audit.csv").open(encoding="utf-8-sig") as f:
-        board = {row["port"]: row for row in csv.DictReader(f)}
     locked = {}
     for line in read_pds_text(placement).splitlines():
         columns = line.split("|")
@@ -162,15 +164,17 @@ def audit(stage, dest, profile):
     queries = read_pds_text(query / "query.log")
     require(queries.count("Report timing is finished successfully.") == 21 and
             not re.search(r"^E:", queries, re.M), "One or more PDS queries did not finish")
-    for name, period, waveform in [("cam_l_pclk", Decimal(20), (0, 10)), ("cam_r_pclk", Decimal(20), (0, 10)),
-                                   ("hdmi_pclk", Decimal(1000) / Decimal("49.2"), (Decimal("10.162"), Decimal("20.325"))),
-                                   ("rgmii_txc", Decimal(8), (0, 4))]:
+    expected_clocks = [("cam_l_pclk", Decimal(20), (0, 10)), ("cam_r_pclk", Decimal(20), (0, 10)),
+                       ("hdmi_pclk", Decimal(1000) / Decimal("49.2"), (Decimal("10.162"), Decimal("20.325")))]
+    if has_rgmii:
+        expected_clocks.append(("rgmii_txc", Decimal(8), (0, 4)))
+    for name, period, waveform in expected_clocks:
         row = re.search(rf"^\s*{name}\s+(\d+\.\d{{3,}})\s+\{{([\d.]+)\s+([\d.]+)\}}", timing, re.M)
         # Match the frequency at every printed digit and match each reported edge exactly.
         require(row and Decimal(row[1]) == period.quantize(Decimal(row[1]))
                 and (Decimal(row[2]), Decimal(row[3])) == waveform,
                 f"Clock waveform missing for {name}")
-    ref_ports = {"cam_l_pclk", "cam_r_pclk", "hdmi_pclk", "eth_txc"}
+    ref_ports = {"cam_l_pclk", "cam_r_pclk", "hdmi_pclk"} | ({"eth_txc"} if has_rgmii else set())
     for port in set(pins) | ref_ports:
         expected = board[port]
         require(locked.get(port) == (expected["ball"], "input" if port.startswith("cam_") else "output"),
@@ -207,7 +211,10 @@ def audit(stage, dest, profile):
                              allowed_to_ns=f"{upper:.3f}",
                              mac_earliest_ns=f"{float(hold['slack_ns'])-0.5:.3f}" if group == "RGMII" else "",
                              mac_latest_ns=f"{0.5-float(setup['slack_ns']):.3f}" if group == "RGMII" else ""))
-    require(len(bit_rows) == 52 and len(detailed) == len(paths) == 228, "Incomplete I/O coverage")
+    expected_bits = 52 if has_rgmii else 47
+    expected_checks = 228 if has_rgmii else 188
+    require(len(bit_rows) == expected_bits and len(detailed) == len(paths) == expected_checks,
+            f"Incomplete I/O coverage: bits={len(bit_rows)}/{expected_bits} checks={len(detailed)}/{expected_checks}")
     unconstrained = sorted(set(re.findall(r"Timing-408[67]: Port '([^']+)' is not constrained", stages)))
     require(not (set(unconstrained) & (set(pins) | ref_ports)), "Unconstrained high-speed port")
     summary = dict(profile=profile, target=design, tool_version=version,

@@ -36,10 +36,11 @@ module tb_production_stress #(parameter FULL_RATE_WINDOW=0);
         .cam_l_vsync(lv),.cam_r_vsync(rv),.cam_l_href(lh),.cam_r_href(rh),.cam_l_data(ld),.cam_r_data(rd),
         .cam_l_scl(lscl),.cam_r_scl(rscl),.cam_l_sda(lsda),.cam_r_sda(rsda),
         .hdmi_pclk(hc),.hdmi_vsync(vs),.hdmi_de(de),.hdmi_rgb(rgb),
-        .eth_txc(txc),.eth_tx_ctl(ctl),.eth_txd(txd),.eth_rst_n(),.uart_tx(),.led(lamps),
+        .uart_tx(),.led(lamps),
         .hdmi_rst_n(),.hdmi_hsync(),.hdmi_i2c_scl(hd_scl),.hdmi_i2c_sda(hd_sda),
         .mem_rst_n(),.mem_ck(),.mem_ck_n(),.mem_cke(),.mem_cs_n(),.mem_ras_n(),.mem_cas_n(),
         .mem_we_n(),.mem_odt(),.mem_a(),.mem_ba(),.mem_dm(),.mem_dqs(),.mem_dqs_n(),.mem_dq());
+    assign {txc,ctl,txd}={dut.core.eth_txc,dut.core.eth_tx_ctl,dut.core.eth_txd};
     defparam dut.core.u_sccb_dual.CLK_FREQ=1600000,dut.hdmi_init.CLK_FREQ=1600000,
         dut.core.u_ddr3_frame_hub.ONE_SEC_CYC=RATE_TICKS,
         dut.core.u_cam_sync_mon.ONE_SEC_CYC=FULL_RATE_WINDOW ? 50000000 : 1000;

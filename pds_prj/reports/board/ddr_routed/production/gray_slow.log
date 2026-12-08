@@ -4,13 +4,13 @@ Executing : set_arch -family Logos -device PGL50H -speedgrade -6 -package FBG484
 Executing : set_arch -family Logos -device PGL50H -speedgrade -6 -package FBG484 successfully.
 
 
-Executing : gen_netlist -force_to_run -input_db_file C:/Users/YUAN/AppData/Local/Temp/mes50hp_board_bf4add6d24ea4055ae33c50903456e61/pds_prj/place_route/mes50hp_board_top_pnr.adf -process_corner slow
+Executing : gen_netlist -force_to_run -input_db_file C:/Users/YUAN/AppData/Local/Temp/mes50hp_board_0de57419d1a84d0aa20ff5d36b8d87bf/pds_prj/place_route/mes50hp_board_top_pnr.adf -process_corner slow
 
 
 Process "Generate Netlist" started.
-Current time: Tue Dec  1 11:32:40 2026
+Current time: Tue Dec  8 18:25:51 2026
 Compiling architecture definition.
-Analyzing project file 'C:/Users/YUAN/AppData/Local/Temp/mes50hp_board_bf4add6d24ea4055ae33c50903456e61/gray_slow/query.pds'.
+Analyzing project file 'C:/Users/YUAN/AppData/Local/Temp/mes50hp_board_0de57419d1a84d0aa20ff5d36b8d87bf/gray_slow/query.pds'.
 Compiling verification operator library.
 Compiling common defs.
 Compiling prim grid devices.
@@ -28,10 +28,10 @@ Totals:
  Calls to calloc = 1345561
 
 Generate Netlist is finished successfully.
-Action gen_netlist: Real time elapsed is 25.000 sec
-Action gen_netlist: CPU time elapsed is 21.984 sec
-Action gen_netlist: Process CPU time elapsed is 22.016 sec
-Current time: Tue Dec  1 11:33:05 2026
-Action gen_netlist: Peak memory pool usage is 1,382,035,456 bytes
+Action gen_netlist: Real time elapsed is 28.000 sec
+Action gen_netlist: CPU time elapsed is 22.281 sec
+Action gen_netlist: Process CPU time elapsed is 22.281 sec
+Current time: Tue Dec  8 18:26:18 2026
+Action gen_netlist: Peak memory pool usage is 1,372,618,752 bytes
 Process "Generate Netlist" done.
-Executing : gen_netlist -force_to_run -input_db_file C:/Users/YUAN/AppData/Local/Temp/mes50hp_board_bf4add6d24ea4055ae33c50903456e61/pds_prj/place_route/mes50hp_board_top_pnr.adf -process_corner slow successfully.
+Executing : gen_netlist -force_to_run -input_db_file C:/Users/YUAN/AppData/Local/Temp/mes50hp_board_0de57419d1a84d0aa20ff5d36b8d87bf/pds_prj/place_route/mes50hp_board_top_pnr.adf -process_corner slow successfully.

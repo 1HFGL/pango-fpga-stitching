@@ -13,7 +13,7 @@
         else begin pattern<={pattern[30:0],feedback}; hdmi_rst_n<=pattern[31]; end
     end
     assign {led,hdmi_rgb}=pattern;
-    assign {eth_txd,eth_txc,eth_tx_ctl,eth_rst_n,uart_tx}=pattern[7:0];
+    assign uart_tx=pattern[0];
     assign {cam_l_scl,cam_r_scl,cam_l_rst_n,cam_r_rst_n,hdmi_i2c_scl,
             hdmi_hsync,hdmi_vsync,hdmi_de,hdmi_pclk}=pattern[18:10];
     assign cam_l_sda=pattern[0] ? 1'bz : 1'b0;
