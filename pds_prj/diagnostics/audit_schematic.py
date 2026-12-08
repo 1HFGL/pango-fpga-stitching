@@ -31,17 +31,33 @@ def row(words, anchor):
 
 
 def connector(words, ball, core):
-    a = one((w for w in words if w[4] == ball and w[0] < 700 and w[1] < 540), ball)
-    x = a[0]
     if core:
+        a = one((w for w in words if w[4] == ball and w[0] < 700 and w[1] < 540), ball)
+        x = a[0]
         col = 235 if x < 200 else 277 if x < 400 else 560 if x < 550 else 602
         j = (2 if x < 400 else 3) + (2 if a[1] > 280 else 0)
-    else:
-        col = 187 if x < 200 else 230 if x < 350 else 502 if x < 510 else 544
-        j = (1 if x < 350 else 2) + (2 if a[1] > 310 else 0)
-    on_wire = row(words, a)
-    pin = one((int(w[4]) for w in on_wire if abs(w[0]-col) <= 3 and w[4].isdigit()), (j, ball))
-    return j, pin, [w[4] for w in on_wire if min(x, col) < w[0] < max(x, col)]
+        on_wire = row(words, a)
+        pin = one((int(w[4]) for w in on_wire if abs(w[0]-col) <= 3 and w[4].isdigit()), (j, ball))
+        return j, pin, [w[4] for w in on_wire if min(x, col) < w[0] < max(x, col)]
+    jpos = {name: one((w for w in words if w[4] == name and w[1] < 500), name) for name in ("J1", "J2", "J3", "J4")}
+    matches = []
+    for name, jw in jpos.items():
+        jx, jy = jw[0], jw[1]
+        for pw in (w for w in words if w[4].isdigit() and 1 <= int(w[4]) <= 80
+                   and abs(w[0] - jx) < 35 and 0 < w[1] - jy < 240):
+            on_wire = row(words, pw)
+            if pw[0] < jx:
+                side = [w for w in on_wire if jx - 180 < w[0] < pw[0] - 2]
+            else:
+                side = [w for w in on_wire if pw[0] + 2 < w[0] < jx + 180]
+            ball_words = [w for w in side if w[4] == ball]
+            if ball_words:
+                bw = ball_words[0]
+                lo_x, hi_x = min(bw[0], pw[0]), max(bw[0], pw[0])
+                nets = [w[4] for w in row(words, bw) if lo_x < w[0] < hi_x
+                        and w[4] not in (ball, "IO", "CLK", "NC", "10")]
+                matches.append((int(name[1:]), int(pw[4]), nets))
+    return one(matches, f"base connector {ball}")
 
 
 def near_ball(words, ball, net):
@@ -62,16 +78,22 @@ def ddr_net(port):
                       "ck":"CLK_P", "ck_n":"CLK_N", "cke":"CKE", "odt":"ODT"}[base]
 
 
-def peripheral(port, signal):
+def peripheral(port, signal, video_base=False):
     if port.startswith("eth_"):
         name = port[4:].replace("[", "").replace("]", "").upper()
         return 3, "PHY1_" + {"TX_CTL":"TXCTL", "RST_N":"REST"}.get(name, name)
     if port.startswith("hdmi_"):
+        if video_base:
+            return 6, signal
         return 6, {"HD_TX_RSTN":"HD_RST_OUT", "HDMI_TX_SCL":"HDTX_SCL",
                    "HDMI_TX_SDA":"HDTX_SDA"}.get(signal, signal)
     if port.startswith("uart_"):
+        if video_base:
+            return 7, signal.rsplit(" / ", 1)[1]
         return 8, "FPGA_UART_" + port[5:].upper() + "D"
     if port.startswith("cam_"):
+        return 7, signal.rsplit(" / ", 1)[1]
+    if video_base:
         return 7, signal.rsplit(" / ", 1)[1]
     return 7, "USER_" + signal.replace("KEY", "BUTTON")
 
@@ -116,13 +138,14 @@ def check_placement(archive, pads):
     print(f"Verified {len(ports)} physical placements, bank voltages and I/O standards in {archive.name}.")
 
 
-def verify(base, core, pad_csv, dest, daughter=None, placement=None):
+def verify(base, core, pad_csv, dest, daughter=None, placement=None, video_base=False):
     rows = []
     camera = daughter_header(daughter[0]) if daughter else {}
     with pad_csv.open(encoding="utf-8-sig") as f:
         pads = list(csv.DictReader(f))
     if placement:
         check_placement(placement, pads)
+    j16_ref = one((w for w in base[6] if w[4] == "J16"), "base J16")
     for pad in pads:
         port, ball = pad["port"], pad["ball"]
         chain = dict(port=port, ball=ball, net="", core_fpga_sheet="", core_bank_net="",
@@ -140,55 +163,67 @@ def verify(base, core, pad_csv, dest, daughter=None, placement=None):
             bj, bp, bnets = connector(base[0], ball, False)
             bank = one((s for s in cnets if re.fullmatch(r"B[0-3]_(?:L\d+_[PN]|IO_\w+)", s)), ball)
             pg = one((n for n in (4, 5, 7) if near_ball(core[n-1], ball, bank)), (ball,bank))
-            pp, net = peripheral(port, pad["schematic_signal"])
+            expected_v = "1.5" if bank.startswith("B3_") else "3.3"
+            if pad["bank_voltage_V"] != expected_v:
+                raise ValueError(f"{port}: bank {bank} requires {expected_v}V, CSV has {pad['bank_voltage_V']}V")
+            pp, net = peripheral(port, pad["schematic_signal"], video_base=video_base)
             if cj != bj+1 or ((cp-1)^1)+1 != bp or net not in bnets or net not in {w[4] for w in base[pp-1]}:
                 raise ValueError(f"{port}: inconsistent BTB or peripheral signal {net}, {cj}/{cp}, {bj}/{bp}, {bnets}")
             chain.update(net=net, core_fpga_sheet=pg, core_bank_net=bank, core_btb=f"J{cj}.{cp}",
                          base_btb=f"J{bj}.{bp}", peripheral_sheet=f"base {pp}")
-            if port.startswith("cam_"):
+            if port.startswith("cam_") or (video_base and port.startswith("uart_")):
                 header_pin = int(re.search(r"pin (\d+)", pad["schematic_signal"])[1])
                 a = one((w for w in base[6] if w[4] == net), net)
-                col = 632 if a[0] < 650 else 674
-                if not any(w[4] == str(header_pin) and abs(w[0]-col) <= 3 for w in row(base[6], a)):
+                left_col = j16_ref[0] - 18
+                right_col = j16_ref[0] + 22
+                col = left_col if a[0] < j16_ref[0] else right_col
+                if not any(w[4] == str(header_pin) and abs(w[0]-col) <= 5 for w in row(base[6], a)):
                     raise ValueError(f"{port}: J16.{header_pin} {net} mismatch")
                 chain["camera_header"] = f"base J16.{header_pin}"
-                if daughter:
+                if daughter and port.startswith("cam_"):
                     sensor_net = pad["schematic_signal"].split(" / ", 1)[0]
                     if camera.get(header_pin) != sensor_net:
                         raise ValueError(f"{port}: J17.{header_pin} does not carry {sensor_net}")
                     chain["camera_header"] += f" / daughter J17.{header_pin}"
                     chain["camera_net"] = sensor_net
+                elif daughter and port.startswith("uart_") and header_pin in camera:
+                    raise ValueError(f"{port}: J16.{header_pin} collides with camera net {camera[header_pin]}")
         rows.append(chain)
-    if len(rows) != 156 or len({r["ball"] for r in rows}) != 156:
-        raise ValueError("Expected 156 distinct FPGA balls")
+    expected_total = 149 if video_base else 156
+    if len(rows) != expected_total or len({r["ball"] for r in rows}) != expected_total:
+        raise ValueError(f"Expected {expected_total} distinct FPGA balls, got {len(rows)}")
     with dest.open("w", newline="", encoding="utf-8") as f:
         writer = csv.DictWriter(f, fieldnames=rows[0])
         writer.writeheader()
         writer.writerows(rows)
-    print(f"Verified {len(rows)} balls, 84 BTB nets, 28 base camera pins, "
+    print(f"Verified {len(rows)} balls, {len(rows)-72} BTB nets, 28 base camera pins, "
           f"{len(camera)} daughterboard nets, 71 DDR pins and the 50 MHz oscillator.")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--kit", type=Path, help="Read all three vector PDFs directly from MES50HP_v2.rar")
+    parser.add_argument("--kit", type=Path, help="Read all three vector PDFs directly from MES50HP_v2.rar (legacy general base)")
+    parser.add_argument("--video-base", action="store_true", help="Audit MES-HDMI-BASE V1.1 video carrier (149 balls)")
+    parser.add_argument("--daughter", type=Path, help="Optional DOUBLE-DVP-OV5640-1113.pdf for J17 daughterboard verification")
     parser.add_argument("--pnr", type=Path, help="Check every ball, I/O standard and bank voltage in a native PDS report ZIP")
     parser.add_argument("paths", type=Path, nargs="+",
                         help="Without --kit: base.pdf core.pdf pad.csv output.csv. With --kit: pad.csv output.csv")
     args = parser.parse_args()
-    hashes = ("1f75a4bc67ea2ab863b83ee5a912b47054b80f51141fea8678aa65966bc58f87",
-              "fa375427dc087df4667f45e03c08b244c45129f9c55c85ca0871fd1af73f05ed",
-              "b306d0b407bff5975e975741422f09c5274bb2de7702d0d7bea7456827a7b592")
+    base_hash = ("879fdf3fc70022848f1ccc73e88383cdc6f2a3664219539a6d1367266d55ae3b" if args.video_base
+                 else "1f75a4bc67ea2ab863b83ee5a912b47054b80f51141fea8678aa65966bc58f87")
+    core_hash = "fa375427dc087df4667f45e03c08b244c45129f9c55c85ca0871fd1af73f05ed"
+    cam_hash = "b306d0b407bff5975e975741422f09c5274bb2de7702d0d7bea7456827a7b592"
     if args.kit:
         if len(args.paths) != 2:
             parser.error("--kit requires pad.csv and output.csv")
         members = ("3_Hardware/原理图/MES50HP底板原理图.pdf", "3_Hardware/原理图/MES50HP核心板原理图.pdf",
                    "4_IC_datasheet/OV5640/DOUBLE-DVP-OV5640-1113.pdf")
         base, core, camera = [sheet_words(subprocess.check_output(["tar", "-xOf", str(args.kit), "MES50HP_v2/" + name]),
-                                          digest, name) for name, digest in zip(members, hashes)]
-        verify(base, core, *args.paths, daughter=camera, placement=args.pnr)
+                                          digest, name) for name, digest in zip(members, (base_hash, core_hash, cam_hash))]
+        verify(base, core, *args.paths, daughter=camera, placement=args.pnr, video_base=False)
     else:
         if len(args.paths) != 4:
             parser.error("Expected base.pdf core.pdf pad.csv output.csv")
-        base, core = [sheet_words(path.read_bytes(), digest, path) for path, digest in zip(args.paths[:2], hashes)]
-        verify(base, core, *args.paths[2:], placement=args.pnr)
+        base, core = [sheet_words(path.read_bytes(), digest, path) for path, digest in zip(args.paths[:2], (base_hash, core_hash))]
+        daughter = sheet_words(args.daughter.read_bytes(), cam_hash, args.daughter) if args.daughter else None
+        verify(base, core, *args.paths[2:], daughter=daughter, placement=args.pnr, video_base=args.video_base)

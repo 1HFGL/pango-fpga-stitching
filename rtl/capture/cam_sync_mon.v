@@ -36,6 +36,7 @@ module cam_sync_mon #(
     // Interval and comparison limit are encoded as ticks minus one.
     // 16 bits cover 1.31 ms at the board's 50 MHz control clock.
     reg [15:0] href_age,line_limit,wait_limit,wait_ticks;
+    reg [16:0] elapsed_ticks;
     reg have_href,period_valid,timed_pair;
     wire [16:0] line_ticks={1'b0,line_limit}+17'd1;
     always @(posedge clk_ctrl or negedge rst_ctrl_n) begin
@@ -53,14 +54,19 @@ module cam_sync_mon #(
     wire carry=wait_ticks==wait_limit;
     wire count_line=timed_pair ? carry : line_edge;
     wire [7:0] measured = (count_line && !(&lines)) ? lines+1'b1 : lines;
+    // Enforce strict <= 1.0 line (+4 clk_ctrl = 80 ns CDC jitter margin) rather than 1.499 lines.
+    wire [16:0] strict_limit = {1'b0,wait_limit}+17'd5;
+    wire over_one_line = timed_pair && (elapsed_ticks > strict_limit);
+    wire [7:0] reported_err = (over_one_line && measured<=`SYNC_MAX_LINE_ERR) ? (`SYNC_MAX_LINE_ERR+8'd1) : measured;
     always @(posedge clk_ctrl or negedge rst_ctrl_n) begin
         if (!rst_ctrl_n) begin
             {meta,sync,delayed,frames_l,frames_r,waiting,lines,fps,cycles,timeout_ticks} <= 0;
-            {wait_limit,wait_ticks,timed_pair}<=0;
+            {wait_limit,wait_ticks,timed_pair,elapsed_ticks}<=0;
             align_pair<=1;
             {cam_fps_val,cam_sync_ok,cam_sync_line_err,cam_drop_err_l,cam_drop_err_r} <= 0;
         end else if (!cam_init_done) begin
             {meta,sync,delayed,frames_l,frames_r,waiting,lines,fps,cycles,timeout_ticks} <= 0;
+            {wait_limit,wait_ticks,timed_pair,elapsed_ticks}<=0;
             {cam_fps_val,cam_sync_ok,cam_sync_line_err,cam_drop_err_l,cam_drop_err_r} <= 0;
             align_pair<=1;
         end else begin
@@ -82,7 +88,7 @@ module cam_sync_mon #(
             if(waiting==0 || lv || rv) timeout_ticks<=0;
             else if(timeout_ticks<TIMEOUT) timeout_ticks<=timeout_ticks+1'b1;
             if (clr_err_pulse) begin
-                {frames_l,frames_r,waiting,lines,cam_sync_line_err,cam_sync_ok}<=0;
+                {frames_l,frames_r,waiting,lines,elapsed_ticks,cam_sync_line_err,cam_sync_ok}<=0;
                 align_pair<=1;
             end else if (lv && rv) begin
                 cam_sync_ok <= align_pair || frames_l == frames_r;
@@ -90,26 +96,28 @@ module cam_sync_mon #(
                 cam_sync_line_err <= 0;
                 waiting <= 0;
                 lines <= 0;
+                elapsed_ticks <= 0;
             end else if ((waiting[1] && rv) || (waiting[0] && lv)) begin
                 waiting <= 0;
-                cam_sync_line_err <= measured;
-                cam_sync_ok <= measured <= `SYNC_MAX_LINE_ERR &&
+                cam_sync_line_err <= reported_err;
+                cam_sync_ok <= reported_err <= `SYNC_MAX_LINE_ERR &&
                                (align_pair || frames_l+{15'd0,lv} == frames_r+{15'd0,rv});
-                if (align_pair && measured <= `SYNC_MAX_LINE_ERR) begin
+                if (align_pair && reported_err <= `SYNC_MAX_LINE_ERR) begin
                     frames_l<=1; frames_r<=1; align_pair<=0;
                 end
             end else if (lv || rv) begin
                 waiting <= {lv,rv};
                 if(waiting!=0) cam_sync_ok<=0;
                 lines <= 0;
-                // Round to the closest line. Freeze the period until the peer arrives.
+                // Round to the closest line, while strict_limit caps sync_ok at 1.0 line + CDC margin.
                 timed_pair<=period_valid; wait_limit<=line_limit;
-                wait_ticks<=line_ticks[16:1];
+                wait_ticks<=line_ticks[16:1]; elapsed_ticks<=17'd1;
             end else if (waiting != 0) begin
                 wait_ticks<=carry ? 16'd0 : wait_ticks+1'b1;
+                if(!(&elapsed_ticks)) elapsed_ticks<=elapsed_ticks+1'b1;
                 lines<=measured;
-                if(measured>`SYNC_MAX_LINE_ERR || timeout_ticks>=TIMEOUT-1) begin
-                    cam_sync_ok<=0; cam_sync_line_err<=measured;
+                if(reported_err>`SYNC_MAX_LINE_ERR || timeout_ticks>=TIMEOUT-1) begin
+                    cam_sync_ok<=0; cam_sync_line_err<=reported_err;
                     if(timeout_ticks>=TIMEOUT-1) begin waiting<=0; cam_sync_line_err<=0; end
                 end
             end

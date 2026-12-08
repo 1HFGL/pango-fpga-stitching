@@ -41,7 +41,7 @@ module eth_udp_tx #(
     // The frozen TX-only interface exposes local transmitter readiness.
     assign eth_link_up=phy_ready[1];
     reg [15:0] pixels [0:2*HALF_W-1];
-    reg [31:0] meta [0:1];
+    reg [31:0] meta0,meta1;
     reg [1:0] published,consumed,ack1,ack2,pub1,pub2;
     reg wr_slot,rd_slot;
     reg [15:0] frame_id;
@@ -68,7 +68,8 @@ module eth_udp_tx #(
                 else if (de_d) begin x<=0; y<=y+1'b1; end
                 if (!en_eth_tx || (active && !free_slot)) capturing<=0;
                 if (active && free_slot && fragment_x==HALF_W-1) begin
-                    meta[wr_slot]<={frame_id,x>=HALF_W,payload_row};
+                    if (wr_slot) meta1<={frame_id,x>=HALF_W,payload_row};
+                    else meta0<={frame_id,x>=HALF_W,payload_row};
                     published[wr_slot]<=!published[wr_slot]; wr_slot<=!wr_slot;
                 end
             end
@@ -140,7 +141,7 @@ module eth_udp_tx #(
                 end else ptr<=ptr+1'b1;
             end else if (gap!=0) gap<=gap-1'b1;
             else if (pub2[rd_slot]!=consumed[rd_slot]) begin
-                tag<=meta[rd_slot];
+                tag<=rd_slot ? meta1 : meta0;
                 sending<=1; ptr<=0; crc<=32'hffffffff;
             end
         end

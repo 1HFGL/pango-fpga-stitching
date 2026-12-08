@@ -101,7 +101,7 @@ module dp_seam_finder #(
     reg [8:0] trace_row;
     reg [10:0] seam [0:ROWS-1];
     reg ready,seen,bad_frame,vs_d;
-    reg [10:0] path_start,path_end;
+    reg [10:0] path_start,path_end,frame_start,frame_end;
     wire [10:0] center=({1'b0,ov_x_start}+ov_x_end)>>1;
     assign seam_ready=ready && frame_enable && path_start==ov_x_start && path_end==ov_x_end;
     reg [10:0] read_seam;
@@ -148,23 +148,26 @@ module dp_seam_finder #(
     always @(posedge clk_vout or negedge rst_vout_n) begin
         if (!rst_vout_n) begin
             {state,cursor,active_row,rows_done,cell_x,trace_x,best_x,trace_row}<=0;
-            {ready,seen,bad_frame,vs_d,use_history,path_start,path_end,active_width}<=0;
+            {ready,seen,bad_frame,vs_d,use_history,path_start,path_end,frame_start,frame_end,active_width}<=0;
             {best_cost,left_old,center_old}<=0;
             for(n=0;n<16;n=n+1) window[n]<=0;
         end else begin
             vs_d<=eq_vsync;
             if (!frame_enable) begin state<=IDLE; ready<=0; seen<=0; rows_done<=0; bad_frame<=0; end
             else if (eq_vsync && !vs_d) begin
-                if (seen && !bad_frame && rows_done==ROWS && state==IDLE) begin
+                if (seen && !bad_frame && rows_done==ROWS && state==IDLE &&
+                    frame_start==ov_x_start && frame_end==ov_x_end && span!=0 && span<=OV_MAX_W) begin
                     trace_x<=best_x; trace_row<=ROWS-1; state<=TRACE_READ;
-                    use_history<=seam_ready; path_start<=ov_x_start; path_end<=ov_x_end;
+                    use_history<=seam_ready; path_start<=frame_start; path_end<=frame_end;
                 end else begin ready<=0; state<=IDLE; end
                 seen<=0; bad_frame<=0; rows_done<=0;
             end else begin
                 if (in_grid && eq_in_ov) seen<=1;
                 if (end_cell && end_col && lower_row) begin
-                    if (state!=IDLE || row_id!=rows_done) bad_frame<=1;
+                    if (state!=IDLE || row_id!=rows_done ||
+                        (rows_done!=0 && (ov_x_start!=frame_start || ov_x_end!=frame_end))) bad_frame<=1;
                     else begin
+                        if (rows_done==0) begin frame_start<=ov_x_start; frame_end<=ov_x_end; end
                         state<=PREPARE; active_row<=row_id; active_width<=columns;
                         cursor<=0; best_cost<=INF; best_x<=0; left_old<=INF;
                         for(n=0;n<16;n=n+1) window[n]<=0;

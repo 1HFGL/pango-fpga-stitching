@@ -100,16 +100,24 @@ module stitch_afifo #(parameter WIDTH=64,AW=9)(
     input wire rc,rr,pop,output reg [WIDTH-1:0] head,output wire empty,
     output wire [AW:0] level
 );
+    // Any one-sided reset asynchronously clears both clock domains and releases synchronously per domain.
+    wire both_rst_n=wr && rr;
+    wire wr_sync_n,rr_sync_n;
+    stitch_reset w_rst(wc,both_rst_n,wr_sync_n);
+    stitch_reset r_rst(rc,both_rst_n,rr_sync_n);
     reg [WIDTH-1:0] ram [0:(1<<AW)-1];
     reg [AW:0] wp,rp,wg,rg,ws1,ws2,rs1,rs2;
-    wire [AW:0] wn=wp+(push && !full),rn=rp+(pop && !empty);
-    assign full=wg=={~rs2[AW:AW-1],rs2[AW-2:0]};
+    wire [AW:0] wn=wp+(push && !full);
+    wire step=pop && !empty;
+    wire [AW:0] rp1=rp+1'b1;
+    wire [AW:0] rg1=rp1^(rp1>>1);
+    wire [AW:0] rn=step ? rp1 : rp;
+    assign full=!wr_sync_n || (wg=={~rs2[AW:AW-1],rs2[AW-2:0]});
     reg head_valid;
     assign empty=!head_valid;
-    wire [AW:0] next_gray=rn^(rn>>1);
-    wire fetch=next_gray!=ws2;
-    always @(posedge rc or negedge rr)
-        if(!rr) head_valid<=0; else head_valid<=fetch;
+    wire fetch=step ? (rg1!=ws2) : (rg!=ws2);
+    always @(posedge rc or negedge rr_sync_n)
+        if(!rr_sync_n) head_valid<=0; else head_valid<=fetch;
     function [AW:0] binary;
         input [AW:0] gray;
         integer i;
@@ -118,12 +126,12 @@ module stitch_afifo #(parameter WIDTH=64,AW=9)(
     assign level=binary(ws2)-rp;
     always @(posedge wc) if (push && !full) ram[wp[AW-1:0]]<=data;
     always @(posedge rc) if(fetch) head<=ram[rn[AW-1:0]];
-    always @(posedge wc or negedge wr)
-        if (!wr) begin {wp,wg,rs1,rs2}<=0; end
+    always @(posedge wc or negedge wr_sync_n)
+        if (!wr_sync_n) begin {wp,wg,rs1,rs2}<=0; end
         else begin wp<=wn; wg<=wn^(wn>>1); rs1<=rg; rs2<=rs1; end
-    always @(posedge rc or negedge rr)
-        if (!rr) begin {rp,rg,ws1,ws2}<=0; end
-        else begin rp<=rn; rg<=rn^(rn>>1); ws1<=wg; ws2<=ws1; end
+    always @(posedge rc or negedge rr_sync_n)
+        if (!rr_sync_n) begin {rp,rg,ws1,ws2}<=0; end
+        else begin rp<=rn; rg<=step ? rg1 : rg; ws1<=wg; ws2<=ws1; end
 endmodule
 
 module stitch_sccb_writer #(parameter CLK_FREQ=50000000)(

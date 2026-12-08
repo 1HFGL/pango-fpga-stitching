@@ -87,37 +87,44 @@ module calib_param_reg #(
     // which staging is copied to live. Partial edits survive normal commits.
     localparam [4:0] COMMIT=20,ABORT=21;
     localparam LED_TICKS=CLK_FREQ/4;
+    localparam integer IDLE_LIMIT=40*TICKS;
     reg [27:0] staging [0:19],live [0:19];
     reg ack,previous_ack,dropping;
     reg [1:0] ack_sync;
     reg [23:0] indicator;
+    reg [21:0] idle_ticks;
     assign param_updated_led=|indicator;
     wire recognized=addr<=8 || (addr>=16 && addr<=24) || addr==32 || addr==33 || addr==255;
     wire decoded=byte_done && posn==7 && received==check_byte && recognized;
+    wire bad_data_pkt=byte_done && posn==7 && (received!=check_byte || !recognized) && addr!=8'hff;
     wire [4:0] index=addr<=8 ? addr[4:0] : addr<=24 ? addr-7 :
                      addr==255 ? COMMIT : addr-14;
-    wire [32:0] incoming={dropping ? ABORT : index,word_data[27:0]};
+    wire auto_abort=dropping && !decoded && bit_no==0 && rx_sync[1] && idle_ticks==IDLE_LIMIT;
+    wire [32:0] incoming={(dropping || auto_abort) ? ABORT : index,word_data[27:0]};
     wire full,empty;
     wire [32:0] head;
-    wire push=decoded && (!dropping || index==COMMIT);
+    wire push=auto_abort || (decoded && (!dropping || index==COMMIT));
     wire pop=!empty && (head[32:28]!=COMMIT || scan_frame_sof);
     stitch_afifo #(33,6) commands(clk_ctrl,rst_ctrl_n,push,incoming,full,
         clk_vout,rst_vout_n,pop,head,empty,);
     always @(posedge clk_ctrl or negedge rst_ctrl_n) begin
         if(!rst_ctrl_n) begin
-            {posn,addr,word_data,check_byte,ack_sync,previous_ack,indicator,dropping}<=0;
+            {posn,addr,word_data,check_byte,ack_sync,previous_ack,indicator,dropping,idle_ticks}<=0;
         end else begin
             ack_sync<={ack_sync[0],ack}; previous_ack<=ack_sync[1];
             if(previous_ack!=ack_sync[1]) indicator<=LED_TICKS;
             else if(indicator!=0) indicator<=indicator-1'b1;
-            if(decoded && full) dropping<=1;
+            if(bit_no!=0 || !rx_sync[1] || byte_done) idle_ticks<=0;
+            else if(idle_ticks<IDLE_LIMIT) idle_ticks<=idle_ticks+1'b1;
+            if((decoded && full) || bad_data_pkt) dropping<=1;
             else if(push && !full && dropping) dropping<=0;
             if(byte_done) case(posn)
                 0: if(received==8'haa) begin posn<=1; check_byte<=8'haa; end
                 1: if(received==8'h55) begin posn<=2; check_byte<=8'hff; end
                    else posn<=received==8'haa ? 1 : 0;
                 2: begin addr<=received; check_byte<=check_byte^received; posn<=3; end
-                7: posn<=0;
+                7: if(received!=check_byte && received==8'haa) begin posn<=1; check_byte<=8'haa; end
+                   else posn<=0;
                 default: begin
                     word_data<={word_data[23:0],received}; check_byte<=check_byte^received; posn<=posn+1'b1;
                 end

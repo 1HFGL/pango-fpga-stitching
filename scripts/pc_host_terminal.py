@@ -36,6 +36,9 @@ class FrameReceiver:
         self.unique_halves = 0
         self.complete_frames = 0
         self.discontinuities = 0
+        self._reset_streak = []
+        self._reset_threshold = max(4, min(16, 2 * self.height))
+        self._max_forward_jump = 256
 
     def _retire_before(self, limit, closing=False):
         while self.oldest < limit:
@@ -56,6 +59,7 @@ class FrameReceiver:
 
     def finish(self):
         """Close the observed interval without inferring losses after the last ID."""
+        self._reset_streak.clear()
         if self.newest is not None:
             self._retire_before(self.newest + 1, closing=True)
             self.newest = self.oldest = self.first_observed = None
@@ -80,8 +84,34 @@ class FrameReceiver:
             delta = ((frame - self.newest + 32768) & 65535) - 32768
             if delta < -2 or (delta < 0 and delta % self.frame_step):
                 self.late_halves += 1
+                # Detect an FPGA reset (frame_id restarted low) once enough coherent
+                # packets arrive consecutively, then replay them cleanly without loss.
+                coherent = False
+                if not self._reset_streak:
+                    coherent = True
+                else:
+                    prev_frame = self._reset_streak[-1][0]
+                    step = ((frame - prev_frame + 32768) & 65535) - 32768
+                    if 0 <= step <= 4 and all((frame, tag) != (f, t) for f, t, _ in self._reset_streak):
+                        coherent = True
+                if coherent:
+                    self._reset_streak.append((frame, tag, packet))
+                else:
+                    self._reset_streak = [(frame, tag, packet)]
+                if len(self._reset_streak) >= self._reset_threshold:
+                    buffered = [p for _, _, p in self._reset_streak]
+                    self.late_halves -= len(buffered)
+                    self.finish()
+                    self.discontinuities += 1
+                    completed = None
+                    for p in buffered:
+                        res = self.feed(p)
+                        if res is not None:
+                            completed = res
+                    return completed
                 return None
-            if delta % self.frame_step:
+            self._reset_streak.clear()
+            if delta % self.frame_step or delta > self._max_forward_jump:
                 self.finish()
                 self.discontinuities += 1
             else:
@@ -197,6 +227,13 @@ def self_test():
             assert ok and data is not None and data["method"] == "orb" and "UART OK" in msg, msg
             assert out_json.is_file() and out_json.with_suffix(".vh").is_file()
             mocked_push.assert_called_once()
+        # Official Q12-50-3 (12x9 squares -> 11x8 inner corners) auto-detection via live calibration.
+        q12_chart = test_chart(1024, 392, 20, cols=12, rows=9)
+        q12_json = Path(tmp) / "q12_calib.json"
+        with patch(__name__ + ".push", return_value=b"") as mocked_push:
+            ok, msg, data = run_live_calibration(q12_chart[:, :640], q12_chart[:, 384:], q12_json, port="COM9", method="auto")
+            assert ok and data["chessboard_grid"] == [11, 8] and data["inliers"] == 88 and "UART OK" in msg, msg
+            mocked_push.assert_called_once()
         # High vertical shear (>32 rows) must export JSON for inspection but block unsafe UART push.
         tilt_left = test_chart(640, 180, 32)
         tilt_right = cv2.warpAffine(tilt_left, np.float64([[1, 0, 0], [0.09, 1, -320 * 0.09]]), (640, 480),
@@ -206,7 +243,16 @@ def self_test():
             ok, msg, data = run_live_calibration(tilt_left, tilt_right, tilt_json, port="COM9", method="auto")
             assert ok and data["required_source_rows"] > 32 and "BLOCKED UART" in msg, msg
             mocked_push.assert_not_called()
-    print("host cockpit HUD, stopwatch, live calibration and >32-row safety block PASS")
+        # Vertical offset (+35 rows, span=2<=32) must also be blocked by exact strip_cache_4b check (INV-STR-02).
+        shift_left = test_chart(640, 180, 32)
+        shift_right = np.roll(shift_left, 35, axis=0)
+        shift_right[:35] = 110
+        shift_json = Path(tmp) / "shift_calib.json"
+        with patch(__name__ + ".push", return_value=b"") as mocked_push:
+            ok, msg, data = run_live_calibration(shift_left, shift_right, shift_json, port="COM9", method="auto")
+            assert ok and data["required_source_rows"] <= 32 and not data["cache_safe"] and "BLOCKED UART" in msg, msg
+            mocked_push.assert_not_called()
+    print("host cockpit HUD, stopwatch, live calibration and >32-row/cache-miss safety block PASS")
 
     rx=FrameReceiver(height=3, frame_step=1)
     data=np.arange(3072,dtype=np.uint16).reshape(3,1024)
@@ -259,6 +305,29 @@ def self_test():
         rx.feed(fragment(frame,0,side))
     rx.finish()
     assert rx.missing_halves == rx.edge_missing_halves == 2
+    # Verify automatic recovery from FPGA KEY4 reset (INV-NET-03): both low-delta & high-delta wrap.
+    rx_rst = FrameReceiver(height=2, frame_step=2, assemble=False)
+    for f in (7198, 7200):
+        for r in range(2):
+            for s in (0, 1):
+                rx_rst.feed(struct.pack(">4H", 0xaa55, f, r | (s << 15), 512) + bytes(1024))
+    assert rx_rst.complete_frames == 2
+    post_complete = 0
+    for f in (0, 2, 4):
+        for r in range(2):
+            for s in (0, 1):
+                if rx_rst.feed(struct.pack(">4H", 0xaa55, f, r | (s << 15), 512) + bytes(1024)) is not None:
+                    post_complete += 1
+    rx_rst.finish()
+    assert post_complete == 3 and rx_rst.discontinuities == 1 and rx_rst.late_halves == 0 and rx_rst.missing_halves == 0
+    rx_hi = FrameReceiver(height=2, frame_step=2, assemble=False)
+    for f in (33000, 0):
+        for r in range(2):
+            for s in (0, 1):
+                rx_hi.feed(struct.pack(">4H", 0xaa55, f, r | (s << 15), 512) + bytes(1024))
+    rx_hi.finish()
+    assert rx_hi.complete_frames == 2 and rx_hi.discontinuities == 1 and rx_hi.missing_frames == 0
+    print("host reset recovery: low-ID reset & high-ID wrap discontinuity PASS")
 
 
 def seam_panel(frame, pos):
@@ -441,7 +510,7 @@ def latency_stopwatch_panel(now_wall=None, mono_ms=None, frame_seq=0):
     return canvas
 
 
-def run_live_calibration(left_crop, right_crop, out_path, port=None, grid=(7, 5),
+def run_live_calibration(left_crop, right_crop, out_path, port=None, grid=None,
                          pano_width=1024, clamp_dp_window=False, method="auto"):
     if left_crop is None or right_crop is None:
         msg = "Live calibration needs both views: press 1 on VIEW 1 (left) and 2 on VIEW 2 (right)."
@@ -449,7 +518,8 @@ def run_live_calibration(left_crop, right_crop, out_path, port=None, grid=(7, 5)
         return False, msg, None
     try:
         from calib_stereo_h import calibrate, export
-        data = calibrate(left_crop, right_crop, tuple(grid), pano_width,
+        grid_arg = tuple(grid) if grid is not None else None
+        data = calibrate(left_crop, right_crop, grid_arg, pano_width,
                          clamp_dp_window=clamp_dp_window, method=method)
         out_path = Path(out_path)
         out_path.parent.mkdir(parents=True, exist_ok=True)
@@ -459,10 +529,16 @@ def run_live_calibration(left_crop, right_crop, out_path, port=None, grid=(7, 5)
         print(msg, flush=True)
         return False, msg, None
     req_rows = data["required_source_rows"]
-    summary = (f"{data['method'].upper()} inliers={data['inliers']} err={data['row_error_max_px']:.2f}px "
+    cache_safe = data.get("cache_safe", True)
+    cache_misses = data.get("cache_miss_pixels", 0)
+    grid_tag = ""
+    if data.get("chessboard_grid"):
+        grid_tag = f"({data['chessboard_grid'][0]}x{data['chessboard_grid'][1]})"
+    summary = (f"{data['method'].upper()}{grid_tag} inliers={data['inliers']} err={data['row_error_max_px']:.2f}px "
                f"ov={data['ov_x_start']}..{data['ov_x_end']} rows={req_rows}")
-    if req_rows > 32:
-        msg = f"{summary} | >32-ROW BLOCKED UART (saved {out_path.name})"
+    if req_rows > 32 or not cache_safe:
+        reason = ">32-ROW" if req_rows > 32 else f"CACHE-MISS({cache_misses}px)"
+        msg = f"{summary} | {reason} BLOCKED UART (saved {out_path.name})"
         print(f"WARNING: {msg}", flush=True)
         return True, msg, data
     if port:
@@ -491,9 +567,11 @@ def preview(args):
     capture_dir = Path(getattr(args, "capture_dir", "."))
     calib_method = getattr(args, "method", "auto")
     clamp_dp = bool(getattr(args, "clamp_dp_window", False))
-    calib_grid = tuple(getattr(args, "grid", (7, 5)))
+    raw_grid = getattr(args, "grid", None)
+    calib_grid = tuple(raw_grid) if raw_grid is not None else None
     active_params = args.params
     last=current=current_id=previous=None
+    last_disc=0
     calib_left=calib_right=None
     last_boxes=[]
     left_hold=right_hold=0
@@ -549,6 +627,9 @@ def preview(args):
                     continue
                 if result is not None:
                     fid,image=result
+                    if rx.discontinuities != last_disc:
+                        last = None
+                        last_disc = rx.discontinuities
                     if last is not None and not 0<(fid-last)&65535<32768:
                         continue
                     last=fid
@@ -584,6 +665,7 @@ def preview(args):
                         print("Previous interval:",rx.summary(),flush=True)
                         rx=FrameReceiver(frame_step=args.frame_step)
                         last=current=current_id=previous=None
+                        last_disc=0
                         last_boxes=[]; left_hold=right_hold=0; fps_ema=0.0; last_frame_ts=None
                     if key==32:
                         frozen=not frozen
@@ -686,8 +768,8 @@ def main():
     p.add_argument("--beep", action="store_true", help="Play a short alert tone on blind-zone motion (Windows)")
     p.add_argument("--method", choices=("auto", "chessboard", "orb"), default="auto",
                    help="Calibration feature method for C-key live recalibration")
-    p.add_argument("--grid", type=int, nargs=2, default=(7, 5), metavar=("COLS", "ROWS"),
-                   help="Chessboard inner corners for live recalibration")
+    p.add_argument("--grid", type=int, nargs=2, default=None, metavar=("COLS", "ROWS"),
+                   help="Chessboard inner corners; omit to auto-detect Q12-50-3 11x8, 9x6, 8x6, 7x5")
     p.add_argument("--clamp-dp-window", action="store_true",
                    help="Clamp wide overlap to a centered 256-pixel DP window during C-key live calibration")
     p.add_argument("--stats-only", action="store_true", help="Count received half-lines without opening a window")

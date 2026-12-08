@@ -79,9 +79,6 @@ module dvp_rx_channel #(
                 rx_frame_sof <= skipped == SKIP_FRAMES;
                 if (skipped != SKIP_FRAMES) skipped <= skipped+1'b1;
                 {col,row_idx,count,half_byte,malformed} <= 0;
-            end else if (!have_active && cam_href && !first_boundary && SKIP_FRAMES != 0) begin
-                // Configuration finished during the first visible frame. Skip its remainder.
-                skipped <= 1;
             end else if (accepting && cam_href) begin
                 half_byte <= !half_byte;
                 if (!half_byte) high_byte <= cam_data;

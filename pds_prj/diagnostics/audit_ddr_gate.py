@@ -65,33 +65,47 @@ def routed_gate(netlist, board_reset_guard=False):
             continue
         evidence.append(match[0])
 
+    # Build single-driver buffer/inverter map so local CLM clock/reset inverters resolve to their source net.
+    drivers = {}
+    for buf in re.finditer(r"(?ms)^    V_(INV|BUF) \\\S+\s+\(\s*\.Z\s*\(([^)]+)\),\s*\.I\s*\(([^)]+)\)\);", netlist):
+        sign, output, source = buf.groups()
+        drivers[output.strip()] = (source.strip(), sign == "INV", buf[0])
+    seen_bufs = set()
+
+    def resolve_net(start_net):
+        net, inverted, visited = start_net, False, set()
+        while net in drivers:
+            require(net not in visited, f"Loop on buffer path from {start_net}")
+            visited.add(net)
+            net, inv, cell_text = drivers[net]
+            inverted ^= inv
+            if cell_text not in seen_bufs:
+                seen_bufs.add(cell_text)
+                evidence.append(cell_text)
+        return net, inverted
+
     require(set(guards) == {0, 1, 2} and guards[0]["D"] in ground, "Incomplete guard shift register")
+    guard0_ck = resolve_net(guards[0]["CK"])
+    guard0_sr = resolve_net(guards[0]["SR"])
     for i in (1, 2):
         require(guards[i]["D"] == guards[i-1]["Q"] and
-                all(guards[i][p] == guards[0][p] for p in ("CK", "SR")), "Broken guard chain")
+                resolve_net(guards[i]["CK"]) == guard0_ck and
+                resolve_net(guards[i]["SR"]) == guard0_sr, "Broken guard chain")
     if board_reset_guard:
         require(set(requests) == {0, 1, 2, 3} and set(pipeline) == {0, 1, 2}, "Incomplete board reset stages")
         require(requests[0]["D"] in ground and reset_pad is not None, "Missing board reset pad or shift input")
         for i in (1, 2, 3):
-            require(requests[i]["D"] == requests[i-1]["Q"] and requests[i]["SR"] == requests[0]["SR"],
+            require(requests[i]["D"] == requests[i-1]["Q"],
                     "Broken asynchronous board reset request")
         for i in (0, 1, 2):
             previous = requests[3] if i == 0 else pipeline[i-1]
             require(pipeline[i]["D"] == previous["Q"] and pipeline[i]["SR"] in ground,
                     "Broken delayed board reset")
-        # Follow the actual single-driver buffers from the asynchronous preset to the pad.
-        drivers = {}
-        for buf in re.finditer(r"(?ms)^    V_(INV|BUF) \\\S+\s+\(\s*\.Z\s*\(([^)]+)\),\s*\.I\s*\(([^)]+)\)\);", netlist):
-            sign, output, source = buf.groups()
-            drivers[output.strip()] = (source.strip(), sign == "INV", buf[0])
-        net, inverted, visited = requests[0]["SR"], False, set()
-        while net in drivers:
-            require(net not in visited, "Loop on board reset pad path")
-            visited.add(net)
-            net, inv, cell_text = drivers[net]
-            inverted ^= inv
-            evidence.append(cell_text)
-        require(net == reset_pad and inverted, "Board reset request does not assert from the low KEY4 pad")
+        # Follow the actual single-driver buffers from every stage's asynchronous preset to the pad.
+        # Stages placed in different CLMs have distinct local ntRSCO nets inverted from the same pad net.
+        for sr_net in dict.fromkeys(requests[i]["SR"] for i in range(4)):
+            net, inverted = resolve_net(sr_net)
+            require(net == reset_pad and inverted, "Board reset request does not assert from the low sys_rst_n pad")
     else:
         require(not requests and not pipeline, "Unexpected additional board reset sequencer")
     (params, pins), = gate_luts
