@@ -1,4 +1,5 @@
 """Offline source, clock-tree and workspace checks for the MES50HP build."""
+import argparse
 import csv
 import os
 import re
@@ -22,11 +23,14 @@ def require(condition, message):
         raise SystemExit("Static check failed: " + message)
 
 
-def check_clean():
+def check_clean(working_copy=False):
     for directory, subdirs, names in os.walk(ROOT, followlinks=False):
         parent = Path(directory)
         subdirs[:] = [d for d in subdirs if d != ".git" and
                       not getattr((parent/d).lstat(), "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT]
+        if working_copy:
+            subdirs[:] = [d for d in subdirs if d != "__pycache__" and
+                          not (parent/d/"pyvenv.cfg").is_file()]
         for entry in subdirs + names:
             require(entry.lower() not in {"work", "hardware", "transcript", "__pycache__", "modelsim.ini"} and
                     Path(entry).suffix.lower() not in {".hex", ".ppm", ".wlf", ".pyc"},
@@ -132,7 +136,10 @@ def check_clocks(sources, ip_files):
 
 
 def main():
-    check_clean()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--working-copy", action="store_true",
+                        help="Allow local Python environments and interpreter caches during on-site rebuilds")
+    check_clean(parser.parse_args().working_copy)
     sources = {p:code(p) for p in sorted((ROOT/"rtl").rglob("*.v"))}
     for path, source in sources.items():
         # localparam expressions (including those in generate loops) are required

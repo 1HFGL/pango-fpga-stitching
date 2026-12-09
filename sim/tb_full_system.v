@@ -60,6 +60,7 @@ module tb_full_system;
         dut.core.u_vout_timing_gen.V_BP=3,dut.core.u_vout_timing_gen.V_FP=2,
         dut.core.u_sccb_dual.CLK_FREQ=1600000,dut.core.u_calib_param_reg.CLK_FREQ=1152000,
         dut.core.u_osd_overlay.BOTTOM_Y=TOP+CH,dut.core.u_ddr3_frame_hub.ONE_SEC_CYC=180000,
+        dut.core.u_cam_sync_mon.ONE_SEC_CYC=180000,
         dut.core.u_eth_udp_tx.HALF_W=PW/2,dut.core.u_eth_udp_tx.HEIGHT=CH,dut.core.u_eth_udp_tx.RESET_TICKS=8;
     model_ov5640 #(CW,CH,0) cam_l(pclk,cam_reset,lscl,lsda,left_stream,lv,lh,ld);
     model_ov5640 #(CW,CH,1) cam_r(rpclk,cam_r_reset,rscl,rsda,right_stream,rv,rh,rd);

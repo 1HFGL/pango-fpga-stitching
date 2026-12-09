@@ -2,12 +2,16 @@
 import argparse
 import binascii
 from datetime import datetime
+import os
 import socket
 import struct
+import sys
 import threading
 import time
 from pathlib import Path
 
+if __name__ == "__main__" and sys.platform == "win32":
+    os.environ.setdefault("OPENCV_OPENCL_RUNTIME", "disabled")
 from uart_push_params import push
 
 
@@ -36,7 +40,7 @@ class FrameReceiver:
         self.unique_halves = 0
         self.complete_frames = 0
         self.discontinuities = 0
-        self._reset_streak = []
+        self._reset_streak = {}
         self._reset_threshold = max(4, min(16, 2 * self.height))
         self._max_forward_jump = 256
 
@@ -86,20 +90,17 @@ class FrameReceiver:
                 self.late_halves += 1
                 # Detect an FPGA reset (frame_id restarted low) once enough coherent
                 # packets arrive consecutively, then replay them cleanly without loss.
-                coherent = False
-                if not self._reset_streak:
-                    coherent = True
-                else:
-                    prev_frame = self._reset_streak[-1][0]
+                key = (frame, tag)
+                if self._reset_streak:
+                    prev_frame = next(reversed(self._reset_streak))[0]
                     step = ((frame - prev_frame + 32768) & 65535) - 32768
-                    if 0 <= step <= 4 and all((frame, tag) != (f, t) for f, t, _ in self._reset_streak):
-                        coherent = True
-                if coherent:
-                    self._reset_streak.append((frame, tag, packet))
-                else:
-                    self._reset_streak = [(frame, tag, packet)]
-                if len(self._reset_streak) >= self._reset_threshold:
-                    buffered = [p for _, _, p in self._reset_streak]
+                    if not 0 <= step <= 4 or key in self._reset_streak:
+                        self._reset_streak.clear()
+                self._reset_streak[key] = packet
+                # One delayed frame can contain hundreds of distinct fragments.
+                first_frame = next(iter(self._reset_streak))[0]
+                if frame != first_frame and len(self._reset_streak) >= self._reset_threshold:
+                    buffered = list(self._reset_streak.values())
                     self.late_halves -= len(buffered)
                     self.finish()
                     self.discontinuities += 1
@@ -196,6 +197,17 @@ def self_test():
         panel = seam_panel(sample, 4)
         assert panel.shape == (400, 480, 3)
         assert put_text.call_args.args[1].endswith('gray jump=6')
+
+    column = np.zeros((480, 4, 3), np.uint8)
+    column[:, 2] = 5
+    assert selected_column_metrics(column, 2)["pass"]
+    column[-1, 2] = 6
+    boundary = selected_column_metrics(column, 2)
+    assert not boundary["pass"] and (boundary["column_max"], boundary["peak_y"]) == (6, 479)
+    column[3, 1] = 85
+    metrics = selected_column_metrics(column, 2)
+    assert not metrics["pass"] and metrics["mid_jump"] == metrics["band_max"] == 5
+    assert (metrics["column_max"], metrics["peak_y"]) == (80, 3)
 
     # Verify blind-zone detector, cockpit HUD overlay, and latency stopwatch.
     prev_gray = np.zeros((480, 1024), np.uint8)
@@ -306,6 +318,13 @@ def self_test():
     rx.finish()
     assert rx.missing_halves == rx.edge_missing_halves == 2
     # Verify automatic recovery from FPGA KEY4 reset (INV-NET-03): both low-delta & high-delta wrap.
+    delayed = FrameReceiver(assemble=False)
+    delayed.feed(fragment(106, 0, 0))
+    for row in range(16):
+        delayed.feed(struct.pack(">4H", 0xaa55, 100, row, 512) + bytes(1024))
+    assert (delayed.newest, delayed.discontinuities, delayed.late_halves) == (106, 0, 16)
+    delayed.feed(fragment(108, 0, 0))
+    assert delayed.newest == 108 and not delayed._reset_streak
     rx_rst = FrameReceiver(height=2, frame_step=2, assemble=False)
     for f in (7198, 7200):
         for r in range(2):
@@ -330,12 +349,32 @@ def self_test():
     print("host reset recovery: low-ID reset & high-ID wrap discontinuity PASS")
 
 
-def seam_panel(frame, pos):
-    import cv2
+def selected_column_metrics(frame, pos):
+    """Measure the selected vertical boundary on the captured pixels over all rows."""
     import numpy as np
     from fixed_golden_model import luma8
     h, w = frame.shape[:2]
-    pos = max(0, min(w - 1, int(pos)))
+    if h < 1 or w < 2:
+        raise ValueError("Column inspection needs at least one row and two columns")
+    pos = max(1, min(w - 1, int(pos)))
+    pair = luma8(frame[:, pos - 1:pos + 1]).astype(np.int16)
+    jumps = np.abs(pair[:, 1] - pair[:, 0])
+    peak_y = int(jumps.argmax())
+    peak = int(jumps[peak_y])
+    band = jumps[max(0, h // 2 - 30):h // 2 + 30]
+    return {
+        "seam_x": pos, "mid_jump": int(jumps[h // 2]), "peak_y": peak_y,
+        "column_max": peak, "pass": peak <= 5,
+        "band_mean": round(float(band.mean()), 1), "band_max": int(band.max()),
+    }
+
+
+def seam_panel(frame, pos):
+    import cv2
+    import numpy as np
+    h, w = frame.shape[:2]
+    metrics = selected_column_metrics(frame, pos)
+    pos = metrics["seam_x"]
     start, end = max(0, pos - 48), min(w, pos + 48)
     y0, y1 = max(0, h // 2 - 30), min(h, h // 2 + 30)
     crop = cv2.resize(frame[y0:y1, start:end], (480, 240), interpolation=cv2.INTER_NEAREST)
@@ -349,15 +388,11 @@ def seam_panel(frame, pos):
     for i, color in enumerate(colors):
         points = np.column_stack((np.linspace(0, 479, len(profile)), 152 - profile[:, i].astype(float) * 0.42)).astype(np.int32)
         cv2.polylines(plot, [points], False, color, 1)
-    prev_x = max(0, pos - 1)
-    line = luma8(frame[h // 2]).astype(np.int16)
-    mid_jump = int(abs(line[pos] - line[prev_x]))
-    band_y = luma8(frame[y0:y1, [prev_x, pos]]).astype(np.int16)
-    band_jumps = np.abs(band_y[:, 1] - band_y[:, 0])
-    badge = "PASS <=5" if mid_jump <= 5 else "WARN >5"
-    badge_color = (80, 230, 90) if mid_jump <= 5 else (60, 70, 245)
-    cv2.putText(plot, badge, (375, 20), 0, .55, badge_color, 1)
-    cv2.putText(plot, f"band mean={band_jumps.mean():.1f} max={int(band_jumps.max())}  [,/.] shift",
+    mid_jump = metrics["mid_jump"]
+    badge = "COLUMN PASS <=5" if metrics["pass"] else "COLUMN FAIL >5"
+    badge_color = (80, 230, 90) if metrics["pass"] else (60, 70, 245)
+    cv2.putText(plot, badge, (307, 20), 0, .52, badge_color, 1)
+    cv2.putText(plot, f"column max={metrics['column_max']} at y={metrics['peak_y']}  [,/.] shift",
                 (10, 38), 0, .42, (165, 185, 200), 1)
     # Keep the standard gray-jump caption as the final putText call for existing callers.
     cv2.putText(plot, f"x={pos}  gray jump={mid_jump}", (10, 20), 0, .55, (230, 230, 230), 1)
@@ -535,9 +570,20 @@ def run_live_calibration(left_crop, right_crop, out_path, port=None, grid=None,
     if data.get("chessboard_grid"):
         grid_tag = f"({data['chessboard_grid'][0]}x{data['chessboard_grid'][1]})"
     summary = (f"{data['method'].upper()}{grid_tag} inliers={data['inliers']} err={data['row_error_max_px']:.2f}px "
-               f"ov={data['ov_x_start']}..{data['ov_x_end']} rows={req_rows}")
-    if req_rows > 32 or not cache_safe:
-        reason = ">32-ROW" if req_rows > 32 else f"CACHE-MISS({cache_misses}px)"
+               f"ov={data['ov_x_start']}..{data['ov_x_end']} rows={req_rows} "
+               f"calibration_ms={data['calibration_ms']:.1f} model={data['model']}")
+    reason = None
+    if req_rows > 32:
+        reason = ">32-ROW"
+    elif not cache_safe:
+        reason = f"CACHE-MISS({cache_misses}px)"
+    elif not data.get("coverage_safe", True):
+        reason = f"VIEW-COVERAGE({data['covered_mid_columns']}/{pano_width})"
+    elif not data.get("quality_safe", False):
+        reason = data.get("quality_reason") or "Insufficient calibration evidence"
+    elif not data["video_window_safe"]:
+        reason = data["video_window_reason"]
+    if reason:
         msg = f"{summary} | {reason} BLOCKED UART (saved {out_path.name})"
         print(f"WARNING: {msg}", flush=True)
         return True, msg, data
@@ -551,7 +597,7 @@ def run_live_calibration(left_crop, right_crop, out_path, port=None, grid=None,
     return True, msg, data
 
 
-def preview(args):
+def preview(args, on_listening=None):
     if not args.stats_only:
         import cv2
         import numpy as np
@@ -609,10 +655,15 @@ def preview(args):
 
     try:
         with socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as sock:
+            if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
+                sock.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
             sock.setsockopt(socket.SOL_SOCKET,socket.SO_RCVBUF,4<<20)
-            sock.bind((args.bind,6102))
+            sock.bind((args.bind, getattr(args, "udp_port", 6102)))
+            bound_port = sock.getsockname()[1]
             sock.settimeout(0.03)
-            print("Listening on UDP 6102. Ctrl+C/Esc/Q exits. H:HUD, Z:Seam(,/. shift), 1/2/C:live calib, T:stopwatch, S:save 640x480, U:UART, R:reset.",flush=True)
+            print(f"Listening on UDP {bound_port}. Ctrl+C/Esc/Q exits. H:HUD, Z:Seam(,/. shift), 1/2/C:live calib, T:stopwatch, S:save 640x480, U:UART, R:reset.",flush=True)
+            if on_listening is not None:
+                on_listening(bound_port)
             while not args.seconds or time.monotonic()-start < args.seconds:
                 result=None
                 try:
@@ -754,12 +805,13 @@ def preview(args):
         if not args.stats_only:
             cv2.destroyAllWindows()
     if args.stats_only and args.seconds and not rx.unique_halves:
-        raise SystemExit("No valid UDP 6102 datagrams in the measurement interval")
+        raise SystemExit(f"No valid UDP {bound_port} datagrams in the measurement interval")
 
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("--bind",default="0.0.0.0")
+    p.add_argument("--udp-port", type=int, default=6102, help="UDP listener port (0 assigns a free port)")
     p.add_argument("--port",help="Serial port for calibration update")
     p.add_argument("--params")
     p.add_argument("--seam",type=int,default=512)
@@ -777,8 +829,11 @@ def main():
     p.add_argument("--frame-step", type=int, choices=(1,2), default=2, help="FPGA frame divider (production: 2)")
     p.add_argument("--self-test",action="store_true")
     p.add_argument("--check-wire",type=Path)
+    from acceptance_io import add_report_arguments, run_report_command
+    add_report_arguments(p)
     a=p.parse_args()
-    if a.self_test: self_test()
+    if a.export_acceptance: run_report_command(a)
+    elif a.self_test: self_test()
     elif a.check_wire: wire_check(a.check_wire)
     elif a.seconds < 0: p.error("--seconds must be nonnegative")
     elif 0<=a.seam<1024: preview(a)

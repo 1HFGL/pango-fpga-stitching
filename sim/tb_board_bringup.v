@@ -60,6 +60,7 @@ module tb_board_bringup;
         dut.core.u_vout_timing_gen.V_BP=3,dut.core.u_vout_timing_gen.V_FP=2,
         dut.core.u_sccb_dual.CLK_FREQ=1600000,dut.core.u_calib_param_reg.CLK_FREQ=1152000,
         dut.core.u_osd_overlay.BOTTOM_Y=TOP+CH,dut.core.u_ddr3_frame_hub.ONE_SEC_CYC=180000,
+        dut.core.u_cam_sync_mon.ONE_SEC_CYC=180000,
         dut.core.u_eth_udp_tx.HALF_W=PW/2,dut.core.u_eth_udp_tx.HEIGHT=CH,dut.core.u_eth_udp_tx.RESET_TICKS=8;
 
     // Exercise both OV5640 polarity interpretations independently on each eye.
@@ -68,6 +69,13 @@ module tb_board_bringup;
     wire blind_done;
     audit_blind_zones blind_zones(test_case==0,blind_done);
     reg extra_l=0,extra_r=0;
+    reg [1:0] masked_eye=0,expected_drop;
+    wire [1:0] drops={dut.core.cam_drop_err_r,dut.core.cam_drop_err_l};
+    // Until HDMI configuration completes, the front panel displays the
+    // per-eye diagnostic bits. The normal page combines them on LED7.
+    wire diagnostic_page=!dut.core.u_board_hmi_ctrl.ready_pipe[1] ||
+                         dut.core.u_board_hmi_ctrl.diagnostic_hold;
+    wire panel_alarm_matches=diagnostic_page ? led[5:4]==drops : led[7]==(|drops);
     wire [7:0] pol_l,pol_r,mul_l,mul_r,div_l,div_r,sys_l,sys_r;
     audit_snoop sl(lscl,lsda,cam_reset,pol_l,mul_l,div_l,sys_l);
     audit_snoop sr(rscl,rsda,cam_reset,pol_r,mul_r,div_r,sys_r);
@@ -77,8 +85,8 @@ module tb_board_bringup;
         sensor_r(rpclk,cam_r_reset,rscl,rsda,right_stream,model_r,rh,rd);
     assign raw_l=left_stream && (model_l ^ pol_l[0]);
     assign raw_r=right_stream && (model_r ^ pol_r[0]);
-    assign lv=extra_l | (left_stream && (raw_l ^ ((test_case==1 || test_case==12) ? !pol_l[0] : pol_l[0])));
-    assign rv=extra_r | (right_stream && (raw_r ^ ((test_case==1 || test_case==13) ? !pol_r[0] : pol_r[0])));
+    assign lv=extra_l | (!masked_eye[0] && left_stream && (raw_l ^ ((test_case==1 || test_case==12) ? !pol_l[0] : pol_l[0])));
+    assign rv=extra_r | (!masked_eye[1] && right_stream && (raw_r ^ ((test_case==1 || test_case==13) ? !pol_r[0] : pol_r[0])));
 
     reg hd_enable=1,hd_ack=0,accept_word;
     integer i,j,hd_good=0,hd_bad=0;
@@ -198,19 +206,33 @@ module tb_board_bringup;
         end
         if(test_case==2 || test_case==3) begin
             if(dut.core.cam_sync_ok!==1 || dut.core.cam_sync_line_err!==0) begin $display("tb_board_bringup FAIL preinit edge poisoned sync"); $finish; end
-            // A distinct error after initialization must be visible, then repairable by KEY3.
+            // Remove one physical VSYNC. The other eye produces a genuine
+            // unmatched frame boundary before regular stereo input resumes.
             @(posedge raw_l);
             repeat(CH) @(negedge lh);
             repeat(3) @(negedge clk);
             if(lh || rh || raw_l || raw_r) begin $display("tb_board_bringup FAIL injection outside vertical blank"); $finish; end
-            extra_l=test_case==2; extra_r=test_case==3;
-            repeat(8) @(negedge clk); extra_l=0; extra_r=0;
+            if(drops!==0 || clears!=0) begin $display("tb_board_bringup FAIL unexpected pre-fault alarm"); $finish; end
+            expected_drop=test_case==2 ? 2'b10 : 2'b01;
+            masked_eye=expected_drop;
+            @(posedge raw_l); repeat(12) @(negedge clk);
+            if(raw_l || raw_r || dut.core.u_cam_sync_mon.waiting!==expected_drop) begin
+                $display("tb_board_bringup FAIL unmatched stimulus waiting=%b expected=%b",dut.core.u_cam_sync_mon.waiting,expected_drop); $finish;
+            end
+            masked_eye=0;
+            repeat(dut.core.u_cam_sync_mon.TIMEOUT+4) @(negedge clk);
+            $display("UNMATCHED case=%0d sync=%b drops[RL]=%b diagnostic=%b LEDs=%h",test_case,dut.core.cam_sync_ok,drops,diagnostic_page,led);
+            if(dut.core.cam_sync_ok!==0 || drops!==expected_drop || panel_alarm_matches!==1) begin $display("tb_board_bringup FAIL live unmatched frame or alarm"); $finish; end
             repeat(2) @(posedge raw_l); repeat(10) @(negedge clk);
-            if(dut.core.cam_sync_ok!==0) begin $display("tb_board_bringup FAIL live unmatched frame"); $finish; end
+            $display("AUTO_RECOVER case=%0d sync=%b drops[RL]=%b clears=%0d",test_case,dut.core.cam_sync_ok,drops,clears);
+            if(dut.core.cam_sync_ok!==1 || dut.core.cam_sync_line_err!==0 || drops!==expected_drop || panel_alarm_matches!==1 || clears!=0) begin
+                $display("tb_board_bringup FAIL automatic recovery or sticky alarm"); $finish;
+            end
             button(2);
+            if(drops!==0 || panel_alarm_matches!==1 || clears!=1) begin $display("tb_board_bringup FAIL KEY3 sticky alarm clear"); $finish; end
             for(idx=0;idx<8;idx=idx+1) begin
                 @(posedge raw_l); repeat(12) @(negedge clk);
-                if(dut.core.cam_sync_ok!==1 || dut.core.cam_sync_line_err!==0) unhealthy=unhealthy+1;
+                if(dut.core.cam_sync_ok!==1 || dut.core.cam_sync_line_err!==0 || drops!==0 || panel_alarm_matches!==1) unhealthy=unhealthy+1;
             end
             $display("AFTER_KEY3 case=%0d clears=%0d bad_zero_line_pairs=%0d commits=%0d",test_case,clears,unhealthy,commits);
             if(clears!=1 || unhealthy!=0 || commits==0) begin $display("tb_board_bringup FAIL KEY3 resync"); $finish; end

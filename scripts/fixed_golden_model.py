@@ -4,7 +4,6 @@ import json
 from pathlib import Path
 
 import numpy as np
-from PIL import Image
 
 
 def rgb565(rgb):
@@ -33,6 +32,327 @@ def homography_coords(matrix, x, y, w, h):
     v = ((d*x + e*y + f)*16) // safe
     valid = (den != 0) & (u >= 0) & (v >= 0) & (u < (w-1)*16) & (v < (h-1)*16)
     return valid, u, v
+
+
+def row_window(matrix, width, height, pano_width, win_rows=32, prefetch_ahead=12, valid_canvas=None):
+    x = np.arange(pano_width, dtype=np.int64)
+    required = exceeded = 0
+    peak_row = None
+    # Exact strip_cache_4b.v row-level state machine (infinite-BW DDR3 lower bound).
+    # Any miss observed here is guaranteed to drop nbr_valid=0 in hardware.
+    next_row = 0
+    horizon = win_rows - 1
+    prev_line_min_y = 0
+    have_previous = False
+    present = [False] * win_rows
+    tags = [-1] * win_rows
+    cache_miss_pixels = 0
+    cache_miss_rows = 0
+    first_miss_row = None
+
+    def flush_prefetch():
+        nonlocal next_row
+        protect_limit = (prev_line_min_y + win_rows - 1) if have_previous else win_rows
+        target_end = min(height, horizon + 1, protect_limit)
+        while next_row < target_end:
+            slot = next_row % win_rows
+            present[slot] = True
+            tags[slot] = next_row
+            next_row += 1
+
+    flush_prefetch()
+    for y in range(height):
+        valid, _, v = homography_coords(matrix, x, y, width, height)
+        if valid_canvas is not None:
+            valid_canvas[y] |= valid
+        rows = v[valid] >> 4
+        if rows.size:
+            min_r, max_r = int(rows.min()), int(rows.max())
+            # Both floor(v) and floor(v)+1 are fetched by the four-bank sampler.
+            count = (max_r - min_r) + 2
+            exceeded += int(count > win_rows)
+            if count > required:
+                required, peak_row = count, y
+
+            # Flush any rows unlocked by prev_line_min_y at start of scanline y.
+            flush_prefetch()
+            protect_limit = (prev_line_min_y + win_rows - 1) if have_previous else win_rows
+            next_horizon = max(horizon, max_r + prefetch_ahead)
+            next_end = max(next_row, min(height, next_horizon + 1, protect_limit))
+            max_y1 = height - 1 if max_r == height - 1 else max_r + 1
+            if max_y1 < next_row and min_r >= next_end - win_rows:
+                horizon = next_horizon
+                flush_prefetch()
+            else:
+                row_misses = 0
+                for sy in rows.tolist():
+                    y1 = sy if sy == height - 1 else sy + 1
+                    s0, s1 = sy % win_rows, y1 % win_rows
+                    if not (present[s0] and present[s1] and tags[s0] == sy and tags[s1] == y1):
+                        row_misses += 1
+                    if sy + prefetch_ahead > horizon:
+                        horizon = sy + prefetch_ahead
+                        flush_prefetch()
+                if row_misses:
+                    cache_miss_pixels += row_misses
+                    cache_miss_rows += 1
+                    if first_miss_row is None:
+                        first_miss_row = y
+            prev_line_min_y = min_r
+            have_previous = True
+    return dict(max_row_v_span=max(0, required - 2), required_source_rows=required,
+                peak_output_row=peak_row, exceeding_output_rows=exceeded,
+                cache_miss_pixels=cache_miss_pixels, cache_miss_rows=cache_miss_rows,
+                first_miss_row=first_miss_row, cache_safe=(cache_miss_pixels == 0))
+
+
+def mapping_metrics(h_l, h_r, width, height, pano_width):
+    """Check fixed-point sampling in scan order and each eye's field of view."""
+    canvas = np.zeros((height,pano_width),dtype=bool)
+    windows = {eye: row_window(matrix, width, height, pano_width, valid_canvas=canvas)
+               for eye, matrix in (("left", h_l), ("right", h_r))}
+    x = np.arange(pano_width, dtype=np.int64)
+    y = height // 2
+    left = homography_coords(h_l, x, y, width, height)[0]
+    right = homography_coords(h_r, x, y, width, height)[0]
+    covered = int(np.count_nonzero(left | right))
+    # Bilinear sampling loses the final neighbour at the source edge. A wider
+    # panorama needs additional field of view unless its midline is already full.
+    new_view = bool(np.any(left & ~right) and np.any(right & ~left))
+    coverage_safe = bool(np.any(left & right)) and (
+        pano_width <= width or covered >= pano_width - 1 or new_view)
+    required = max(w["required_source_rows"] for w in windows.values())
+    misses = sum(w["cache_miss_pixels"] for w in windows.values())
+    return dict(row_window=windows, required_source_rows=required,
+                max_row_v_span=max(w["max_row_v_span"] for w in windows.values()),
+                cache_safe=misses == 0, cache_miss_pixels=misses,
+                coverage_safe=coverage_safe, covered_mid_columns=covered,
+                overlap_mid_columns=int(np.count_nonzero(left & right)),
+                covered_canvas_pixels=int(canvas.sum()), canvas_pixels=int(canvas.size),
+                covered_canvas_columns=int(np.count_nonzero(canvas.any(axis=0))),
+                covered_canvas_rows=int(np.count_nonzero(canvas.any(axis=1))),
+                panorama_width=pano_width,
+                safe_for_uart=required <= 32 and misses == 0 and coverage_safe)
+
+
+VERTICAL_BINS = 6
+ROW_PEAK_LIMIT = 2.0
+ROW_RMS_LIMIT = 0.6
+
+
+def panorama_points(h, image_points):
+    coords = np.column_stack((image_points, np.ones(len(image_points)))) @ np.linalg.inv(h).T
+    if np.any(np.abs(coords[:, 2]) < 1e-9):
+        raise ValueError("Feature crosses projective horizon")
+    return coords[:, :2] / coords[:, 2:]
+
+
+def distribution(points, height):
+    if not len(points):
+        return 0.0, 0
+    y = points[:, 1]
+    bins = np.clip((y * VERTICAL_BINS / height).astype(int), 0, VERTICAL_BINS - 1)
+    return float(np.ptp(y) / height), int(np.unique(bins).size)
+
+
+def nominal_overlap(left, right, width, height, pano_width):
+    """Derive register limits from both camera footprints on the panorama."""
+    corners = np.array([[0, 0], [width-1, 0], [0, height-1], [width-1, height-1]], dtype=float)
+    edges = []
+    for words in (left, right):
+        matrix = np.asarray(words, dtype=float).reshape(3, 3) / 65536
+        x = panorama_points(matrix, corners)[:, 0]
+        edges.append([int(np.rint(x[[0, 2]].mean())), int(np.rint(x[[1, 3]].mean()))])
+    return max(0, edges[0][0], edges[1][0]), min(pano_width-1, edges[0][1], edges[1][1])
+
+
+def video_window_safety(params, left, right, width, height, pano_width, start, end):
+    """Verify the window registers and optical evidence on the deployed raster."""
+    result = dict(video_window_safe=False, video_window_reason="Unsupported video-board dimensions")
+    if (width, height, pano_width) != (640, 480, 1024):
+        return result
+    try:
+        lo, hi = nominal_overlap(left, right, width, height, pano_width)
+    except (np.linalg.LinAlgError, ValueError, OverflowError):
+        result["video_window_reason"] = "Undefined camera footprint"
+        return result
+    if not lo <= start < end <= hi:
+        result["video_window_reason"] = f"Fusion window {start}..{end} outside usable camera overlap {lo}..{hi}"
+        return result
+    x = np.arange(pano_width, dtype=np.int64)
+    counts = np.zeros(pano_width, dtype=np.int64)
+    for first in range(0, height, 32):
+        y = np.arange(first, min(height, first+32), dtype=np.int64)[:, None]
+        valid_l = homography_coords(left, x, y, width, height)[0]
+        valid_r = homography_coords(right, x, y, width, height)[0]
+        counts += np.count_nonzero(valid_l & valid_r, axis=0)
+    usable = int(counts[start:end+1].sum())
+    area = pano_width * height
+    # If the optics cannot supply 15%, preserve the nominal usable area and
+    # report the shortfall separately from electrical/geometry safety.
+    required = min((15 * area + 99) // 100, int(counts[lo:hi+1].sum()))
+    result.update(fusion_valid_pixels=usable, fusion_fraction=usable/area,
+                  optical_overlap_fraction=int(counts.sum())/area)
+    if usable == 0 or usable < required:
+        result["video_window_reason"] = f"Fusion window supplies {usable} shared pixels; need {required}"
+        return result
+    observations = params.get("observations")
+    if not isinstance(observations, dict):
+        result["video_window_reason"] = "Missing calibration evidence in the fusion window"
+        return result
+    matrices = [np.asarray(h, dtype=float).reshape(3, 3) / 65536 for h in (left, right)]
+    counts_in_window = {}
+    for group in ("train", "development", "holdout"):
+        points = np.asarray(observations.get(group, []), dtype=float)
+        if points.ndim != 2 or points.shape[1] != 4:
+            result["video_window_reason"] = f"Missing {group} observations in the fusion window"
+            return result
+        pair = [panorama_points(h, points[:, off:off+2]) for h, off in zip(matrices, (0, 2))]
+        keep = np.ones(len(points), dtype=bool)
+        for positions in pair:
+            keep &= (positions[:, 0] >= start) & (positions[:, 0] < end+1)
+            keep &= (positions[:, 1] >= 0) & (positions[:, 1] < height)
+        counts_in_window[group] = int(keep.sum())
+        result["fusion_observations"] = counts_in_window
+        if any(distribution(positions[keep], height)[1] < 2 for positions in pair):
+            result["video_window_reason"] = f"Insufficient vertical {group} evidence inside the selected fusion window"
+            return result
+    result.update(video_window_safe=True, video_window_reason="OK")
+    return result
+
+
+def relative_fit(rows, width, height, model):
+    """Fit the declared relative camera model in normalized camera coordinates."""
+    scale = np.diag([1/width,1/height,1.])
+    xy,uv = rows[:,:2]/[width,height],rows[:,2:]/[width,height]
+    design = np.column_stack((xy,np.ones(len(xy))))
+    if model=="affine":
+        num,_,rank,_ = np.linalg.lstsq(design,uv,rcond=None)
+        if rank < 3:
+            raise ValueError("Degenerate affine support")
+        h = np.vstack((num.T,[0,0,1]))
+    else:
+        den_xy = xy[:,:1] if model=="yaw_homography" else xy
+        zero = np.zeros_like(design)
+        system = np.vstack((np.column_stack((design,zero,-uv[:,0:1]*den_xy)),
+                            np.column_stack((zero,design,-uv[:,1:2]*den_xy))))
+        sol,_,rank,_ = np.linalg.lstsq(system,uv.T.ravel(),rcond=None)
+        if rank < system.shape[1]:
+            raise ValueError("Degenerate projective support")
+        h = np.r_[sol, [0,1] if model=="yaw_homography" else [1]].reshape(3,3)
+    return np.linalg.solve(scale,h @ scale)
+
+
+def extrapolation_error(pairs, left, right, width, height, model):
+    """Compare train-only fits with disjoint vertical thirds omitted over the common view."""
+    def fit(rows):
+        return relative_fit(rows,width,height,model)
+    y,x = np.meshgrid(np.linspace(0,height-1,13),np.linspace(0,width-1,19),indexing="ij")
+    grid = np.column_stack((x.ravel(),y.ravel()))
+    pano = panorama_points(right,grid)
+    other = panorama_points(np.linalg.inv(left),pano)
+    grid = grid[((other >= 0) & (other < [width,height])).all(axis=1)]
+    if len(grid) < 4:
+        raise ValueError("Insufficient overlap grid")
+    ref = panorama_points(fit(pairs),grid)[:,1]
+    peak = 0.
+    ordered = np.argsort(pairs[:,1])
+    for band in np.array_split(ordered,3):
+        keep = np.ones(len(pairs), dtype=bool)
+        keep[band] = False
+        est = panorama_points(fit(pairs[keep]),grid)[:,1]
+        peak = max(peak,float(np.max(np.abs(est-ref))))
+    return peak
+
+
+def calibration_quality(params, left, right, width, height, *, selecting=False):
+    """Replay evidence against the actual register words, including held-out observations."""
+    result = dict(quality_safe=False, quality_reason="Missing calibration evidence; recalibrate",
+                  train_count=0, holdout_count=0, vertical_span_fraction=0.,
+                  vertical_bins_occupied=0, vertical_bins_total=VERTICAL_BINS,
+                  holdout_row_max_px=None, holdout_row_rms_px=None)
+    evidence = params.get("observations")
+    if evidence is None:
+        return result
+    if not isinstance(evidence, dict):
+        raise ValueError("Invalid calibration evidence")
+    mats = [np.asarray(h, dtype=float).reshape(3, 3) / 65536 for h in (left, right)]
+    model = params.get("model")
+    if model not in ("homography", "yaw_homography", "affine"):
+        raise ValueError("Missing calibration model type")
+    if model == "affine" and any(np.any(h[2, :2] != 0) for h in mats):
+        raise ValueError("Affine model has perspective coefficients")
+    if model == "yaw_homography" and any(h[2,1] != 0 for h in mats):
+        raise ValueError("Yaw homography requires c21=0")
+    groups = []
+    names = ["train","development"] if selecting else ["train","holdout","development"]
+    for name in names:
+        try:
+            pairs = np.asarray(evidence.get(name, []), dtype=float)
+        except (TypeError,ValueError) as exc:
+            raise ValueError(f"Invalid {name} point pairs") from exc
+        if pairs.size == 0:
+            pairs = np.empty((0, 4))
+        if pairs.ndim != 2 or pairs.shape[1] != 4 or not np.isfinite(pairs).all():
+            raise ValueError(f"Invalid {name} point pairs")
+        if np.any(pairs < 0) or np.any(pairs >= [width, height, width, height]):
+            raise ValueError(f"{name} point outside the camera")
+        groups.append(pairs)
+    combined = np.vstack(groups)
+    if any(len(np.unique(combined[:, side:side+2], axis=0)) != len(combined) for side in (0, 2)):
+        result["quality_reason"] = "Repeated training or hold-out observations"
+        return result
+    for name,pairs in zip(names,groups):
+        result[name+"_count"] = len(pairs)
+    if len(groups[0]) < 6 or any(len(p)<4 for p in groups[1:]):
+        result["quality_reason"] = "Too few independent training or hold-out observations"
+        return result
+    try:
+        for name, pairs in zip(names, groups):
+            lhs = panorama_points(mats[0], pairs[:, :2])
+            rhs = panorama_points(mats[1], pairs[:, 2:])
+            err = np.abs(rhs[:, 1] - lhs[:, 1])
+            result[name+"_row_max_px"] = float(err.max())
+            result[name+"_row_rms_px"] = float(np.sqrt(np.mean(err**2)))
+            result[name+"_outliers"] = int(np.count_nonzero((err>ROW_PEAK_LIMIT) | (np.abs(rhs[:,0]-lhs[:,0])>4)))
+            if not np.isfinite(err).all() or np.max(np.abs(rhs[:, 0]-lhs[:, 0])) > 4:
+                result["quality_reason"] = "Correspondences do not agree in the overlap"
+                return result
+    except (np.linalg.LinAlgError, ValueError):
+        result["quality_reason"] = "Degenerate calibration mapping"
+        return result
+    # Both projections observe the overlap. Use the less well covered eye;
+    # a dense central cluster alone cannot constrain extrapolation to the image edges.
+    spans = [distribution(groups[0][:, off:off+2], height) for off in (0, 2)]
+    held_spans = [distribution(group[:,off:off+2],height) for group in groups[1:] for off in (0,2)]
+    result["vertical_span_fraction"] = min(s for s, _ in spans)
+    result["vertical_bins_occupied"] = min(b for _, b in spans)
+    method = params.get("method")
+    if method not in ("chessboard", "orb"):
+        result["quality_reason"] = "Unknown calibration feature source"
+        return result
+    min_span, min_bins = (0.2, 2) if method=="chessboard" else (0.45, 4)
+    if model == "affine":
+        min_span, min_bins = 0.12, 2
+    if (result["vertical_span_fraction"] < min_span or result["vertical_bins_occupied"] < min_bins or
+            min(b for _, b in held_spans) < 2):
+        result["quality_reason"] = "Insufficient vertical overlap span or occupied bins"
+        return result
+    for name in names:
+        if result[name+"_row_max_px"] > ROW_PEAK_LIMIT or result[name+"_row_rms_px"] >= ROW_RMS_LIMIT:
+            result["quality_reason"] = f"{name} row error exceeds limit"
+            return result
+    try:
+        extrapolation = extrapolation_error(groups[0], *mats, width, height, model)
+    except (ValueError, np.linalg.LinAlgError):
+        result["quality_reason"] = "Unstable overlap extrapolation"
+        return result
+    result["extrapolation_peak_px"] = extrapolation
+    if extrapolation > ROW_PEAK_LIMIT:
+        result["quality_reason"] = "Unstable overlap extrapolation"
+        return result
+    result.update(quality_safe=True, quality_reason="OK")
+    return result
 
 
 def project(src, matrix, x, y, width, view, eye):
@@ -131,6 +451,8 @@ def vectors(directory):
 
 
 def main():
+    from PIL import Image
+
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--vectors",type=Path)
     parser.add_argument("--frames",type=Path)

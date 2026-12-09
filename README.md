@@ -1,5 +1,11 @@
 # 2026 华南理工大学“紫光同创杯” — 纯 FPGA 双目实时拼接与融合系统
 
+## MES-HDMI-BASE V1.1 视频底板联调
+
+本工作树基于 `board/mes50hp@3671a51`，包含 A/B/C 联调后的新 RTL。随基线归档的 `36117089…` 位流状态为 **`bitstream_stale=true (needs PDS 2021.4-SP1.2 rebuild)`**。在本机运行 `scripts/verify_and_rebuild_video_base.ps1`。重建通过后，以本次输出的 `flash_confirmation.json` 中的位流路径与 SHA-256 为准。下列历史版本保留各自的测试和时序记录。
+
+[视频底板复测与采集说明](docs/video_base_verification.md)
+
 ## v0.1.3 车载动态盲区告警与座舱上位机
 
 7 寸 HDMI 屏现内置纯 FPGA `clk_vout` 域左右 4×4 粗网格亮度变化检测（`osd_overlay.v` 零额外 BRAM/DSP，零运行期除模）：开启 KEY7 车载 OSD 后，左右盲区平时显示青绿警戒框，检测到持续运动入侵时自动切为 3 px 粗红/琥珀闪烁框并维持 16 帧防抖，顶栏同步弹出 `BLIND L` / `BLIND R` / `BLIND LR` 徽章；切至 `VIEW 1/2` 单眼原图时像素仍 100% 干净无叠加。PC 上位机新增 `--cockpit` / `H` 键车载座舱 HUD 模式、`1`/`2`/`C` 10 秒现场一键标定闭环（棋盘格优先，无棋盘格时自动回退 4 层金字塔 ORB，超 32 行滑窗自动拦截串口下发）、接缝窗口 `,`/`.` 实时平移与 `PASS <=5` 判定，以及 `T` 键毫秒级光学延时秒表窗口（零新增第三方依赖）。[板载按键与联调手册](docs/实板联调与验收测试手册.md) · [上位机用法](scripts/README.md)

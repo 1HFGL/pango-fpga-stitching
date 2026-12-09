@@ -100,6 +100,7 @@ try {
             foreach ($name in @('calib_stereo_h','uart_push_params','pc_host_terminal')) {
                 $null = Invoke-Checked $Python @('-B',"$scripts/$name.py",'--self-test')
             }
+            $null = Invoke-Checked $Python @('-B',(Join-Path $PSScriptRoot 'check_calibration_gate.py'))
         }
         if ($Test -eq 'all') {
             $null = Invoke-Checked $Python @('-B',"$scripts/fixed_golden_model.py",'--params','calibration.json',

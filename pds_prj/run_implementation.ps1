@@ -16,7 +16,39 @@ function Get-PdsSha256([string]$Path) {
         finally { $stream.Dispose() }
     } finally { $hasher.Dispose() }
 }
-if (!$PdsBin) {
+function Find-VideoPdsBin([string]$Requested) {
+    if ($Requested) {
+        if ([IO.Path]::GetFileName($Requested) -eq 'pds_shell.exe') { $Requested = Split-Path $Requested -Parent }
+        $candidates = @(Join-Path $Requested 'pds_shell.exe')
+    } else {
+        $candidates = @('D:\PDS\PDS_2021.4-SP1.2\bin\pds_shell.exe', 'D:\PDS\bin\pds_shell.exe',
+            'C:\Library\PDS_2021.4-SP1.2-win64\PDS_2021.4-SP1.2-win64\PDS_2021.4-SP1.2\bin\pds_shell.exe')
+        if (Test-Path -LiteralPath 'D:\PDS' -PathType Container) {
+            $candidates += @(Get-ChildItem -LiteralPath 'D:\PDS' -Filter 'pds_shell.exe' -File -Recurse -ErrorAction SilentlyContinue |
+                Select-Object -ExpandProperty FullName)
+        }
+        $candidates += @(Get-Command pds_shell.exe -CommandType Application -All -ErrorAction SilentlyContinue |
+            Select-Object -ExpandProperty Source)
+    }
+    $unknown = @()
+    foreach ($candidate in ($candidates | Select-Object -Unique)) {
+        if (!(Test-Path -LiteralPath $candidate -PathType Leaf)) { continue }
+        $item = Get-Item -LiteralPath $candidate
+        $version = "$($item.VersionInfo.ProductVersion) $($item.VersionInfo.FileVersion)"
+        # Prefer native executable metadata; install-directory names also identify normal PDS layouts.
+        $identifier = if ($version -match '20\d\d\.\d+-SP') { $version } else { "$version $($item.FullName)" }
+        if ($identifier -match '2021\.4-SP1\.2(?![\d.])') { return $item.DirectoryName }
+        if ($identifier -notmatch '20\d\d\.\d+[- ]SP') { $unknown += $item.DirectoryName }
+    }
+    # Some unpacked vendor programs have no version resource. The native STA release evidence must
+    # still identify the exact tool version before the image can be approved.
+    if ($unknown.Count -eq 1) { return $unknown[0] }
+    throw "PDS 2021.4-SP1.2 pds_shell.exe missing or ambiguous. Checked $($candidates -join ', '). Specify -PdsBin for a custom installation."
+}
+
+if ($Scope -eq 'board' -and !$OemDdrReference) {
+    $PdsBin = Find-VideoPdsBin $PdsBin
+} elseif (!$PdsBin) {
     $full = 'C:/Library/PDS_2021.4-SP1.2-win64/PDS_2021.4-SP1.2-win64/PDS_2021.4-SP1.2/bin'
     $PdsBin = if ($Scope -eq 'board' -and (Test-Path (Join-Path $full 'pds_shell.exe'))) {
         $full
@@ -37,12 +69,27 @@ if (!(Test-Path -LiteralPath $shell -PathType Leaf)) { throw "Missing $shell" }
 $stage = Join-Path ([IO.Path]::GetTempPath()) ("mes50hp_{0}_{1}" -f $Scope,[guid]::NewGuid().ToString('N'))
 if ($stage -match '[^\x00-\x7f]') { throw "Set TEMP to an ASCII path for PDS." }
 $project = Join-Path $stage 'pds_prj'
+$videoBuild = $Scope -eq 'board' -and !$OemDdrReference
+if ($videoBuild) {
+    if (!$EvidenceDir) {
+        $EvidenceDir = Join-Path $PSScriptRoot ("reports/board/ddr_routed/runs/" + (Split-Path $stage -Leaf))
+    }
+    if ((Test-Path -LiteralPath $EvidenceDir) -and @(Get-ChildItem -LiteralPath $EvidenceDir -Force).Count) {
+        throw "A video board build requires an empty evidence directory: $EvidenceDir"
+    }
+    $videoGuard = Join-Path $PSScriptRoot 'diagnostics/video_bitstream_guard.py'
+    $sourceRoot = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Path
+}
 [void][IO.Directory]::CreateDirectory($project)
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot '../rtl') -Destination $stage -Recurse
 foreach ($name in @('mes50hp_stitch.pds','stitch_params.vh','constraints','ip')) {
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot $name) -Destination $project -Recurse
 }
 $manifestPath = Join-Path $project 'mes50hp_stitch.pds'
+if ($videoBuild) {
+    & $Python -B $videoGuard capture --repo $sourceRoot --stage $stage
+    if ($LASTEXITCODE -ne 0) { throw 'Staged video source check failed' }
+}
 if ($Scope -ne 'board' -or $OemDdrReference) {
     # The partial-design probes and supplier reference do not have the eight placed reset drivers.
     $manifest = [IO.File]::ReadAllText($manifestPath)
@@ -356,6 +403,10 @@ if ($action -eq 'report_timing') {
             Copy-Item -LiteralPath $files[0].FullName -Destination (Join-Path $outputDir 'mes50hp_board_top.sbit') -Force
             Copy-Item -LiteralPath (Join-Path $bitWork 'bitstream.log') -Destination $outputDir -Force
             [IO.File]::WriteAllText((Join-Path $outputDir 'bitstream.json'),($descriptor | ConvertTo-Json))
+            if ($videoBuild -and $met) {
+                & $Python -B $videoGuard record --repo $sourceRoot --stage $stage --evidence $outputDir
+                if ($LASTEXITCODE -ne 0) { throw 'Video bitstream evidence gate failed' }
+            }
         } finally { Pop-Location }
     }
     if (!$met) {

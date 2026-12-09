@@ -3,5 +3,7 @@
     "routed_sha256":  "042788AC5601A8F5A8CBEF3131D8E181056DB88ECB1BA2C2141347381B2633EB",
     "sbit_sha256":  "36117089950448C3249FBECA9DE843B0E6F20CD090B7F657FD19F8C514C58CF9",
     "bytes":  2101696,
-    "file":  "mes50hp_board_top.sbit"
+    "file":  "mes50hp_board_top.sbit",
+    "bitstream_stale":  true,
+    "stale_reason":  "needs PDS 2021.4-SP1.2 rebuild"
 }

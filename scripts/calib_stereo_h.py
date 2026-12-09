@@ -1,14 +1,23 @@
 """Estimate panorama-to-camera homographies from a planar checkerboard or textured stereo pair."""
 import argparse
+import os
+import time
 import json
 import sys
 from pathlib import Path
 
+# These CLI images are host arrays. Avoid Windows OpenCL device initialization
+# for the first checkerboard search; an explicit runtime selection takes priority.
+if __name__ == "__main__" and sys.platform == "win32":
+    os.environ.setdefault("OPENCV_OPENCL_RUNTIME","disabled")
 import cv2
 import numpy as np
+from fixed_golden_model import (calibration_quality, mapping_metrics, nominal_overlap, panorama_points,
+                                relative_fit, row_window, video_window_safety)
 
 
 COMMON_CHESSBOARD_GRIDS = ((11, 8), (9, 6), (8, 6), (7, 5))
+ORB_ROW_RMS_LIMIT = 0.6
 
 
 def read_image(path):
@@ -52,10 +61,15 @@ def orb_matches(left, right):
         raise ValueError("Insufficient ORB features in both views")
     matcher = cv2.BFMatcher(cv2.NORM_HAMMING)
     knn = matcher.knnMatch(des_l, des_r, k=2)
+    reverse = matcher.knnMatch(des_r, des_l, k=2)
+    reciprocal = {p[0].queryIdx: p[0].trainIdx for p in reverse
+                  if len(p) == 2 and p[0].distance < .75*p[1].distance}
     best_by_train = {}
     for pair in knn:
         if len(pair) == 2 and pair[0].distance < 0.75 * pair[1].distance:
             match = pair[0]
+            if reciprocal.get(match.trainIdx) != match.queryIdx:
+                continue
             prev = best_by_train.get(match.trainIdx)
             if prev is None or match.distance < prev.distance:
                 best_by_train[match.trainIdx] = match
@@ -64,7 +78,18 @@ def orb_matches(left, right):
         raise ValueError(f"Insufficient ORB matches ({len(good)} < 12)")
     lp = np.array([kp_l[m.queryIdx].pt for m in good], dtype=np.float64)
     rp = np.array([kp_r[m.trainIdx].pt for m in good], dtype=np.float64)
-    return lp, rp
+    # Validate the descriptor correspondence against its local image patches,
+    # independently of any fitted camera model. Refine the right coordinate.
+    src = lp.astype(np.float32).reshape(-1, 1, 2)
+    initial = rp.astype(np.float32).reshape(-1, 1, 2)
+    opts = dict(winSize=(15,15), maxLevel=1, flags=cv2.OPTFLOW_USE_INITIAL_FLOW,
+                criteria=(cv2.TERM_CRITERIA_COUNT | cv2.TERM_CRITERIA_EPS, 20, .015))
+    dst, ok, err = cv2.calcOpticalFlowPyrLK(gray_l, gray_r, src, initial.copy(), **opts)
+    back, back_ok, _ = cv2.calcOpticalFlowPyrLK(gray_r, gray_l, dst, src.copy(), **opts)
+    keep = (ok.ravel().astype(bool) & back_ok.ravel().astype(bool) & (err.ravel() < 12) &
+            (np.linalg.norm((back-src)[:,0],axis=1) < .35) &
+            (np.linalg.norm((dst-initial)[:,0],axis=1) < 3.0))
+    return lp[keep], dst[keep,0].astype(float), len(good)
 
 
 def coefficients(matrix):
@@ -77,78 +102,108 @@ def coefficients(matrix):
     return scaled.astype(np.int64).ravel().tolist()
 
 
-def row_window(matrix, width, height, pano_width, win_rows=32, prefetch_ahead=12):
-    from fixed_golden_model import homography_coords
-    x = np.arange(pano_width, dtype=np.int64)
-    required = exceeded = 0
-    peak_row = None
-    # Exact strip_cache_4b.v row-level state machine (infinite-BW DDR3 lower bound).
-    # Any miss observed here is guaranteed to drop nbr_valid=0 in hardware.
-    next_row = 0
-    horizon = win_rows - 1
-    prev_line_min_y = 0
-    have_previous = False
-    present = [False] * win_rows
-    tags = [-1] * win_rows
-    cache_miss_pixels = 0
-    cache_miss_rows = 0
-    first_miss_row = None
+def signed_row_error(matrix, left_points, right_points):
+    back = cv2.perspectiveTransform(right_points[:, None, :], np.linalg.inv(matrix))[:, 0]
+    return back[:, 1] - left_points[:, 1]
 
-    def flush_prefetch():
-        nonlocal next_row
-        protect_limit = (prev_line_min_y + win_rows - 1) if have_previous else win_rows
-        target_end = min(height, horizon + 1, protect_limit)
-        while next_row < target_end:
-            slot = next_row % win_rows
-            present[slot] = True
-            tags[slot] = next_row
-            next_row += 1
 
-    flush_prefetch()
-    for y in range(height):
-        valid, _, v = homography_coords(matrix, x, y, width, height)
-        rows = v[valid] >> 4
-        if rows.size:
-            min_r, max_r = int(rows.min()), int(rows.max())
-            # Both floor(v) and floor(v)+1 are fetched by the four-bank sampler.
-            count = (max_r - min_r) + 2
-            exceeded += int(count > win_rows)
-            if count > required:
-                required, peak_row = count, y
+def split_matches(left, width, height):
+    """Reserve spatially distributed observations before RANSAC or fitting."""
+    cells = (np.clip((left[:, 1]*6/height).astype(int), 0, 5)*4 +
+             np.clip((left[:, 0]*4/width).astype(int), 0, 3))
+    held = np.zeros(len(left), dtype=bool)
+    for cell in np.unique(cells):
+        idx = np.flatnonzero(cells == cell)
+        idx = idx[np.lexsort((left[idx, 0], left[idx, 1]))]
+        if len(idx) >= 3:
+            held[idx[1::5]] = True
+    if held.sum() < 4 and len(left) >= 10:
+        order = np.lexsort((left[:, 0], left[:, 1]))
+        held[:] = False
+        held[order[np.linspace(0, len(order)-1, 4, dtype=int)]] = True
+    return held
 
-            # Flush any rows unlocked by prev_line_min_y at start of scanline y.
-            flush_prefetch()
-            protect_limit = (prev_line_min_y + win_rows - 1) if have_previous else win_rows
-            next_horizon = max(horizon, max_r + prefetch_ahead)
-            next_end = max(next_row, min(height, next_horizon + 1, protect_limit))
-            max_y1 = height - 1 if max_r == height - 1 else max_r + 1
-            if max_y1 < next_row and min_r >= next_end - win_rows:
-                horizon = next_horizon
-                flush_prefetch()
-            else:
-                row_misses = 0
-                for sy in rows.tolist():
-                    y1 = sy if sy == height - 1 else sy + 1
-                    s0, s1 = sy % win_rows, y1 % win_rows
-                    if not (present[s0] and present[s1] and tags[s0] == sy and tags[s1] == y1):
-                        row_misses += 1
-                    if sy + prefetch_ahead > horizon:
-                        horizon = sy + prefetch_ahead
-                        flush_prefetch()
-                if row_misses:
-                    cache_miss_pixels += row_misses
-                    cache_miss_rows += 1
-                    if first_miss_row is None:
-                        first_miss_row = y
-            prev_line_min_y = min_r
-            have_previous = True
-    return dict(max_row_v_span=max(0, required - 2), required_source_rows=required,
-                peak_output_row=peak_row, exceeding_output_rows=exceeded,
-                cache_miss_pixels=cache_miss_pixels, cache_miss_rows=cache_miss_rows,
-                first_miss_row=first_miss_row, cache_safe=(cache_miss_pixels == 0))
+
+def row_scores(matrix, left, right, held_left, held_right):
+    errors = [signed_row_error(matrix, a, b) for a, b in
+              ((left, right), (held_left, held_right))]
+    return np.array([v for err in errors for v in (np.max(np.abs(err)), np.sqrt(np.mean(err**2)))])
+
+
+def fit_quantized(raw, train, check, width, height, pano_width):
+    # Fix both denominator slopes at their deployed Q12.16 values.
+    left, right = train[:, :2], train[:, 2:]
+    words = coefficients(raw)
+    design = np.column_stack((left, np.ones(len(left))))
+    den = design @ words[6:]
+    numerators = np.rint(np.linalg.lstsq(design, right*den[:, None], rcond=None)[0].T)
+    if not np.all((numerators >= -(1 << 27)) & (numerators < (1 << 27))):
+        raise ValueError("Fitted numerator exceeds signed Q12.16")
+    words[:6] = numerators.astype(np.int64).ravel().tolist()
+    eye = coefficients(np.eye(3))
+    metrics = mapping_metrics(eye, words, width, height, pano_width)
+    base = np.asarray(words, dtype=float).reshape(3,3) / 65536
+    if not len(check) or not metrics["safe_for_uart"]:
+        return words, metrics
+    validation = (left, right, check[:, :2], check[:, 2:])
+    baseline = row_scores(base, *validation)
+    proposals = {}
+    metrics["baseline_joint_errors"] = baseline.tolist()
+    metrics["selected_joint_errors"] = baseline.tolist()
+    metrics["baseline_vertical_words"] = words[3:6]
+    # Inverse projection Jacobian for d(row)/d(c10,c11,c12). Solve on
+    # training points only. Test integer neighbours and damped updates.
+    projected = panorama_points(base, right)
+    residual = projected[:, 1] - left[:, 1]
+    a = base[0,0] - right[:,0]*base[2,0]
+    b = base[0,1] - right[:,0]*base[2,1]
+    d = base[1,0] - right[:,1]*base[2,0]
+    e = base[1,1] - right[:,1]*base[2,1]
+    det = a*e-b*d
+    if np.any(np.abs(det) < 1e-9):
+        return words, metrics
+    jac = (-a/det)[:,None] * np.column_stack((projected, np.ones(len(left))))
+    initial = np.asarray(words[3:6])
+    updates = []
+    relative_error = np.abs(residual)/max(np.max(np.abs(residual)),1e-8)
+    for power in (0, 2, 4):
+        weight = 1 + power * relative_error**power
+        updates.append(np.linalg.lstsq(jac*weight[:,None], -residual*weight, rcond=None)[0])
+    # Include the previous rigid bias (it can be optimal on a well-aligned rig).
+    centered = (residual.max()+residual.min())/2
+    updates.append(np.array([0., 0., np.clip(centered*base[1,1],-1/16,1/16)]))
+    for update in updates:
+        for amount in (.25, .5, .75, 1.):
+            central = np.rint(initial + amount*65536*update).astype(np.int64)
+            for dx,dy in ((0,0),(-1,0),(1,0),(0,-1),(0,1)):
+                trial = central + [dx, dy, 0]
+                if np.any(trial < -(1 << 27)) or np.any(trial >= (1 << 27)):
+                    continue
+                key = tuple(trial)
+                if key in proposals:
+                    continue
+                mat = base.copy()
+                mat[1] = trial/65536
+                if abs(np.linalg.det(mat)) < 1e-9:
+                    continue
+                scores = row_scores(mat, *validation)
+                ratios = (scores + 1e-6)/(baseline + 1e-6)
+                if np.all(ratios <= 1. + 1e-9) and ratios.mean() < 1.:
+                    proposals[key] = ratios.mean()
+    for row in sorted(proposals, key=proposals.get):
+        candidate = words.copy()
+        candidate[3:6] = [int(v) for v in row]
+        trial_metrics = mapping_metrics(eye, candidate, width, height, pano_width)
+        if trial_metrics["safe_for_uart"]:
+            trial_metrics["baseline_joint_errors"] = baseline.tolist()
+            trial_metrics["selected_joint_errors"] = row_scores(np.reshape(candidate,(3,3))/65536, *validation).tolist()
+            trial_metrics["baseline_vertical_words"] = words[3:6]
+            return candidate, trial_metrics
+    return words, metrics
 
 
 def calibrate(left, right, grid=None, pano_width=1024, clamp_dp_window=False, method="chessboard"):
+    started = time.perf_counter()
     if not 1 <= pano_width <= 2048:
         raise ValueError("Panorama width must fit the 11-bit horizontal coordinate")
     if left.shape != right.shape:
@@ -156,8 +211,11 @@ def calibrate(left, right, grid=None, pano_width=1024, clamp_dp_window=False, me
     if method not in ("auto", "chessboard", "orb"):
         raise ValueError(f"Unsupported calibration method: {method}")
     h, w = left.shape[:2]
+    if pano_width > w and np.array_equal(left, right):
+        raise ValueError("Identical left and right captures: acquire one frame from each camera")
     used_method = method
     matched_grid = None
+    descriptor_candidates = None
     if method in ("chessboard", "auto"):
         try:
             lp, rp, g = find_chessboard_pair(left, right, grid)
@@ -170,51 +228,82 @@ def calibrate(left, right, grid=None, pano_width=1024, clamp_dp_window=False, me
         except ValueError:
             if method == "chessboard":
                 raise
-            lp, rp = orb_matches(left, right)
+            lp, rp, descriptor_candidates = orb_matches(left, right)
             used_method = "orb"
             ransac_thresh, min_inliers = 1.5, 12
     else:
-        lp, rp = orb_matches(left, right)
+        lp, rp, descriptor_candidates = orb_matches(left, right)
         ransac_thresh, min_inliers = 1.5, 12
-    right_map, mask = cv2.findHomography(lp, rp, cv2.RANSAC, ransac_thresh, maxIters=2000, confidence=0.995)
-    if right_map is None or mask is None or int(mask.sum()) < min_inliers:
-        raise ValueError("Insufficient homography inliers")
-    left_map = np.eye(3)
-    qleft, qright = coefficients(left_map), coefficients(right_map)
-    # Rounding the two perspective terms changes the denominator over the
-    # entire board. Refit both numerators against that *quantized* plane.
-    inliers = mask.ravel().astype(bool)
-    design = np.column_stack((lp[inliers], np.ones(inliers.sum())))
-    denominator = design @ np.array(qright[6:])
-    target = rp[inliers] * denominator[:, None]
-    numerators = np.rint(np.linalg.lstsq(design, target, rcond=None)[0].T).astype(np.int64)
-    if np.any((numerators < -(1 << 27)) | (numerators >= 1 << 27)):
-        raise ValueError("Fitted Q12.16 numerator exceeds coefficient width")
-    qright[:6] = numerators.ravel().tolist()
-    fixed_right = np.array(qright).reshape(3, 3).astype(float) / 65536
-    # Project actual right-camera observations back into the left-anchored panorama.
-    back = cv2.perspectiveTransform(rp.astype(np.float64)[:, None, :], np.linalg.inv(fixed_right))[:, 0]
-    residual = np.abs(back[mask.ravel() != 0, 1] - lp[mask.ravel() != 0, 1])
-    limits = np.array([[0, 0], [w-1, 0], [0, h-1], [w-1, h-1]], np.float32)
-    footprint = cv2.perspectiveTransform(limits[:, None, :], np.linalg.inv(fixed_right))[:, 0]
-    start = max(0, int(np.rint(np.mean(footprint[[0, 2], 0]))))
-    end = min(w-1, pano_width-1, int(np.rint(np.mean(footprint[[1, 3], 0]))))
-    if start > end:
-        raise ValueError(f"Camera footprints do not overlap in the panorama ({start}..{end})")
-    footprint_bounds = [start, end]
-    if clamp_dp_window and end - start + 1 > 256:
-        start += (end - start + 1 - 256) // 2
-        end = start + 255
-    windows = dict(left=row_window(qleft, w, h, pano_width), right=row_window(qright, w, h, pano_width))
-    return dict(method=used_method, chessboard_grid=matched_grid, row_window=windows,
-                max_row_v_span=max(v['max_row_v_span'] for v in windows.values()),
-                required_source_rows=max(v['required_source_rows'] for v in windows.values()),
-                cache_safe=all(v['cache_safe'] for v in windows.values()),
-                cache_miss_pixels=sum(v['cache_miss_pixels'] for v in windows.values()),
-                h_l=qleft, h_r=qright, float_h_l=left_map.ravel().tolist(),
-                float_h_r=right_map.ravel().tolist(), ov_x_start=start, ov_x_end=end,
-                footprint_overlap=footprint_bounds, camera=[w, h], panorama=[pano_width, h], inliers=int(mask.sum()),
-                row_error_max_px=float(residual.max()), row_error_rms_px=float(np.sqrt(np.mean(residual**2))))
+    # Train and held observations must not share a feature coordinate.
+    _, il = np.unique(lp, axis=0, return_index=True)
+    _, ir = np.unique(rp, axis=0, return_index=True)
+    unique = np.intersect1d(il, ir)
+    lp, rp = np.asarray(lp[unique], dtype=float), np.asarray(rp[unique], dtype=float)
+    held = split_matches(lp, w, h)
+    if int((~held).sum()) < min_inliers:
+        raise ValueError("Insufficient matches after withholding independent observations")
+    train_l, train_r = lp[~held], rp[~held]
+    hom, mask = cv2.findHomography(train_l, train_r, cv2.RANSAC, ransac_thresh,
+                                   maxIters=2000, confidence=0.995)
+    if hom is None or mask is None or int(mask.sum()) < min_inliers:
+        aff, mask = cv2.estimateAffine2D(train_l,train_r,method=cv2.RANSAC,
+                                          ransacReprojThreshold=ransac_thresh)
+        if aff is None or mask is None or int(mask.sum()) < min_inliers:
+            raise ValueError("Insufficient homography or affine inliers")
+        hom = None
+    used = mask.ravel() != 0
+    train = np.column_stack((train_l[used], train_r[used]))
+    check = np.column_stack((lp[held], rp[held]))
+    # Development grid controls integer search and model selection. The outer
+    # hold-out is used only after selection and is never filtered by residual.
+    dev_mask = split_matches(train[:, :2], w, h)
+    development = train[dev_mask]
+    fit = train[~dev_mask]
+    observations = dict(train=fit.tolist(), development=development.tolist(), holdout=check.tolist())
+    qleft = coefficients(np.eye(3))
+    choice = None
+    models = ("homography","yaw_homography","affine") if hom is not None else ("affine",)
+    for model in models:
+        try:
+            raw = hom if model=="homography" else relative_fit(fit,w,h,model)
+            qright, metrics = fit_quantized(raw, fit, development, w, h, pano_width)
+            quality = calibration_quality(dict(method=used_method, model=model, observations=observations),
+                                          qleft, qright, w, h, selecting=True)
+        except (ValueError, np.linalg.LinAlgError):
+            continue
+        metrics.update(quality)
+        metrics["safe_for_uart"] = (metrics["safe_for_uart"] and quality["quality_safe"])
+        if choice is None or metrics["safe_for_uart"] or quality["quality_safe"] and not choice[-1]["quality_safe"]:
+            choice = (model,raw,qright,metrics)
+        if metrics["safe_for_uart"]: break
+    if choice is None:
+        raise ValueError("No representable calibration model")
+    model, raw, qright, metrics = choice
+    final_quality = calibration_quality(dict(method=used_method, model=model, observations=observations),
+                                        qleft,qright,w,h)
+    metrics.update(final_quality)
+    metrics["safe_for_uart"] = bool(metrics["safe_for_uart"] and final_quality["quality_safe"])
+    fixed_right = np.asarray(qright, dtype=float).reshape(3,3)/65536
+    start, end = nominal_overlap(qleft, qright, w, h, pano_width)
+    if start > end: raise ValueError("Camera footprints do not overlap")
+    footprint_bounds = [start,end]
+    if clamp_dp_window and end-start+1 > 256:
+        start += (end-start+1-256)//2
+        end = start+255
+    metrics.update(video_window_safety(dict(observations=observations), qleft, qright, w, h,
+                                           pano_width, start, end))
+    metrics["safe_for_uart"] = metrics["safe_for_uart"] and metrics["video_window_safe"]
+    # Keep legacy fields over the whole accepted consensus.
+    all_pairs = np.vstack((train, check))
+    residual = signed_row_error(fixed_right, all_pairs[:, :2], all_pairs[:, 2:])
+    return dict(method=used_method, chessboard_grid=matched_grid, model=model,
+                observations=observations, holdout_raw_count=len(check), descriptor_candidates=descriptor_candidates,
+                verified_features=len(lp), ransac_rejected=int((~used).sum()), **metrics,
+                h_l=qleft,h_r=qright,float_h_l=np.eye(3).ravel().tolist(),float_h_r=raw.ravel().tolist(),
+                ov_x_start=start,ov_x_end=end,footprint_overlap=footprint_bounds,
+                camera=[w,h],panorama=[pano_width,h],inliers=len(all_pairs),
+                row_error_max_px=float(np.abs(residual).max()),row_error_rms_px=float(np.sqrt(np.mean(residual**2))),
+                calibration_ms=round((time.perf_counter()-started)*1000,2))
 
 
 def export(data, path):
@@ -333,8 +422,8 @@ def main():
         orb_res = calibrate(orb_left, orb_right, grid_arg, 1024, method="orb")
         auto_res = calibrate(orb_left, orb_right, grid_arg, 1024, method="auto")
         assert orb_res["method"] == "orb" and auto_res["method"] == "orb"
-        assert orb_res["inliers"] >= 50 and orb_res["row_error_max_px"] < 1.6 and orb_res["row_error_rms_px"] < 0.6
-        assert auto_res["inliers"] >= 50 and auto_res["row_error_max_px"] < 1.6 and auto_res["row_error_rms_px"] < 0.6
+        assert orb_res["inliers"] >= 50 and orb_res["row_error_max_px"] < 1.6 and orb_res["row_error_rms_px"] < ORB_ROW_RMS_LIMIT
+        assert auto_res["inliers"] >= 50 and auto_res["row_error_max_px"] < 1.6 and auto_res["row_error_rms_px"] < ORB_ROW_RMS_LIMIT
         assert abs(auto_res["ov_x_start"] - 381) <= 2 and auto_res["required_source_rows"] <= 32 and auto_res["cache_safe"]
         # Verify exact strip_cache_4b miss detection catches tilt=31<=32 and vertical shift +35 (INV-STR-02).
         ce_tilt = row_window([65536, 0, -384 * 65536, 3072, 65536, -384 * 3072, 0, 0, 65536], 640, 480, 1024)
@@ -342,6 +431,7 @@ def main():
         ce_shift = row_window([65536, 0, -384 * 65536, 0, 65536, 35 * 65536, 0, 0, 65536], 640, 480, 1024)
         assert ce_shift["required_source_rows"] == 2 and not ce_shift["cache_safe"] and ce_shift["first_miss_row"] == 0
         print(f"calibration orb_fallback inliers={auto_res['inliers']} max_row_error={auto_res['row_error_max_px']:.4f}px "
+              f"orb_ms={orb_res['calibration_ms']:.2f} auto_ms={auto_res['calibration_ms']:.2f} "
               f"overlap={auto_res['ov_x_start']}..{auto_res['ov_x_end']} rows={auto_res['required_source_rows']}")
     if args.self_test and (data["row_error_max_px"] > 0.25 or abs(data["ov_x_start"]-384) > 1):
         raise AssertionError(data)
@@ -349,7 +439,10 @@ def main():
         export(data, args.out)
     except (OSError,ValueError) as exc:
         parser.error(str(exc))
-    print(f"calibration method={data['method']} corners={data['inliers']} max_row_error={data['row_error_max_px']:.4f}px overlap={data['ov_x_start']}..{data['ov_x_end']}")
+    print(f"calibration method={data['method']} model={data['model']} corners={data['inliers']} "
+          f"max_row_error={data['row_error_max_px']:.4f}px overlap={data['ov_x_start']}..{data['ov_x_end']} "
+          f"holdout_peak={data['holdout_row_max_px']} holdout_rms={data['holdout_row_rms_px']} "
+          f"quality={data['quality_reason']} calibration_ms={data['calibration_ms']:.2f}")
 
 
 if __name__ == "__main__":

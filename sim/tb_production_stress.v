@@ -43,7 +43,7 @@ module tb_production_stress #(parameter FULL_RATE_WINDOW=0);
     assign {txc,ctl,txd}={dut.core.eth_txc,dut.core.eth_tx_ctl,dut.core.eth_txd};
     defparam dut.core.u_sccb_dual.CLK_FREQ=1600000,dut.hdmi_init.CLK_FREQ=1600000,
         dut.core.u_ddr3_frame_hub.ONE_SEC_CYC=RATE_TICKS,
-        dut.core.u_cam_sync_mon.ONE_SEC_CYC=FULL_RATE_WINDOW ? 50000000 : 1000;
+        dut.core.u_cam_sync_mon.ONE_SEC_CYC=RATE_TICKS;
     check_frame_rates #(RATE_TICKS) rates(dut.core.clk_ddr_ui,dut.core.rst_ddr_n,
         dut.core.u_ddr3_frame_hub.wr_bank,dut.core.u_ddr3_frame_hub.rd_bank,
         dut.core.u_ddr3_frame_hub.sequence_id,dut.core.u_ddr3_frame_hub.latest_bank,
