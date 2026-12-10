@@ -16,7 +16,7 @@ module mes50hp_board_top #(
     output wire        uart_tx,
 
     // KEY0..2 (B1/R9/R8) select view, blend, clear. KEY3 (U6) is sys_rst_n.
-    // KEY4..7 (T7/W9/Y8/Y7) toggle color, DP, OSD, reserved bit.
+    // KEY4..6 (T7/W9/Y8) toggle color, DP and OSD. KEY7 (Y7) controls calibration.
     input  wire [2:0]  key_n,
     input  wire [3:0]  option_key_n,
     output wire [7:0]  led,
@@ -58,27 +58,29 @@ module mes50hp_board_top #(
     inout wire [31:0] mem_dq
 );
     wire ref50_global,phy_pll_reset,phy_ioclk_gate,shared_ioclk,shared_locked;
-    // KEY1..3: view, blend, clear. KEY5..8 toggle color, DP, OSD, Ethernet.
-    // Reset selects panorama, narrow DP blend and four disabled option bits.
     // Diagnostic LED8 reports completion of the MS7210 acknowledged write sequence.
     wire clk_ddr_ui_in,ddr_calibrated,clk_ctrl,rst_ctrl_n,hdmi_configured;
-    wire [3:0] option_press;
-    reg [3:0] sw;
+    wire [2:0] option_press;
+    reg [2:0] latched_options;
+    wire key7_down;
+    wire [3:0] sw={key7_down,latched_options};
     genvar k;
-    generate for(k=0;k<4;k=k+1) begin : option_buttons
+    generate for(k=0;k<3;k=k+1) begin : option_buttons
         stitch_key_press #(ONE_SEC_CYC) filter(clk_ctrl,rst_ctrl_n,option_key_n[k],option_press[k]);
     end endgenerate
+    stitch_key_state #(ONE_SEC_CYC) calib_key(.clk(clk_ctrl),.rst_n(rst_ctrl_n),
+        .key_n(option_key_n[3]),.press(),.down(key7_down));
 `ifdef SIM
     localparam [3:0] SW_DEFAULT = 4'b0000;
     localparam integer FLAT_PRESET = 0;
 `else
     // Video board boots with color equalization (KEY4) and DP seam (KEY5) active,
-    // and flat-module preset alignment (KEY7 cycles 45cm / 75cm / 1.5m / 30cm).
+    // KEY7 short release cycles presets; hold starts calibration; press again cancels.
     localparam [3:0] SW_DEFAULT = 4'b0011;
     localparam integer FLAT_PRESET = 1;
 `endif
     always @(posedge clk_ctrl or negedge rst_ctrl_n)
-        if (!rst_ctrl_n) sw<=SW_DEFAULT; else sw<=sw^option_press;
+        if (!rst_ctrl_n) latched_options<=SW_DEFAULT[2:0]; else latched_options<=latched_options^option_press;
     assign cam_r_rst_n=cam_l_rst_n;
     // The board example holds the common MS7200/MS7210 reset for 1 ms.
     localparam HDMI_RESET_TICKS=ONE_SEC_CYC>=1000 ? ONE_SEC_CYC/1000 : 1;

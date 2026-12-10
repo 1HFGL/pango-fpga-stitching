@@ -17,6 +17,9 @@ module calib_param_reg #(
     input  wire        uart_rx,
     input  wire        scan_frame_sof,
     input  wire        preset_toggle,
+    input  wire        auto_commit,
+    input  wire [559:0] auto_words,
+    output wire        auto_preempt,
 
     // 左目单应逆矩阵 H_L^-1 (signed 28-bit Q12.16, clk_vout 域)
     output wire signed [`H_COEFF_W-1:0] h_l_00,
@@ -76,13 +79,16 @@ module calib_param_reg #(
             if (FLAT_PRESET == 0) begin
                 boot_word = initial_word(id);
             end else begin
-                // Boot preset 0 for flat parallel DOUBLE-DVP-OV5640: ~45cm (dx=56, dy=8, s=0.6787).
+                // Measured rig at ~40 cm: uL-uR=132, vL-vR=10 at x=512.
+                // Both axes use 15/16 and the right shear pivots at x=512.
                 case (id)
-                    0,4,9,13: boot_word = 28'h000adc0;
-                    5:        boot_word = 28'h0180000; // +24.0
-                    8,17:     boot_word = 28'h0010000; // +1.0
-                    11:       boot_word = 28'hfc80000; // -56.0
-                    14:       boot_word = 28'h0100000; // +16.0 (vR = vL - 8)
+                    0,4,9,13: boot_word = 28'd61440;
+                    2:        boot_word = -28'sd6160384;   // -94
+                    5:        boot_word = 28'd1310720;     // +20
+                    8,17:     boot_word = 28'd65536;
+                    11:       boot_word = -28'sd14811136;  // -226
+                    12:       boot_word = 28'd640;
+                    14:       boot_word = 28'd327680;      // +5
                     18:       boot_word = 28'd384;
                     19:       boot_word = 28'd639;
                     default:  boot_word = 28'd0;
@@ -93,10 +99,15 @@ module calib_param_reg #(
     function [27:0] preset_word;
         input integer id;
         input [27:0] scale,dx;
+        input [1:0] slot;
         begin
-            case(id)
+            if (slot == 0) preset_word=boot_word(id);
+            else case(id)
                 0,4,9,13: preset_word=scale;
                 11: preset_word=dx;
+                2,12: preset_word=0;
+                5: preset_word=28'd1572864;
+                14: preset_word=28'd1048576;
                 default: preset_word=boot_word(id);
             endcase
         end
@@ -150,6 +161,10 @@ module calib_param_reg #(
     wire push=send_abort || (decoded && !dropping);
     wire bank_cmd=!empty && (head[32:28]==COMMIT || head[32:28]==ABORT);
     wire apply_preset=FLAT_PRESET!=0 && preset_pending && scan_frame_sof && !bank_cmd;
+    wire preset_edge=FLAT_PRESET!=0 && preset_toggle!=prev_preset_toggle;
+    // UART owns its shadow bank from the first write to COMMIT/ABORT. Cancel
+    // online search immediately when a new command arrives, even between SOFs.
+    assign auto_preempt=!empty || staging_dirty || uart_poisoned || preset_pending || preset_edge;
     wire pop=!empty && !apply_preset && (head[32:28]!=COMMIT || scan_frame_sof);
     stitch_afifo #(33,6) commands(clk_ctrl,rst_ctrl_n,push,incoming,full,
         clk_vout,rst_vout_n,pop,head,empty,);
@@ -192,8 +207,8 @@ module calib_param_reg #(
             prev_preset_toggle<=preset_toggle;
             if (apply_preset) begin
                 for(j=0;j<20;j=j+1) begin
-                    staging[j]<=preset_word(j,preset_sc,preset_dx);
-                    live[j]<=preset_word(j,preset_sc,preset_dx);
+                    staging[j]<=preset_word(j,preset_sc,preset_dx,preset_idx);
+                    live[j]<=preset_word(j,preset_sc,preset_dx,preset_idx);
                 end
                 preset_pending<=1'b0; ack<=!ack;
                 if (staging_dirty) uart_poisoned<=1'b1;
@@ -212,8 +227,14 @@ module calib_param_reg #(
                     staging[head[32:28]]<=head[27:0];
                     staging_dirty<=1'b1;
                 end
+            end else if (scan_frame_sof && auto_commit && !auto_preempt) begin
+                for(j=0;j<20;j=j+1) begin
+                    staging[j]<=auto_words[28*j+:28];
+                    live[j]<=auto_words[28*j+:28];
+                end
+                ack<=!ack;
             end
-            if (FLAT_PRESET!=0 && preset_toggle!=prev_preset_toggle) begin
+            if (preset_edge) begin
                 preset_idx<=preset_idx+2'd1; preset_pending<=1;
             end
         end

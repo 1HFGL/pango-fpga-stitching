@@ -167,9 +167,10 @@ module tb_full_system;
         begin
             @(negedge clk); option_keys=~mask;
             repeat(65) @(negedge clk);
-            if(dut.sw!==expected) die("held option buttons must toggle exactly once");
+            if(dut.sw!=={mask[3],expected[2:0]}) die("held option button level or latched settings");
             option_keys=15; repeat(32) @(negedge clk);
-            if(dut.sw!==expected) die("option release changed latched settings");
+            if(dut.sw!=={1'b0,expected[2:0]} || dut.core.en_eth_tx_vout!==expected[3])
+                die("debounced option release or KEY7 short toggle");
         end
     endtask
     `include "sim/board_uart_tasks.vh"
@@ -578,15 +579,23 @@ endmodule
 
 module check_run_leds(input wire clk,reset_n,output reg done=0);
     reg pulse=0,ready=0;
+    reg key7=0,cal_busy=0;
+    wire cal_start,cal_cancel,key7_toggle;
+    integer starts=0,cancels=0;
+    always @(negedge clk) begin
+        if(cal_start) starts=starts+1;
+        if(cal_cancel) cancels=cancels+1;
+    end
     reg [7:0] fps=0;
     wire [7:0] lamps;
     board_hmi_ctrl #(.CLK_FREQ(1000)) panel(.clk_ctrl(clk),.rst_ctrl_n(reset_n),
-        .clk_vout(clk),.rst_vout_n(reset_n),.key_n(4'hf),.sw(4'h0),
+        .clk_vout(clk),.rst_vout_n(reset_n),.key_n(4'hf),.sw({key7,3'b0}),
         .pll_locked(1'b1),.ddr_init_done(ready),.cam_init_done(1'b1),.cam_sync_ok(1'b1),
         .cam_drop_err_l(1'b1),.cam_drop_err_r(1'b0),.param_updated_led(1'b1),.hdmi_configured(1'b1),
         .cam_fps_val(8'd60),.cam_sync_line_err(8'd0),.out_fps_val(fps),.disp_new_frame(pulse),
         .view_mode_vout(),.blend_mode_vout(),.en_color_comp_vout(),.en_dp_seam_vout(),
-        .en_osd_vout(),.en_eth_tx_vout(),.clr_err_pulse_ctrl(),.led(lamps),.seg_sel(),.seg_data());
+        .auto_busy_vout(cal_busy),.auto_start_vout(cal_start),.auto_cancel_vout(cal_cancel),
+        .en_osd_vout(),.en_eth_tx_vout(key7_toggle),.clr_err_pulse_ctrl(),.led(lamps),.seg_sel(),.seg_data());
     integer i;
     reg expected_heartbeat,expected_grade;
     initial begin
@@ -607,6 +616,19 @@ module check_run_leds(input wire clk,reset_n,output reg done=0);
         end
         repeat(1200) @(negedge clk);
         if(lamps[0]!==expected_heartbeat) begin $display("tb_full_system FAIL heartbeat on stale page"); $finish; end
+        key7=1; repeat(480) @(negedge clk);
+        if(starts!=0 || key7_toggle!==0) begin $display("tb_full_system FAIL early KEY7 start/preset"); $finish; end
+        repeat(60) @(negedge clk); cal_busy=1;
+        repeat(600) @(negedge clk); key7=0; repeat(16) @(negedge clk);
+        if(starts!=1 || cancels!=0 || key7_toggle!==0) begin $display("tb_full_system FAIL held KEY7"); $finish; end
+        key7=1; repeat(16) @(negedge clk); cal_busy=0; repeat(600) @(negedge clk);
+        key7=0; repeat(16) @(negedge clk);
+        if(starts!=1 || cancels!=1 || key7_toggle!==0) begin $display("tb_full_system FAIL KEY7 cancel retrigger"); $finish; end
+        key7=1; repeat(64) @(negedge clk);
+        if(key7_toggle!==0) begin $display("tb_full_system FAIL KEY7 preset before release"); $finish; end
+        key7=0; repeat(16) @(negedge clk);
+        if(starts!=1 || cancels!=1 || key7_toggle!==1) begin $display("tb_full_system FAIL KEY7 preset"); $finish; end
+        $display("KEY7 short release, half-second long press, immediate busy cancel and consumed release PASS");
         done=1;
     end
 endmodule
@@ -622,6 +644,7 @@ module model_ov5640 #(parameter W=272,H=40,EYE=0,
     reg [15:0] dim_x=0,dim_y=0,hts=0,vts=0;
     reg [7:0] format_reg=0,aec=8'hff,awb=8'hff,aec_ctrl00=8'hff,polarity=0,pll_sys=0,pll_mul=0,pll_pre=0;
     reg [7:0] window[0:21];
+    reg [7:0] wb_gain[0:5];
     reg [7:0] isp0,isp1,mux,sde,misc,step_mode,fast_high,fast_low,timing20,timing21;
     reg [61:0] lens_seen=0;
     integer pre_width,pre_height;
@@ -648,6 +671,10 @@ module model_ov5640 #(parameter W=272,H=40,EYE=0,
             if(word_data[31:24]!==8'h78) begin $display("tb_full_system FAIL SCCB address"); $finish; end
             if(word_data[23:8]>=16'h3800 && word_data[23:8]<=16'h3815) window[word_data[23:8]-16'h3800]=word_data[7:0];
             if(word_data[23:8]>=16'h5800 && word_data[23:8]<=16'h583d) lens_seen[word_data[23:8]-16'h5800]=1;
+            if(word_data[23:8]>=16'h3400 && word_data[23:8]<=16'h3405) begin
+                if(awb!==8'h01 || streaming) begin $display("tb_full_system FAIL WB gain outside manual standby eye=%0d",EYE); $finish; end
+                wb_gain[word_data[23:8]-16'h3400]=word_data[7:0];
+            end
             case(word_data[23:8])
                 16'h5000: isp0=word_data[7:0]; 16'h5001: isp1=word_data[7:0]; 16'h501f: mux=word_data[7:0];
                 16'h5580: sde=word_data[7:0]; 16'h501d: misc=word_data[7:0];
@@ -666,8 +693,9 @@ module model_ov5640 #(parameter W=272,H=40,EYE=0,
                     pre_width=({window[4],window[5]}-{window[0],window[1]}+1)/2-2*{window[16],window[17]};
                     pre_height=({window[6],window[7]}-{window[2],window[3]}+1)/2-2*{window[18],window[19]};
                     if(pre_width!==640 || pre_height!==480 || {window[20],window[21],timing20,timing21}!==32'h31314701 ||
-                       dim_x!=640 || dim_y!=480 || hts*vts!=800000 || {format_reg,mux,isp0,isp1,sde,misc}!==48'h6101a7a30640 ||
-                       awb!==0 || lens_seen!=={62{1'b1}} || aec[1:0]!=0 || aec_ctrl00[2] ||
+                       dim_x!=640 || dim_y!=480 || hts*vts!=800000 || {format_reg,mux,isp0,isp1,sde,misc}!==48'h6101a7a30440 ||
+                       awb!==8'h01 || {wb_gain[0],wb_gain[1],wb_gain[2],wb_gain[3],wb_gain[4],wb_gain[5]}!==48'h066004000430 ||
+                       lens_seen!=={62{1'b1}} || aec[1:0]!=0 || aec_ctrl00[2] ||
                        {step_mode[5],fast_high,fast_low}!==17'h0ff00) begin
                         $display("tb_full_system FAIL camera profile: pre-scale=%0dx%0d out=%0dx%0d WBmanual=%h ISP=%h/%h LENC=%h",pre_width,pre_height,dim_x,dim_y,awb,isp0,isp1,lens_seen); $finish;
                     end

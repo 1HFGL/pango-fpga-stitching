@@ -35,8 +35,9 @@ module tb_flat_preset;
         input integer column,row,eye;
         integer source_x,source_y,frac_x,frac_y,upper,lower,value;
         begin
-            source_x=column*44480/4096-eye*56*16;
-            source_y=row*44480/4096+(24-eye*8)*16;
+            // Independent Q12.4 projection for the measured 132px disparity.
+            source_x=column*15-(94+132*eye)*16;
+            source_y=row*15+(eye==0 ? 20*16 : 5*16+((5*column)>>>5));
             frac_x=source_x&15; frac_y=source_y&15;
             source_x=source_x>>>4; source_y=source_y>>>4;
             upper=expanded(source_x,source_y,eye)*(16-frac_x)+expanded(source_x+1,source_y,eye)*frac_x;
@@ -61,14 +62,16 @@ module tb_flat_preset;
     integer pixels=0,edge_pixels=0,band_pixels=0,cycle=0,frames=0;
     wire [10:0] warp_x=dut.core.warp_pano_x, blend_x=dut.core.blend_pano_x;
     wire [9:0] warp_y=dut.core.warp_pano_y, blend_y=dut.core.blend_pano_y;
+    wire in_left=warp_x>=101 && warp_x<=781;
+    wire in_right=warp_x>=242 && warp_x<=922;
     reg [23:0] expected,left_rgb,right_rgb;
     integer weight,channel,seam;
     always @(negedge dut.core.clk_vout) begin
         cycle=cycle+1;
         if(frames<2 && dut.core.warp_in_pano) begin
-            if({dut.core.warp_valid_l,dut.core.warp_valid_r}!=={(warp_x<=941),(warp_x>=83)} ||
-               (warp_x<=941 && dut.core.warp_l_rgb!==reference_rgb(warp_x,warp_y,0)) ||
-               (warp_x>=83 && dut.core.warp_r_rgb!==reference_rgb(warp_x,warp_y,1))) begin
+            if({dut.core.warp_valid_l,dut.core.warp_valid_r}!=={in_left,in_right} ||
+               (in_left && dut.core.warp_l_rgb!==reference_rgb(warp_x,warp_y,0)) ||
+               (in_right && dut.core.warp_r_rgb!==reference_rgb(warp_x,warp_y,1))) begin
                 $display("tb_flat_preset FAIL cycle=%0d warp=(%0d,%0d) valid=%b%b rgb=%h/%h expected=%h/%h",cycle,warp_x,warp_y,
                     dut.core.warp_valid_l,dut.core.warp_valid_r,dut.core.warp_l_rgb,dut.core.warp_r_rgb,
                     reference_rgb(warp_x,warp_y,0),reference_rgb(warp_x,warp_y,1)); $finish;
@@ -79,7 +82,8 @@ module tb_flat_preset;
         if(frames<2 && dut.core.blend_in_pano) begin
             if(frames!=0 && !dut.core.seam_ready) begin $display("tb_flat_preset FAIL lost published seam"); $finish; end
             if(blend_x<384 || blend_x>639) begin
-                expected=reference_rgb(blend_x,blend_y,blend_x>639);
+                if(blend_x<101 || blend_x>922) expected=24'h182028;
+                else expected=reference_rgb(blend_x,blend_y,blend_x>639);
                 edge_pixels=edge_pixels+1;
             end else begin
                 left_rgb=reference_rgb(blend_x,blend_y,0); right_rgb=reference_rgb(blend_x,blend_y,1);
@@ -96,7 +100,7 @@ module tb_flat_preset;
             if(blend_x==1023 && blend_y==479) begin
                 frames=frames+1;
                 if(frames==2) begin
-                    $display("FLAT frames=%0d exact_warp_pixels=%0d exact_outer_pixels=%0d both_valid_x=83..941 statistics_pixels=%0d",frames,pixels,edge_pixels,band_pixels);
+                    $display("FLAT frames=%0d exact_warp_pixels=%0d exact_outer_pixels=%0d both_valid_x=242..781 statistics_pixels=%0d",frames,pixels,edge_pixels,band_pixels);
                     if(pixels!=2*480*1024 || edge_pixels!=2*480*768 || band_pixels!=2*480*256) begin
                         $display("tb_flat_preset FAIL coverage/window"); $finish;
                     end

@@ -11,7 +11,7 @@ from check_bitstream_guard import file, gate, make_fixture
 
 ROOT = Path(__file__).resolve().parents[1]
 PS = ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass"]
-HDL_PASS = "PASS 10 testbench(es) [FAST(cold), jobs=4] in 1.00s. Temporary library and transcript removed."
+HDL_PASS = f"PASS {gate.HDL_BENCH_COUNT} testbench(es) [FAST(cold), jobs=4] in 1.00s. Temporary library and transcript removed."
 
 
 def run(args, cwd, env, *, ok=True, marker=None):
@@ -75,9 +75,9 @@ def exercise(root):
 
     record = gate.load(evidence / "bitstream.json")
     receipt_dir = repo / "pds_prj/reports/video_base_runs/fixture"
-    log = file(receipt_dir, "hdl-regression.log", HDL_PASS + "\n")
+    log = file(receipt_dir, "hdl-regression.log", "\n".join((*gate.HDL_PASS_MARKERS, HDL_PASS)) + "\n")
     receipt = receipt_dir / "flash_confirmation.json"
-    proof = dict(passed=True, no_cache=True, benches=10, summary=HDL_PASS, log_sha256=gate.sha(log),
+    proof = dict(passed=True, no_cache=True, benches=gate.HDL_BENCH_COUNT, summary=HDL_PASS, log_sha256=gate.sha(log),
                  build_inputs_sha256=record["build_inputs_sha256"])
     valid = dict(status="READY_FOR_PROGRAMMING", bitstream_stale=False, descriptor=str(evidence/"bitstream.json"),
                  sbit=str(evidence/gate.BIT), sbit_sha256=record["sbit_sha256"], hdl_regression=proof,
@@ -96,8 +96,15 @@ def exercise(root):
     flash("-Sbit", other, ok=False)
     print("PASS explicit and discovered receipts: canonical descriptor, SBIT, SHA and simulation binding")
 
+    mask = (evidence / gate.BIT).with_suffix(".smsk")
+    missing = flash("-Mode", "sram", "-Confirmation", receipt, "-Verify", ok=False, marker="SRAM readback requires")
+    assert ".smsk" in missing and "cfg_connect" not in missing
+    assert "cfg_verify -device_index" not in flash("-Mode", "sram", "-Confirmation", receipt)
+    mask.write_bytes(b"synthetic SRAM readback mask")
     plan0 = flash("-Confirmation", receipt, "-CableIndex", 0, "-DeviceIndex", 3, "-Verify")
     plan1 = flash("-Confirmation", receipt, "-CableIndex", 1, "-DeviceIndex", 3, "-Verify")
+    assert "image.smsk" in plan1 and "cfg_verify -device_index 3" in plan1
+    mask.unlink()  # SPI flash verification below must work independently of SRAM readback.
     assert "cfg_set_cable_property -index 0 -freq 1MHz" in plan0 and "cfg_set_cable_property -index 1 -freq 1MHz" in plan1
     assert "cfg_read_device_property -mode 0 -device_index 3" in plan1 and "cfg_program -device_index 3" in plan1
     fpga = "The ID value is: 0x10521899"
@@ -109,10 +116,12 @@ def exercise(root):
     flash("-Mode", "flash", "-Confirmation", receipt, ok=False, marker="fitted")
     for part, alias, jedec in (("GD25Q128E", "GD25Q128C", "0xC84018"), ("W25Q256JV", "W25Q256", "0xEF4019")):
         plan = flash("-Confirmation", receipt, "-Mode", "flash", "-FlashDevice", part, "-Verify")
+        assert "cfg_jtag_flash_verify -device_index" in plan and "image.smsk" not in plan
         assert f"-device_name {alias} " in plan
         tcl_plan(plan, fpga, f"{alias} {jedec}", True)
         for wrong in ("N25Q256", "", "0xffffff", alias + " 0xffffff", f"Flash id is {jedec}, not supported"):
             tcl_plan(plan, fpga, wrong, False)
+    print("PASS SRAM missing mask rejected before connection; SRAM verify with mask and flash verify without mask (DryRun)")
     log_test = '''$ErrorActionPreference='Stop'
 $ast=[System.Management.Automation.Language.Parser]::ParseFile($env:FLASH_SCRIPT,[ref]$null,[ref]$null)
 $fn=$ast.Find({param($node) $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq 'Test-ProgrammingLog'},$true)
@@ -172,22 +181,18 @@ foreach($mode in 'sram','flash') {
     flash("-Mode", "flash", "-FlashDevice", "GD25Q128E", "-EvidenceDir", good, ok=False, marker="flash_confirmation.json")
     # P2 regression: Chinese venv path under PowerShell 5.1 CP936 + PYTHONUTF8=1 resolves cleanly via ASCII probe.
     cjk_root = root / "紫光测试"
-    cjk_root.mkdir(parents=True, exist_ok=True)
-    subprocess.run(["cmd.exe", "/d", "/c", "mklink", "/J", str(cjk_root / "Scripts"), str(Path(sys.executable).parent)],
-                   check=True, capture_output=True)
+    subprocess.run([sys.executable, "-m", "venv", "--without-pip", str(cjk_root)],
+                   check=True, capture_output=True, timeout=60)
     cjk_probe = '''$ErrorActionPreference='Stop'
 . $env:GUARD_PS1
 $p = Resolve-RepoPython '' $env:CJK_REPO
 if ($p -notlike '*Scripts*python.exe') { throw "bad resolved python: $p" }
 Write-Host 'CJK_PYTHON_OK'
 '''
-    try:
-        run([*PS, "-Command", cjk_probe], root,
-            dict(env, GUARD_PS1=str(repo / "scripts/video_guard.ps1"), CJK_REPO=str(root / "empty_repo"),
-                 VIRTUAL_ENV=str(cjk_root), PYTHONUTF8="1"),
-            marker="CJK_PYTHON_OK")
-    finally:
-        subprocess.run(["cmd.exe", "/d", "/c", "rmdir", str(cjk_root / "Scripts")], capture_output=True)
+    run([*PS, "-Command", cjk_probe], root,
+        dict(env, GUARD_PS1=str(repo / "scripts/video_guard.ps1"), CJK_REPO=str(root / "empty_repo"),
+             VIRTUAL_ENV=str(cjk_root), PYTHONUTF8="1"),
+        marker="CJK_PYTHON_OK")
     dest = root / "copy [verified]"
     driver = repo / "pds_prj/run_implementation.ps1"
     run([*PS, "-File", driver, "-Scope", "board", "-ReuseValid", "-EvidenceDir", dest,

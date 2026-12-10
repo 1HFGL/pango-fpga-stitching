@@ -188,6 +188,14 @@ module top_dual_stitch #(
     wire [10:0] ov_x_start;
     wire [10:0] ov_x_end;
     wire        param_updated_led;
+    wire auto_start, auto_cancel_key, auto_preempt, auto_busy, auto_trial;
+    wire auto_commit, auto_raw_capture, auto_geometry_ok;
+    wire [1:0] auto_status;
+    wire signed [12:0] auto_dx;
+    wire signed [10:0] auto_dy;
+    wire signed [15:0] auto_tilt;
+    wire [559:0] auto_words;
+    wire auto_cancel = auto_cancel_key || auto_preempt;
 
     wire signed [`COORD_W-1:0] coord_u_l, coord_v_l;
     wire signed [`COORD_W-1:0] coord_u_r, coord_v_r;
@@ -443,6 +451,45 @@ module top_dual_stitch #(
     //==========================================================================
     // 例化区 2: 成员 B (参数寄存器、反向映射、双路 4-Bank 滑动缓存、双线性插值)
     //==========================================================================
+    auto_calib_engine u_auto_calib (
+        .clk(clk_vout), .rst_n(rst_vout_n), .sof(scan_frame_sof),
+        .start(auto_start), .cancel(auto_cancel), .geometry_ok(auto_geometry_ok),
+        .raw_l_valid(pf_l_pix_valid), .raw_l_x(pf_l_pix_col), .raw_l_y(pf_l_pix_row),
+        .raw_l_rgb(pf_l_pix_rgb565), .raw_r_valid(pf_r_pix_valid),
+        .raw_r_x(pf_r_pix_col), .raw_r_y(pf_r_pix_row), .raw_r_rgb(pf_r_pix_rgb565),
+        .pix_valid(warp_in_pano && warp_valid_l && warp_valid_r),
+        .pix_x(warp_pano_x), .pix_y(warp_pano_y), .pix_l_rgb(warp_l_rgb), .pix_r_rgb(warp_r_rgb),
+        .busy(auto_busy), .trial(auto_trial), .commit(auto_commit), .raw_capture(auto_raw_capture),
+        .status(auto_status), .dx_q4(auto_dx), .dy_q4(auto_dy), .tilt_q16(auto_tilt)
+    );
+    auto_calib_geometry #(.CAM_W(CAM_W),.PANO_W(PANO_W),.CAM_H(CAM_H)) u_auto_geometry (
+        .dx_q4(auto_dx), .dy_q4(auto_dy), .tilt_q16(auto_tilt), .words(auto_words), .safe(auto_geometry_ok)
+    );
+
+    // SOF starts vertical blanking. The engine updates its candidate on SOF
+    // and resolves a coordinate-descent step the next clock. Freeze the warp
+    // coefficients two clocks later, before active pixels. Cancel may arrive
+    // at any pixel; this bank keeps the displayed frame geometrically intact.
+    reg [1:0] start_of_blank;
+    reg use_probe_frame;
+    reg [503:0] probe_coeffs;
+    localparam [27:0] RAW_X = -(((PANO_W-CAM_W)/2)*65536);
+    localparam [251:0] RAW_EYE = {28'd65536,28'd0,28'd0,28'd0,28'd65536,28'd0,
+                                  RAW_X,28'd0,28'd65536};
+    always @(posedge clk_vout or negedge rst_vout_n) begin
+        if (!rst_vout_n) begin start_of_blank <= 0; use_probe_frame <= 0; end
+        else begin
+            start_of_blank <= {start_of_blank[0],scan_frame_sof};
+            if (start_of_blank[1])
+                use_probe_frame <= auto_raw_capture || (auto_trial && auto_geometry_ok);
+        end
+    end
+    always @(posedge clk_vout) if (start_of_blank[1])
+        probe_coeffs <= auto_raw_capture ? {RAW_EYE,RAW_EYE} : auto_words[503:0];
+    wire [503:0] warp_coeffs = use_probe_frame ? probe_coeffs :
+        {h_r_22,h_r_21,h_r_20,h_r_12,h_r_11,h_r_10,h_r_02,h_r_01,h_r_00,
+         h_l_22,h_l_21,h_l_20,h_l_12,h_l_11,h_l_10,h_l_02,h_l_01,h_l_00};
+
     calib_param_reg #(
         .CAM_W             (CAM_W),
         .PANO_W            (PANO_W),
@@ -455,6 +502,9 @@ module top_dual_stitch #(
         .uart_rx           (uart_rx),
         .scan_frame_sof    (scan_frame_sof),
         .preset_toggle     (FLAT_PRESET != 0 ? en_eth_tx_vout : 1'b0),
+        .auto_commit       (auto_commit && auto_geometry_ok && !auto_cancel),
+        .auto_words        (auto_words),
+        .auto_preempt      (auto_preempt),
         .h_l_00 (h_l_00), .h_l_01 (h_l_01), .h_l_02 (h_l_02),
         .h_l_10 (h_l_10), .h_l_11 (h_l_11), .h_l_12 (h_l_12),
         .h_l_20 (h_l_20), .h_l_21 (h_l_21), .h_l_22 (h_l_22),
@@ -473,7 +523,7 @@ module top_dual_stitch #(
     ) u_warp_coord_gen (
         .clk_vout      (clk_vout),
         .rst_vout_n    (rst_vout_n),
-        .view_mode     (view_mode_vout),
+        .view_mode     (auto_busy ? `VIEW_PANO : view_mode_vout),
         .scan_vsync    (scan_vsync),
         .scan_hsync    (scan_hsync),
         .scan_de       (scan_de),
@@ -482,12 +532,12 @@ module top_dual_stitch #(
         .scan_in_pano  (scan_in_pano),
         .scan_pano_x   (scan_pano_x),
         .scan_pano_y   (scan_pano_y),
-        .h_l_00 (h_l_00), .h_l_01 (h_l_01), .h_l_02 (h_l_02),
-        .h_l_10 (h_l_10), .h_l_11 (h_l_11), .h_l_12 (h_l_12),
-        .h_l_20 (h_l_20), .h_l_21 (h_l_21), .h_l_22 (h_l_22),
-        .h_r_00 (h_r_00), .h_r_01 (h_r_01), .h_r_02 (h_r_02),
-        .h_r_10 (h_r_10), .h_r_11 (h_r_11), .h_r_12 (h_r_12),
-        .h_r_20 (h_r_20), .h_r_21 (h_r_21), .h_r_22 (h_r_22),
+        .h_l_00(warp_coeffs[0+:28]),   .h_l_01(warp_coeffs[28+:28]),  .h_l_02(warp_coeffs[56+:28]),
+        .h_l_10(warp_coeffs[84+:28]),  .h_l_11(warp_coeffs[112+:28]), .h_l_12(warp_coeffs[140+:28]),
+        .h_l_20(warp_coeffs[168+:28]), .h_l_21(warp_coeffs[196+:28]), .h_l_22(warp_coeffs[224+:28]),
+        .h_r_00(warp_coeffs[252+:28]), .h_r_01(warp_coeffs[280+:28]), .h_r_02(warp_coeffs[308+:28]),
+        .h_r_10(warp_coeffs[336+:28]), .h_r_11(warp_coeffs[364+:28]), .h_r_12(warp_coeffs[392+:28]),
+        .h_r_20(warp_coeffs[420+:28]), .h_r_21(warp_coeffs[448+:28]), .h_r_22(warp_coeffs[476+:28]),
         .coord_u_l     (coord_u_l),
         .coord_v_l     (coord_v_l),
         .coord_valid_l (coord_valid_l),
@@ -762,6 +812,7 @@ module top_dual_stitch #(
     );
 
     osd_overlay #(.PANO_W(PANO_W),.PANO_H(PANO_H)) u_osd_overlay (
+        .auto_status_vout(auto_status),
         .pair_fps_val(pair_fps_val),.out_fps_val(out_fps_val),
         .clk_ctrl(clk_ctrl),.rst_ctrl_n(rst_ctrl_n),
         .clk_vout          (clk_vout),
@@ -821,6 +872,7 @@ module top_dual_stitch #(
     board_hmi_ctrl #(
         .CLK_FREQ             (ONE_SEC_CYC)
     ) u_board_hmi_ctrl (
+        .auto_busy_vout(auto_busy), .auto_start_vout(auto_start), .auto_cancel_vout(auto_cancel_key),
         .disp_new_frame(disp_new_frame),.out_fps_val(out_fps_val),
         .clk_ctrl             (clk_ctrl),
         .rst_ctrl_n           (rst_ctrl_n),

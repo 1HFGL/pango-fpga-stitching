@@ -12,6 +12,9 @@ module board_hmi_ctrl #(
 
     input  wire [3:0] key_n,
     input  wire [3:0] sw,
+    input  wire       auto_busy_vout,
+    output reg        auto_start_vout,
+    output reg        auto_cancel_vout,
 
     // 系统诊断与以太网状态输入
     input  wire       pll_locked,
@@ -99,7 +102,40 @@ module board_hmi_ctrl #(
             if (controls2==controls3) controls<=controls3;
         end
     end
-    assign {en_eth_tx_vout,en_osd_vout,en_dp_seam_vout}=controls[7:5];
+    // Bit 7 transports the debounced KEY7 level over the same constrained
+    // sw2 -> controls1 path as the other options. Classify gestures only
+    // after synchronization, so the engine state never crosses to clk_ctrl.
+    localparam integer KEY7_HOLD_CYC=CLK_FREQ>=2 ? CLK_FREQ/2 : 1;
+    function integer key7_bits;
+        input integer last_count;
+        begin
+            key7_bits=1;
+            while(last_count>1) begin key7_bits=key7_bits+1; last_count=last_count>>1; end
+        end
+    endfunction
+    reg [key7_bits(KEY7_HOLD_CYC-1)-1:0] key7_ticks;
+    reg key7_was_down,key7_consumed,preset_toggle;
+    always @(posedge clk_vout or negedge rst_vout_n) begin
+        if(!rst_vout_n) begin
+            {key7_ticks,key7_was_down,key7_consumed,preset_toggle,auto_start_vout,auto_cancel_vout}<=0;
+        end else begin
+            auto_start_vout<=0; auto_cancel_vout<=0;
+            key7_was_down<=controls[7];
+            if(!controls[7]) begin
+                if(key7_was_down && !key7_consumed) preset_toggle<=!preset_toggle;
+                key7_ticks<=0; key7_consumed<=0;
+            end else if(!key7_consumed) begin
+                if(!key7_was_down && auto_busy_vout) begin
+                    auto_cancel_vout<=1; key7_consumed<=1;
+                end else if(key7_ticks==KEY7_HOLD_CYC-1) begin
+                    auto_start_vout<=1; key7_consumed<=1;
+                end else key7_ticks<=key7_ticks+1'b1;
+            end
+        end
+    end
+    // Legacy simulation exposes the preset toggle as the virtual UDP enable.
+    assign en_eth_tx_vout=preset_toggle;
+    assign {en_osd_vout,en_dp_seam_vout}=controls[6:5];
     assign en_color_comp_vout=controls[4] && view_mode_vout!=`VIEW_LEFT && view_mode_vout!=`VIEW_RIGHT;
     assign {blend_mode_vout,view_mode_vout}=controls[3:0];
     wire [7:0] diagnostic_led={hdmi_configured,param_updated_led,cam_drop_err_r,cam_drop_err_l,

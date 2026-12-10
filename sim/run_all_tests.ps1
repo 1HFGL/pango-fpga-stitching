@@ -2,7 +2,7 @@
 param(
     [string]$ModelSimBin = 'C:/Library/modelsim/win64',
     [string]$Python = '',
-    [ValidateSet('all','tb_top_skeleton','tb_dvp_sync_mon','tb_warp_bilinear','tb_dp_color_blend','tb_eth_udp_tx','tb_full_system','tb_production_stress','tb_uart_calibration','tb_board_bringup','tb_flat_preset')]
+    [ValidateSet('all','tb_top_skeleton','tb_dvp_sync_mon','tb_warp_bilinear','tb_dp_color_blend','tb_eth_udp_tx','tb_full_system','tb_production_stress','tb_uart_calibration','tb_board_bringup','tb_flat_preset','tb_auto_calib')]
     [string]$Test = 'all',
     [ValidateRange(-1,14)][int]$BringupCase = -1,
     [ValidateSet('none','warp','blend','uart','redisplay')][string]$Fault = 'none',
@@ -32,6 +32,10 @@ if ($Fast -and ($FullRateWindow -or $StallCycles -ne 0 -or $StallPeriod -ne 0 -o
 
 $project = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $scripts = Join-Path $project 'scripts'
+if (!$PSBoundParameters.ContainsKey('ModelSimBin') -and !(Test-Path -LiteralPath (Join-Path $ModelSimBin 'vlog.exe'))) {
+    $vlog = Get-Command vlog.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($vlog) { $ModelSimBin = Split-Path -Parent $vlog.Source }
+}
 $base = [IO.Path]::GetFullPath($env:TEMP).TrimEnd('\')
 $tempName = 'pango_' + [Guid]::NewGuid().ToString('N')
 $runDir = Join-Path $base $tempName
@@ -112,7 +116,15 @@ function Start-ManagedProcess([string]$Name, [string]$FileName, [string[]]$Argum
     $proc = New-Object Diagnostics.Process
     $proc.StartInfo = $psi
     $sw = [Diagnostics.Stopwatch]::StartNew()
-    [void]$proc.Start()
+    try { [void]$proc.Start() }
+    catch {
+        $cause = $_.Exception.GetBaseException()
+        $proc.Dispose()
+        if ($cause -is [ComponentModel.Win32Exception]) {
+            throw "Cannot start $FileName for $Name (Win32 $($cause.NativeErrorCode)): $($cause.Message)"
+        }
+        throw
+    }
     $outTask = $proc.StandardOutput.ReadToEndAsync()
     $errTask = $proc.StandardError.ReadToEndAsync()
     $h = @{
@@ -206,23 +218,29 @@ function Write-LibIni([string]$Path, [string]$SimLibPath, [string[]]$OptTops, [s
     [IO.File]::WriteAllLines($Path, $lines)
 }
 
-$benches = @('tb_top_skeleton','tb_dvp_sync_mon','tb_warp_bilinear','tb_dp_color_blend','tb_eth_udp_tx','tb_full_system','tb_production_stress','tb_uart_calibration','tb_board_bringup','tb_flat_preset')
+$benches = @('tb_top_skeleton','tb_dvp_sync_mon','tb_warp_bilinear','tb_dp_color_blend','tb_eth_udp_tx','tb_full_system','tb_production_stress','tb_uart_calibration','tb_board_bringup','tb_flat_preset','tb_auto_calib')
 if ($Test -ne 'all') { $benches = @($Test) }
 
 Push-Location -LiteralPath $runDir
 try {
-    & cmd.exe /d /c mklink /J rtl ('"' + (Join-Path $project 'rtl') + '"') | Out-Null
-    if ($LASTEXITCODE -ne 0) { throw 'Failed to link rtl' }
-    & cmd.exe /d /c mklink /J sim ('"' + $PSScriptRoot + '"') | Out-Null
-    if ($LASTEXITCODE -ne 0) { throw 'Failed to link sim' }
-    & cmd.exe /d /c mklink /J ddrip ('"' + (Join-Path $project 'pds_prj/ip/DDR3_50H') + '"') | Out-Null
-    if ($LASTEXITCODE -ne 0) { throw 'Failed to link ddrip' }
-
-    $rtl = @(Get-Content -LiteralPath 'sim/filelist.f' | Where-Object { $_ -match '^\.\./rtl/.*\.v$' } | ForEach-Object { $_.Substring(3) })
+    # Use real files under the ASCII scratch path. Creating junctions can require
+    # privileges the simulator itself does not need.
+    $rtl = @(Get-Content -LiteralPath (Join-Path $PSScriptRoot 'filelist.f') | Where-Object { $_ -match '^\.\./rtl/.*\.v$' } | ForEach-Object { $_.Substring(3) })
     $sims = @($benches | ForEach-Object { "sim/$_.v" })
     if ($Test -in @('tb_production_stress','tb_board_bringup')) { $sims += 'sim/tb_full_system.v' }
     elseif ($StallCycles -ne 0 -or $StallPeriod -ne 0) { throw 'Stall parameters apply to tb_production_stress' }
     if ($StallPeriod -gt 0 -and $StallPeriod -le $StallCycles) { throw 'StallPeriod must exceed StallCycles' }
+    foreach ($rel in ($rtl + $sims + @('sim/board_uart_tasks.vh'))) {
+        $dest = Join-Path $runDir $rel
+        [void][IO.Directory]::CreateDirectory((Split-Path -Parent $dest))
+        Copy-Item -LiteralPath (Join-Path $project $rel) -Destination $dest
+    }
+    Copy-Item -LiteralPath (Join-Path $project 'rtl/include') -Destination 'rtl/include' -Recurse
+    foreach ($rel in @('rtl/pll/ipsxb_ddrphy_pll_v1_0.v','DDR3_50H.v')) {
+        $dest = Join-Path 'ddrip' $rel
+        [void][IO.Directory]::CreateDirectory((Split-Path -Parent (Join-Path $runDir $dest)))
+        Copy-Item -LiteralPath (Join-Path $project ('pds_prj/ip/DDR3_50H/' + $rel)) -Destination $dest
+    }
 
     $useCache = $Fast -and !$NoCache -and ($Fault -eq 'none') -and !$FullRateWindow
     $cacheRoot = Join-Path $base 'pango_fast_cache'
@@ -497,7 +515,7 @@ try {
     }
 
     # Order longest tasks first so the critical path starts immediately.
-    $orderedBenches = @('tb_flat_preset','tb_production_stress','tb_full_system','tb_board_bringup','tb_dvp_sync_mon','tb_uart_calibration','tb_eth_udp_tx','tb_warp_bilinear','tb_dp_color_blend','tb_top_skeleton')
+    $orderedBenches = @('tb_auto_calib','tb_flat_preset','tb_production_stress','tb_full_system','tb_board_bringup','tb_dvp_sync_mon','tb_uart_calibration','tb_eth_udp_tx','tb_warp_bilinear','tb_dp_color_blend','tb_top_skeleton')
     foreach ($bench in $orderedBenches) {
         if ($benches -notcontains $bench) { continue }
         if ($bench -eq 'tb_board_bringup') {
@@ -622,7 +640,7 @@ try {
         }
     }
 } finally {
-    # Terminate any still-running child process trees before tearing down junctions/temp dir.
+    # Terminate any still-running child process trees before removing the temp dir.
     foreach ($h in $activeHandles) {
         if (!$h.Done) {
             try {
@@ -635,24 +653,7 @@ try {
             $h.Done = $true
         }
     }
-    try {
-        if ((Get-Location).Path -ne $runDir) { throw 'Unexpected cleanup working directory' }
-        if (Test-Path -LiteralPath ddrip) {
-            if (!((Get-Item -LiteralPath ddrip -Force).Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'ddrip is not a junction' }
-            & cmd.exe /d /c 'rmdir ddrip'
-            if ($LASTEXITCODE -ne 0) { throw 'Failed to detach ddrip' }
-        }
-        if (Test-Path -LiteralPath rtl) {
-            if (!((Get-Item -LiteralPath rtl -Force).Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'rtl is not a junction' }
-            & cmd.exe /d /c 'rmdir rtl'
-            if ($LASTEXITCODE -ne 0) { throw 'Failed to detach rtl' }
-        }
-        if (Test-Path -LiteralPath sim) {
-            if (!((Get-Item -LiteralPath sim -Force).Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'sim is not a junction' }
-            & cmd.exe /d /c 'rmdir sim'
-            if ($LASTEXITCODE -ne 0) { throw 'Failed to detach sim' }
-        }
-    } finally { Pop-Location }
+    Pop-Location
     $resolved = (Resolve-Path -LiteralPath $runDir).Path
     if ((Split-Path $resolved -Parent) -ne $base -or (Split-Path $resolved -Leaf) -ne $tempName -or
         (Get-ChildItem -LiteralPath $resolved -Force -Recurse -Attributes ReparsePoint) -or

@@ -267,6 +267,10 @@ if ($DevFast) {
         Copy-Item -LiteralPath (Join-Path $PSScriptRoot $name) -Destination $project -Recurse
     }
 }
+# Also stage the PDS simulation-only source and its shared UART test driver.
+foreach ($simFile in @('tb_auto_calib.v','board_uart_tasks.vh')) {
+    Sync-FileIfChanged (Join-Path $sourceRoot "sim/$simFile") (Join-Path $stage "sim/$simFile")
+}
 if ($videoBuild) {
     & $Python -B $videoGuard capture --repo $sourceRoot --stage $stage
     if ($LASTEXITCODE -ne 0) { throw 'Staged video source check failed' }

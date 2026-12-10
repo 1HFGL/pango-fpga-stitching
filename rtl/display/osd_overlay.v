@@ -16,6 +16,7 @@ module osd_overlay #(
     input  wire [1:0]  view_mode,
     input  wire [1:0]  blend_mode,
     input  wire        en_color_comp,
+    input  wire [1:0]  auto_status_vout,
     input  wire        eth_link_up,
 
     input  wire [7:0]  cam_fps_val,
@@ -120,13 +121,16 @@ module osd_overlay #(
     end
     reg [7:0] fps,pair_fps,cap_fps,delta,lines;
     reg healthy,link;
+    reg [1:0] cal_status;
     always @(posedge clk_vout or negedge rst_vout_n) begin
         if(!rst_vout_n) begin
             {fps,pair_fps,cap_fps,delta,lines,healthy,link,request,ack_video,seen_ack,vs_d}<=0;
+            cal_status<=0;
         end else begin
             vs_d<=blend_vsync; ack_video<={ack_video[0],ack};
             if(blend_vsync && !vs_d && request==ack_video[1]) request<=!request;
             if(blend_vsync) begin
+                cal_status<=auto_status_vout;
                 delta<=stat_luma_diff; link<=eth_link_up;
                 if(ack_video[1]!=seen_ack) begin
                     {fps,pair_fps,cap_fps,lines,healthy}<=mailbox; seen_ack<=ack_video[1];
@@ -350,6 +354,21 @@ module osd_overlay #(
                 52: symbol="T";
                 53: symbol="H";
                 55: symbol="0"+link;
+                // First unused bottom-bar cells after ETH. Status is a
+                // frame snapshot even when panorama guides are disabled.
+                60: if(cal_status!=0) symbol="C";
+                61: if(cal_status!=0) symbol="A";
+                62: if(cal_status!=0) symbol="L";
+                64: case(cal_status)
+                    1: symbol="R"; 2: symbol="O"; 3: symbol="F"; default: symbol=" ";
+                endcase
+                65: case(cal_status)
+                    1: symbol="U"; 2: symbol="K"; 3: symbol="A"; default: symbol=" ";
+                endcase
+                66: case(cal_status)
+                    1: symbol="N"; 3: symbol="I"; default: symbol=" ";
+                endcase
+                67: if(cal_status==3) symbol="L";
                 default: symbol=" ";
             endcase
         end

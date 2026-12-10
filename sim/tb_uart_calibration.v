@@ -15,7 +15,7 @@ module tb_uart_calibration;
     wire [10:0] first_x,last_x;
     wire updated;
     calib_param_reg #(.BAUD_RATE(SIM_BAUD)) calibration(.clk_ctrl(ctrl),.rst_ctrl_n(reset_n),.clk_vout(video),.rst_vout_n(reset_n),
-        .uart_rx(serial_rx),.scan_frame_sof(sof),.preset_toggle(1'b0),.param_updated_led(updated),.ov_x_start(first_x),.ov_x_end(last_x),
+        .uart_rx(serial_rx),.scan_frame_sof(sof),.preset_toggle(1'b0),.auto_commit(1'b0),.auto_words(560'd0),.auto_preempt(),.param_updated_led(updated),.ov_x_start(first_x),.ov_x_end(last_x),
         .h_l_00(h[0]),.h_l_01(h[1]),.h_l_02(h[2]),.h_l_10(h[3]),.h_l_11(h[4]),.h_l_12(h[5]),
         .h_l_20(h[6]),.h_l_21(h[7]),.h_l_22(h[8]),.h_r_00(h[9]),.h_r_01(h[10]),.h_r_02(h[11]),
         .h_r_10(h[12]),.h_r_11(h[13]),.h_r_12(h[14]),.h_r_20(h[15]),.h_r_21(h[16]),.h_r_22(h[17]));

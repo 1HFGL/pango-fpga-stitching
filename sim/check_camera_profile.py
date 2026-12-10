@@ -145,6 +145,18 @@ def main():
     if [index for index, _, _ in rows] != list(range(last+1)) or rows[-1][2] != 0x300802:
         raise ValueError('SCCB ROM indices/stream-on order')
     board = registers((line, word) for _, line, word in rows)
+    # The rest of the ISP is vendor-qualified. These intentional deviations
+    # implement the common WB gains and bypass SDE's chroma processing.
+    fixed_profile = {0x3406: 0x01, 0x3400: 0x06, 0x3401: 0x60,
+                     0x3402: 0x04, 0x3403: 0x00, 0x3404: 0x04,
+                     0x3405: 0x30, 0x5580: 0x04}
+    for address, expected in fixed_profile.items():
+        writes = board.get(address, [])
+        if [value for value, _ in writes] != [expected]:
+            raise ValueError(f'Unexpected fixed WB/SDE write at {address:04x}; expected {expected:02x}')
+    stream_on = [line for value, line in board[0x3008] if value == 2]
+    if stream_on != [rows[-1][1]] or board[0x3406][0][1] >= min(board[a][0][1] for a in range(0x3400, 0x3406)):
+        raise ValueError('Set manual mode and all six gain bytes in standby before stream-on')
     mes, vga, daughter, ref_source = load_reference_tables(args.vendor_dir, args.require_archives, args.write_snapshot)
     tables = (board, mes, vga)
     if args.datasheet:
@@ -160,13 +172,13 @@ def main():
         if args.all or len(set(values)) > 1:
             cells = [','.join(f'{value:02x}@{line}' for value,line in seq) or '-' for seq in writes]
             print(f'{address:04x}', *cells, 'PDF '+','.join(map(str,pages.get(address, []))) if pages.get(address) else '')
-        if 0x5000 <= address <= 0x583d:
+        if 0x5000 <= address <= 0x583d and address not in fixed_profile:
             reference = values[2] if address == 0x5001 else values[1]
             if address == 0x503d and not writes[0]:
                 continue
             if values[0] != reference or (address != 0x5001 and values[0] != values[2]):
                 raise ValueError(f'ISP table mismatch at {address:04x}')
-    print(f'CAMERA PASS writes={len(rows)} addresses={len(board)} MES={len(mes)} dual-VGA={len(vga)} LENC=62 AWB=31 CMX=11 source={ref_source}')
+    print(f'CAMERA PASS writes={len(rows)} addresses={len(board)} MES={len(mes)} dual-VGA={len(vga)} LENC=62 AWB_TABLE=31 MANUAL_RGB=0660/0400/0430 SDE=04 CMX=11 source={ref_source}')
 
 
 if __name__ == '__main__':

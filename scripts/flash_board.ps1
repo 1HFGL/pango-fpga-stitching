@@ -143,11 +143,19 @@ if ($AllowRawSbit) {
 }
 
 $sbitInfo = Get-Item -LiteralPath $targetSbit
+$sramMask = $null
+if ($Mode -eq 'sram' -and $Verify) {
+    $sramMask = [IO.Path]::ChangeExtension($targetSbit, '.smsk')
+    if (!(Test-Path -LiteralPath $sramMask -PathType Leaf)) {
+        throw "SRAM readback requires the matching .smsk mask from the same build: $sramMask. For SRAM debugging omit -Verify. Flash verification (-Mode flash -Verify) does not require a SRAM mask."
+    }
+}
 Write-Host "Flash plan:"
 Write-Host "  Mode       : $Mode"
 Write-Host "  Provenance : $provenance"
 Write-Host "  Bitstream  : $targetSbit ($($sbitInfo.Length) bytes)"
 Write-Host "  SHA-256    : $expectedSha"
+if ($sramMask) { Write-Host "  SRAM mask  : $sramMask (staged beside image.sbit as image.smsk)" }
 Write-Host "  Tool       : $cfgShell"
 Write-Host "  JTAG Target: ${HostIp}:${Port} cable=$CableIndex device=$DeviceIndex"
 if ($CableFreq) { Write-Host "  Cable Freq : $CableFreq" }
@@ -232,6 +240,7 @@ try {
     $localSbit = Join-Path $workDir 'image.sbit'
     Copy-Item -LiteralPath $targetSbit -Destination $localSbit -Force
     if ((Get-FileSha256 $localSbit) -ne $expectedSha) { throw 'Staged ASCII copy SHA-256 mismatch' }
+    if ($sramMask) { Copy-Item -LiteralPath $sramMask -Destination (Join-Path $workDir 'image.smsk') -ErrorAction Stop }
     $tclPath = Join-Path $workDir 'program.tcl'
     [IO.File]::WriteAllText($tclPath, $tclText, [Text.Encoding]::ASCII)
 

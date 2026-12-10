@@ -53,8 +53,24 @@ def make_fixture(root):
         timing.extend([f"Minimum Pulse Width Summary({corner} Corner):", "clk 0.200 0.000 0 1", "=" * 10])
         pulse[corner] = dict(slack_ns=0.2, failing_endpoints=0, checked_endpoints=1)
     native = file(stage, gate.TIMING_REPORT, "\n".join(timing))
+    memory_name = "pds_prj/synthesize/apm_drm_lutram_utilization.log"
+    memory_rows = []
+    def memory(name, dimensions, primitive, count):
+        memory_rows.append(f"| core/{name} | {dimensions} | | | | |")
+        memory_rows.extend([f"| cell | {dimensions} | write | read | dual | {primitive} |"] * count)
+    for eye in ("l", "r"):
+        for bank in range(4):
+            for page in range(5):
+                memory(f"u_strip_cache_{eye}/bank[{bank}].page[{page}].ram", "1 K x 16", "GTP_DRM18K", 1)
+    for name in ("predecessor", "cell_energy", "cost", "cost_1", "seam", "upper"):
+        memory("u_dp_seam_finder/" + name, "16 K x 1", "GTP_DRM18K", 4 if name == "predecessor" else 1)
+    for eye in ("left", "right"):
+        for page in range(2):
+            memory(f"u_auto_calib/{eye}_thumbnail/thumb_page[{page}].ram", "2 K x 8", "GTP_DRM18K", 1)
+    memory_text = "\n".join(memory_rows)
     with ZipFile(out / "pds_reports.zip", "w") as z:
         z.write(native, gate.TIMING_REPORT)
+        z.writestr(memory_name, memory_text)
     route = gate.sha(db)
     physical_fixture(out, route)
     resets = {key: dict(checks=checks, sites=sites, corners={f"{corner}_{check}": 12 for corner in ("Slow", "Fast")
@@ -66,7 +82,8 @@ def make_fixture(root):
         archive.writestr("branches.json", json.dumps(dict(routed_sha256=route, passed=True, branches=lanes)))
         archive.writestr("native.log", "\n".join(f"WIRE {lane}\n  D of CLM_{lane}\n    RST_DQS of DQSL_{lane}" for lane in range(8)))
     gate.save(out / "summary.json", dict(routed_sha256=route, top=gate.TOP, design_status="All Constraints Met.",
-                                         corners=corners, minimum_pulse_width=pulse))
+                                         corners=corners, minimum_pulse_width=pulse,
+                                         video_ram_inference=gate.video_ram_inference(memory_text)))
     high = out / "highspeed_io"
     high.mkdir()
     gate.save(high / "summary.json", dict(routed_db_sha256=route, target=gate.TOP, profile="board",
@@ -80,13 +97,14 @@ def make_fixture(root):
         for port in gate.contracts("board", has_rgmii=False):
             for check in ("setup", "hold"):
                 for corner in ("slow", "fast"):
-                    writer.writerow([port, "rising", check, corner, "0.125"])
+                    slack = "5.000" if port.startswith("hdmi_") else "0.125"
+                    writer.writerow([port, "rising", check, corner, slack])
                     is_input = port.startswith("cam_")
                     start, end = (port + " (port)", "core/D") if is_input else ("core/Q", port + " (port)")
                     name = "paths/" + (port if is_input else "outputs") + ".rtr"
                     kind = "max" if check == "setup" else "min"
                     path_reports.setdefault(name, []).extend([f"Startpoint  : {start}", f"Endpoint : {end}",
-                        f"Path Type : {kind} ({corner} corner)", "Slack (MET) 0.125"])
+                        f"Path Type : {kind} ({corner} corner)", f"Slack (MET) {slack}"])
     with ZipFile(high / "pds_reports.zip", "w") as z:
         z.write(native, gate.TIMING_REPORT)
         for name, rows in path_reports.items():
@@ -107,6 +125,11 @@ def exercise(root):
     bound = gate.load(descriptor)
     gate.verify(out, repo, bound)
     print("accepted internally consistent synthetic two-corner fixture")
+    with ZipFile(out / "pds_reports.zip") as z:
+        memory_name = "pds_prj/synthesize/apm_drm_lutram_utilization.log"
+        memory = z.read(memory_name).decode()
+    bad_memory = memory.rsplit("GTP_DRM18K", 1)[0] + "GTP_RAM16X1 |"
+    rejected(lambda: gate.video_ram_inference(bad_memory), "one thumbnail page implemented in LUTs")
     for name in ("gray_summary.json", "gray_slow.csv", "gray_fast.csv", "phy_resets/summary.json", "ddr_routes.zip"):
         path = out / name
         original = path.read_bytes()
@@ -166,9 +189,21 @@ def exercise(root):
     io_csv.write_text(io_csv.read_text().replace("0.125", "9.999", 1))
     rejected(lambda: gate.record(out, repo, stage), "forged positive I/O slack vs native path")
     io_csv.write_text("\n".join(lines) + "\n")
+    archive = out / "highspeed_io/pds_reports.zip"
+    original_io = archive.read_bytes()
+    with ZipFile(archive) as z:
+        contents = {name: z.read(name) for name in z.namelist()}
+    with ZipFile(archive, "w") as z:
+        for name, data in contents.items():
+            z.writestr(name, data.replace(b"Slack (MET) 5.000", b"Slack (MET) 4.999") if name.startswith("paths/") else data)
+    io_csv.write_text(io_csv.read_text().replace("5.000", "4.999"))
+    rejected(lambda: gate.record(out, repo, stage), "HDMI native and CSV agree but 4.999 ns falls below 5 ns")
+    archive.write_bytes(original_io)
+    io_csv.write_text("\n".join(lines) + "\n")
     native.write_text(native.read_text().replace("clk clk 0.100", "clk clk -0.010", 1))
     with ZipFile(out / "pds_reports.zip", "w") as z:
         z.write(native, gate.TIMING_REPORT)
+        z.writestr(memory_name, memory)
     rejected(lambda: gate.record(out, repo, stage), "passing summary with failing native two-corner STA")
     print("PASS synthetic bitstream provenance and stale guard")
 

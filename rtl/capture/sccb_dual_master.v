@@ -179,7 +179,9 @@ module sccb_dual_master #(
                 8'd149: config_word=24'h548edd;
                 8'd150: config_word=24'h548fea;
                 8'd151: config_word=24'h54901d;
-                8'd152: config_word=24'h558006;
+                // Keep contrast; bypass saturation adjustment, hue and fixed U/V.
+                // 5583/5584 therefore cannot tint one chroma channel independently.
+                8'd152: config_word=24'h558004;
                 8'd153: config_word=24'h558340;
                 8'd154: config_word=24'h558410;
                 8'd155: config_word=24'h558910;
@@ -202,7 +204,8 @@ module sccb_dual_master #(
                 8'd171: config_word=24'h3a11ff;
                 8'd172: config_word=24'h3a1f00;
                 8'd173: config_word=24'h350300;
-                8'd174: config_word=24'h340600;
+                // Freeze both sensors' WB while still in standby.
+                8'd174: config_word=24'h340601;
                 8'd175: config_word=24'h3a0510;
                 8'd176: config_word=24'h501d40;
                 8'd177: config_word=24'h580023;
@@ -267,13 +270,21 @@ module sccb_dual_master #(
                 8'd236: config_word=24'h583b28;
                 8'd237: config_word=24'h583c42;
                 8'd238: config_word=24'h583dce;
+                // Shared manual WB starting point for the measured indoor rig.
+                // R=1.59375x, G=1x, B=1.046875x; 0x0400 is unity.
+                8'd239: config_word=24'h340006;
+                8'd240: config_word=24'h340160;
+                8'd241: config_word=24'h340204;
+                8'd242: config_word=24'h340300;
+                8'd243: config_word=24'h340404;
+                8'd244: config_word=24'h340530;
                 // Stream on is the last transaction for both sensors.
-                8'd239: config_word=24'h300802;
+                8'd245: config_word=24'h300802;
                 default: config_word=0;
             endcase
         end
     endfunction
-    localparam LAST=239;
+    localparam LAST=245;
     reg [7:0] index;
     reg [31:0] pause_count;
     reg launch,waiting;

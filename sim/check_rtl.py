@@ -155,6 +155,10 @@ def main():
     pds_files = [(ROOT/"pds_prj"/s).resolve() for s in re.findall(r'\(_file "(\.\./rtl/[^"]+\.v)"',project)]
     require(len(sources) == len(listed) == len(pds_files) and set(sources) == set(listed) == set(pds_files),
             "all RTL must appear exactly once in ModelSim and PDS")
+    sim_sources = re.findall(r'\(_file "(\.\./sim/[^"]+\.v)"', project)
+    require("../sim/tb_auto_calib.v" in sim_sources and
+            all((ROOT / "pds_prj" / entry).is_file() for entry in sim_sources) and
+            "tb_auto_calib.v" in manifest.splitlines(), "online calibration simulation sources")
     top = re.findall(r'\(_file "[^"]+" \+ "([^"]+)"', project)
     require(top == ["mes50hp_board_top"], "PDS board root")
     ip_files = [ROOT/"pds_prj"/s for s in re.findall(r'\(_ip_source_item "([^"]+)"',project)]

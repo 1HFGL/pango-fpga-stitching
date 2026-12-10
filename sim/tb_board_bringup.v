@@ -366,6 +366,7 @@ module audit_blind_zones(input wire start,output reg done=0);
     localparam integer MID_X=(BL+BR)/2;
     reg clk=0,rst_n=0,vs=0,de=0,pano=0,en_osd=0;
     reg [1:0] view_mode=`VIEW_PANO;
+    reg [1:0] cal_status=0;
     reg [11:0] x=0,y=0;
     reg [9:0] py=0;
     reg [7:0] luma=0;
@@ -376,7 +377,7 @@ module audit_blind_zones(input wire start,output reg done=0);
         #0.5 clk=~clk;
     end
     osd_overlay #(.PANO_W(PW_B),.PANO_H(PH_B)) dut(.clk_ctrl(clk),.rst_ctrl_n(rst_n),.clk_vout(clk),.rst_vout_n(rst_n),
-        .en_osd(en_osd),.view_mode(view_mode),.blend_mode(2'd0),.en_color_comp(1'b0),
+        .en_osd(en_osd),.view_mode(view_mode),.blend_mode(2'd0),.en_color_comp(1'b0),.auto_status_vout(cal_status),
         .eth_link_up(1'b0),.cam_fps_val(8'd0),.pair_fps_val(8'd0),.out_fps_val(8'd0),
         .cam_sync_line_err(8'd0),.cam_sync_ok(1'b0),.stat_luma_diff(8'd0),
         .blend_vsync(vs),.blend_hsync(1'b0),.blend_de(de),.blend_x(x),.blend_y(y),
@@ -402,18 +403,26 @@ module audit_blind_zones(input wire start,output reg done=0);
         input [7:0] letter;
         begin
             case(letter)
+                "A": badge_face=35'h3a31fc631;
                 "B": badge_face=35'h7a31f463e;
+                "C": badge_face=35'h3e108420f;
+                "F": badge_face=35'h7e10f4210;
+                "K": badge_face=35'h4654c5251;
                 "L": badge_face=35'h42108421f;
                 "I": badge_face=35'h38842108e;
                 "N": badge_face=35'h4739ace71;
                 "D": badge_face=35'h7a318c63e;
+                "O": badge_face=35'h3a318c62e;
                 "R": badge_face=35'h7a31f5251;
+                "U": badge_face=35'h46318c62e;
                 default: badge_face=0;
             endcase
         end
     endfunction
-    task check_badge;
+    task check_text;
         input [63:0] badge;
+        input integer cell0,y0;
+        input [23:0] background;
         integer cell_num,glyph_x,glyph_y;
         reg [34:0] face;
         reg [23:0] expected;
@@ -422,10 +431,10 @@ module audit_blind_zones(input wire start,output reg done=0);
             for(cell_num=0;cell_num<8;cell_num=cell_num+1) begin
                 face=badge_face(badge[(7-cell_num)*8+:8]);
                 for(glyph_y=0;glyph_y<16;glyph_y=glyph_y+1) begin
-                    y=16+glyph_y;
+                    y=y0+glyph_y;
                     for(glyph_x=0;glyph_x<8;glyph_x=glyph_x+1) begin
-                        x=(70+cell_num)*8+glyph_x;
-                        expected=24'h153148;
+                        x=(cell0+cell_num)*8+glyph_x;
+                        expected=background;
                         if(glyph_x>=1 && glyph_x<=5 && glyph_y<14)
                             if(face[(6-glyph_y/2)*5+5-glyph_x]) expected=24'hffffff;
                         @(negedge clk);
@@ -438,6 +447,14 @@ module audit_blind_zones(input wire start,output reg done=0);
             end
             de=0;
         end
+    endtask
+    task check_badge;
+        input [63:0] badge;
+        begin check_text(badge,70,16,24'h153148); end
+    endtask
+    task check_cal;
+        input [63:0] badge;
+        begin check_text(badge,60,528+16,24'h203948); end
     endtask
     task sweep;
         input [7:0] base;
@@ -479,6 +496,12 @@ module audit_blind_zones(input wire start,output reg done=0);
     integer frame;
     initial begin
         wait(start); repeat(4) @(negedge clk); rst_n=1;
+        blank(`VIEW_LEFT,0); check_cal("        ");
+        cal_status=1; check_cal("        "); blank(`VIEW_LEFT,0); check_cal("CAL RUN ");
+        cal_status=2; check_cal("CAL RUN "); blank(`VIEW_LEFT,0); check_cal("CAL OK  ");
+        cal_status=3; blank(`VIEW_PANO,0); check_cal("CAL FAIL");
+        cal_status=0; blank(`VIEW_PANO,0); check_cal("        ");
+        $display("CAL OSD idle/run/ok/fail, bottom-bar pixels and frame boundary PASS");
         blank(`VIEW_PANO,1); check_badge("        "); sweep(64,0,0);
         blank(`VIEW_PANO,1); check_badge("        "); sweep(64,0,0);
         blank(`VIEW_PANO,1); check_badge("        "); sweep(66,0,0);

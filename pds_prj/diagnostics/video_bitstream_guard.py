@@ -13,6 +13,7 @@ import tempfile
 from zipfile import ZipFile, BadZipFile
 
 from audit_io_timing import contracts
+from archive_pnr import video_ram_inference
 from audit_gray_paths import summarize as summarize_cdc
 from audit_ddr_routes import read_branches
 from pds_timing_paths import read_pds_text, timing_paths
@@ -21,6 +22,11 @@ TOP = "mes50hp_board_top"
 DEVICE = "PGL50H"
 BIT = TOP + ".sbit"
 TOOL = "2022.2-SP6.7.1"
+HDL_PASS_MARKERS = ("SKELETON_COMPILE_AND_ELAB_PASS", "tb_dvp_sync_mon PASS", "tb_warp_bilinear PASS",
+                    "tb_dp_color_blend PASS", "tb_eth_udp_tx PASS", "tb_full_system PASS",
+                    "tb_production_stress PASS", "tb_uart_calibration PASS", "tb_board_bringup PASS",
+                    "tb_flat_preset PASS", "tb_auto_calib PASS")
+HDL_BENCH_COUNT = len(HDL_PASS_MARKERS)
 PRODUCTION = Path("pds_prj/reports/board/ddr_routed/production")
 REPORTS = ("summary.json", "pds_reports.zip", "highspeed_io/summary.json",
            "highspeed_io/io_paths.csv", "highspeed_io/pds_reports.zip", "bitstream.log",
@@ -141,6 +147,9 @@ def check_reports(folder, routed):
 
     with ZipFile(folder / "pds_reports.zip") as z:
         raw = z.read(TIMING_REPORT)
+        memory_report = z.read("pds_prj/synthesize/apm_drm_lutram_utilization.log")
+        require(video_ram_inference(decode_native(memory_report)) == pn["video_ram_inference"],
+                "Archived inferred memories disagree with the native PDS report")
     timing = decode_native(raw)
     require(re.search(r"^\| Tool Version\s*:\s*.*" + version, timing, re.M) and
             re.search(r"^\| Design\s*:\s*mes50hp_board_top\s*$", timing, re.M) and
@@ -175,8 +184,9 @@ def check_reports(folder, routed):
         for row in csv.DictReader(stream):
             key = (row["port"], row["check"], row["corner"])
             slack = float(row["slack_ns"])
+            minimum = 5.0 if row["port"].startswith("hdmi_") else 0.0
             require(key not in actual and row["capture_edge"] == "rising" and math.isfinite(slack) and
-                    native.get(key) == slack >= 0,
+                    native.get(key) == slack >= minimum,
                     f"Repeated, invalid or failing I/O path {key}")
             actual.add(key)
     require(actual == expected == set(native) and io["physical_io_bits"] == 47 and
@@ -221,13 +231,15 @@ def verify_receipt(folder, rec, receipt):
             conf["build_inputs_sha256"] == rec["build_inputs_sha256"], "Receipt disagrees with guarded descriptor")
     hdl = conf["hdl_regression"]
     log = receipt.parent / "hdl-regression.log"
+    transcript = read_pds_text(log)
     m = re.fullmatch(
-        r"PASS 10 testbench\(es\) \[(FAST\(cold\)|FULL\(lossless\)), jobs=\d+\] in [\d.,]+s\. Temporary library and transcript removed\.",
+        rf"PASS {HDL_BENCH_COUNT} testbench\(es\) \[(FAST\(cold\)|FULL\(lossless\)), jobs=\d+\] in [\d.,]+s\. Temporary library and transcript removed\.",
         hdl["summary"],
     )
-    require(hdl["passed"] is True and hdl["no_cache"] is True and hdl["benches"] == 10 and
+    require(hdl["passed"] is True and hdl["no_cache"] is True and hdl["benches"] == HDL_BENCH_COUNT and
             hdl["build_inputs_sha256"] == rec["build_inputs_sha256"] and hdl["log_sha256"] == sha(log) and
-            m is not None and hdl["summary"] in read_pds_text(log).splitlines(),
+            m is not None and hdl["summary"] in transcript.splitlines() and
+            all(re.search(r"(?m)^(?:#\s*)?" + re.escape(marker) + r"\b", transcript) for marker in HDL_PASS_MARKERS),
             "Missing or stale HDL regression in receipt")
     if "mode" in hdl:
         require(hdl["mode"] == m.group(1), "HDL mode disagrees with regression summary")

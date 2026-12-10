@@ -24,6 +24,8 @@
                 (_file "../rtl/display/vout_timing_gen.v" (_format verilog) (_timespec "2026-11-21T18:59:18"))
                 (_file "../rtl/net/eth_udp_tx.v" (_format verilog) (_timespec "2026-11-21T20:08:57"))
                 (_file "../rtl/stitch/bilinear_interp.v" (_format verilog) (_timespec "2026-11-21T20:08:56"))
+                (_file "../rtl/stitch/auto_calib_geometry.v" (_format verilog) (_timespec "2026-11-21T20:28:13"))
+                (_file "../rtl/stitch/auto_calib_engine.v" (_format verilog) (_timespec "2026-11-21T20:28:13"))
                 (_file "../rtl/stitch/calib_param_reg.v" (_format verilog) (_timespec "2026-11-21T20:28:13"))
                 (_file "../rtl/stitch/strip_cache_4b.v" (_format verilog) (_timespec "2026-11-21T20:38:15"))
                 (_file "../rtl/stitch/warp_coord_gen.v" (_format verilog) (_timespec "2026-11-21T20:15:01"))
@@ -102,6 +104,10 @@
                     (_ip_source_item "ip/DDR3_50H/rtl/pll/ipsxb_ddrphy_pll_v1_0.v" (_timespec "2026-11-21T19:33:18"))
                 )
             )
+        )
+        (_widget wgt_simulation
+            (_input (_file "../sim/tb_auto_calib.v" (_format verilog)))
+            (_option target (_string "ModelSim Simulator"))
         )
         (_widget wgt_import_logic_con_file (_input
             (_file "constraints/mes50hp_timing_template.fdc" (_format fdc) (_timespec "2026-11-21T21:40:00"))

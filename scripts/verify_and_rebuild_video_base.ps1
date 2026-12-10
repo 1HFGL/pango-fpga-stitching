@@ -133,10 +133,11 @@ if cv2.__version__ != "4.13.0": raise SystemExit("loaded cv2 does not match lock
     Invoke-Logged 'hdl-regression' $shell $hdlArgs
     $hdlLog = Join-Path $run 'hdl-regression.log'
     $hdlModeTag = if ($FullHdl) { 'FULL(lossless)' } else { 'FAST(cold)' }
-    $hdlPattern = '^PASS 10 testbench\(es\) \[' + [regex]::Escape($hdlModeTag) + ', jobs=\d+\] in [\d.,]+s\. Temporary library and transcript removed\.$'
+    $hdlBenchCount = 11
+    $hdlPattern = '^PASS ' + $hdlBenchCount + ' testbench\(es\) \[' + [regex]::Escape($hdlModeTag) + ', jobs=\d+\] in [\d.,]+s\. Temporary library and transcript removed\.$'
     $hdlSummary = @(Select-String -LiteralPath $hdlLog -Pattern $hdlPattern)
     if ($hdlSummary.Count -ne 1 -or (Get-VideoFingerprint $Python $guard $repo).build_inputs_sha256 -ne $hdlInputs) {
-        throw "Missing cold 10-bench HDL PASS ($hdlModeTag) or inputs changed during simulation"
+        throw "Missing cold $hdlBenchCount-bench HDL PASS ($hdlModeTag) or inputs changed during simulation"
     }
     $pdsArgs = @('-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',$driver,'-Scope','board','-Python',$Python,'-EvidenceDir',$evidence)
     if ($PdsBin) { $pdsArgs += @('-PdsBin',$PdsBin) }
@@ -152,6 +153,7 @@ if cv2.__version__ != "4.13.0": raise SystemExit("loaded cv2 does not match lock
         @{ File='sim/check_cdc_paths.py'; Args=@() }
         @{ File='sim/check_camera_profile.py'; Args=@() }
         @{ File='sim/check_blend_reference.py'; Args=@() }
+        @{ File='sim/check_auto_calib_geometry.py'; Args=@() }
         @{ File='scripts/calib_stereo_h.py'; Args=@('--self-test') }
         @{ File='scripts/uart_push_params.py'; Args=@('--self-test') }
         @{ File='scripts/fixed_golden_model.py'; Args=@('--vectors','.') }
@@ -162,6 +164,8 @@ if cv2.__version__ != "4.13.0": raise SystemExit("loaded cv2 does not match lock
         @{ File='sim/check_capture_session.py'; Args=@() }
         @{ File='sim/check_acceptance_report.py'; Args=@() }
         @{ File='sim/check_report_entrypoints.py'; Args=@() }
+        @{ File='sim/check_flash_flow.py'; Args=@() }
+        @{ File='sim/check_release_flow.py'; Args=@() }
         @{ File='sim/check_udp_loopback.py'; Args=@() }
         @{ File='sim/check_host_loopback.py'; Args=@() }
         @{ File='sim/check_host_preview.py'; Args=@() }
@@ -224,6 +228,10 @@ if cv2.__version__ != "4.13.0": raise SystemExit("loaded cv2 does not match lock
     Invoke-Logged 'bitstream-status' $Python @('-B',$guard,'status','--repo',$repo,'--evidence',$evidence)
     $record = Get-Content -LiteralPath (Join-Path $evidence 'bitstream.json') -Raw -Encoding UTF8 | ConvertFrom-Json
     if ($hdlInputs -ne $record.build_inputs_sha256) { throw 'HDL and routed bitstream used different build inputs' }
+    $hdlHasher = [Security.Cryptography.SHA256]::Create()
+    $hdlStream = [IO.File]::OpenRead($hdlLog)
+    try { $hdlLogSha = [BitConverter]::ToString($hdlHasher.ComputeHash($hdlStream)).Replace('-', '').ToLowerInvariant() }
+    finally { $hdlStream.Dispose(); $hdlHasher.Dispose() }
     $confirmation = [ordered]@{
         status = 'READY_FOR_PROGRAMMING'
         board = 'MES50HP + MES-HDMI-BASE V1.1'
@@ -232,9 +240,9 @@ if cv2.__version__ != "4.13.0": raise SystemExit("loaded cv2 does not match lock
         pds_version = $record.pds_version
         rtl_sha256 = $record.rtl_sha256
         build_inputs_sha256 = $record.build_inputs_sha256
-        hdl_regression = [ordered]@{ passed = $true; no_cache = $true; benches = 10; mode = $hdlModeTag
+        hdl_regression = [ordered]@{ passed = $true; no_cache = $true; benches = $hdlBenchCount; mode = $hdlModeTag
             production_dimensions_verified = [bool]$FullHdl; summary = $hdlSummary[0].Line
-            build_inputs_sha256 = $hdlInputs; log_sha256 = (Get-FileHash -LiteralPath $hdlLog -Algorithm SHA256).Hash.ToLowerInvariant() }
+            build_inputs_sha256 = $hdlInputs; log_sha256 = $hdlLogSha }
         sbit_sha256 = $record.sbit_sha256
         sbit = Join-Path $evidence $record.file
         descriptor = Join-Path $evidence 'bitstream.json'
