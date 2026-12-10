@@ -1,33 +1,6 @@
-# MES-HDMI-BASE V1.1 视频底板复测和位流重建
+# MES-HDMI-BASE V1.1 视频底板复测与采集
 
-适用于 MES50HP V1.0 核心板、MES-HDMI-BASE V1.1 视频底板、双 OV5640。补丁以 `board/mes50hp@3671a5130bd1c9a926b09c59174291d7cbae2a93`（`v0.2.0-video-base`）为基线。HDMI 像素时钟球位为 F17。图像采集使用 HDMI-OUT 和 USB 采集卡，参数通过 J16.15/16 的 TTL 串口传输。板级引脚自检覆盖 149 个实际信号。
-
-## 在 Windows 仓库根目录复测
-
-请在该提交的干净工作树中应用补丁。如果已有本轮修复，从最后一条命令开始。
-
-```powershell
-git rev-parse HEAD
-git apply --check ..\video-base-3671a51.patch
-git apply ..\video-base-3671a51.patch
-.\scripts\verify_and_rebuild_video_base.ps1
-```
-
-可显式指定本机环境。替换成实际的两个程序路径。
-
-```powershell
-.\scripts\verify_and_rebuild_video_base.ps1 -Python .\.venv\Scripts\python.exe -PdsBin 'C:\Library\PDS_2022.2-SP6.7.1-ads\bin'
-```
-
-脚本先记录 Git 状态和已有位流状态，再核对 `scripts/requirements.txt` 中的四个精确版本（含 `opencv-python==4.13.0.92`），执行标定、缓存、UVC、验收导出、真实 UDP 回环和桌面自检，再调用板级 PDS 实现。默认运行冷启动 10 台快速回归 `FAST(cold)`；正式生产尺寸（640×480 / 1024×480 / 480 行 115200 波特率）签核可附加 `-FullHdl` 运行 `FULL(lossless)`。每次运行的新目录在 `pds_prj/reports/video_base_runs/`；可用 `-OutputRoot` 指定其他输出目录。各步骤的日志保存在该次运行目录。单独复跑 ModelSim 时可用 `.\sim\run_all_tests.ps1 -Test all -ModelSimBin 'C:\Library\modelsim\win64'`，需要可用的仿真器和许可。
-
-**本基线归档位流的状态为 `bitstream_stale=true (needs PDS 2022.2-SP6.7.1 rebuild)`。** 归档 SHA-256 为 `36117089950448C3249FBECA9DE843B0E6F20CD090B7F657FD19F8C514C58CF9`。当前 RTL 须使用 **PDS 2022.2-SP6.7.1** 重新综合、布局布线、生成位流。重建目录里的 `bitstream.json` 记录 RTL、完整实现输入、原始 STA 报告以及新位流的 SHA-256。慢角和快角的片内时序、脉宽以及 188 项外部 DVP/HDMI 检查通过后，该次运行才生成 `flash_confirmation.json`（`scripts/flash_board.ps1` 正式烧录入口强制校验该确认单，无确认单时拒绝访问 JTAG）。烧录前可再次核对；将下面的目录替换为本次构建的输出。
-
-```powershell
-python -B pds_prj/diagnostics/video_bitstream_guard.py status --evidence 'pds_prj/reports/video_base_runs/<本次运行>/pds'
-```
-
-确认单的 `physical_board_tested` 初始为 `false`。实际摄像头帧率、实体串口、真实场景接缝和采集至显示延迟由队友上板记录。正常全景输出的 DP 标志表示模式状态，逐行缝线要用对应 DEBUG 资料核实。
+当前 main 已包含视频底板。复测命令、原生工具版本和确认单状态见[本轮验收报告](online-calib/验收报告.md)。采集使用 HDMI-OUT 和 USB 采集卡，参数通过 J16.15/16 TTL 串口下发。
 
 ## 采集、标定和评分导出
 
