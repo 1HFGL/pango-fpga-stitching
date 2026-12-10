@@ -4,6 +4,7 @@ param(
     [string]$PdsBin = '',
     [string]$OutputRoot = '',
     [switch]$ReuseValid,
+    [switch]$FullHdl,
     [ValidateRange(0,24)][int]$PyJobs = 0,
     [ValidateRange(0,24)][int]$IoJobs = 0
 )
@@ -126,12 +127,16 @@ if cv2.__version__ != "4.13.0": raise SystemExit("loaded cv2 does not match lock
 
     $shell = (Get-Process -Id $PID).Path
     $hdlInputs = (Get-VideoFingerprint $Python $guard $repo).build_inputs_sha256
-    Invoke-Logged 'hdl-regression' $shell @('-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',
-        (Join-Path $repo 'sim/run_all_tests.ps1'),'-Fast','-NoCache','-Python',$Python)
+    $hdlArgs = @('-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',
+        (Join-Path $repo 'sim/run_all_tests.ps1'),'-NoCache','-Python',$Python)
+    if (!$FullHdl) { $hdlArgs += '-Fast' }
+    Invoke-Logged 'hdl-regression' $shell $hdlArgs
     $hdlLog = Join-Path $run 'hdl-regression.log'
-    $hdlSummary = @(Select-String -LiteralPath $hdlLog -Pattern '^PASS 10 testbench\(es\) \[FAST\(cold\), jobs=\d+\] in [\d.,]+s\. Temporary library and transcript removed\.$')
+    $hdlModeTag = if ($FullHdl) { 'FULL(lossless)' } else { 'FAST(cold)' }
+    $hdlPattern = '^PASS 10 testbench\(es\) \[' + [regex]::Escape($hdlModeTag) + ', jobs=\d+\] in [\d.,]+s\. Temporary library and transcript removed\.$'
+    $hdlSummary = @(Select-String -LiteralPath $hdlLog -Pattern $hdlPattern)
     if ($hdlSummary.Count -ne 1 -or (Get-VideoFingerprint $Python $guard $repo).build_inputs_sha256 -ne $hdlInputs) {
-        throw 'Missing cold 10-bench HDL PASS or inputs changed during simulation'
+        throw "Missing cold 10-bench HDL PASS ($hdlModeTag) or inputs changed during simulation"
     }
     $pdsArgs = @('-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',$driver,'-Scope','board','-Python',$Python,'-EvidenceDir',$evidence)
     if ($PdsBin) { $pdsArgs += @('-PdsBin',$PdsBin) }
@@ -227,7 +232,8 @@ if cv2.__version__ != "4.13.0": raise SystemExit("loaded cv2 does not match lock
         pds_version = $record.pds_version
         rtl_sha256 = $record.rtl_sha256
         build_inputs_sha256 = $record.build_inputs_sha256
-        hdl_regression = [ordered]@{ passed = $true; no_cache = $true; benches = 10; summary = $hdlSummary[0].Line
+        hdl_regression = [ordered]@{ passed = $true; no_cache = $true; benches = 10; mode = $hdlModeTag
+            production_dimensions_verified = [bool]$FullHdl; summary = $hdlSummary[0].Line
             build_inputs_sha256 = $hdlInputs; log_sha256 = (Get-FileHash -LiteralPath $hdlLog -Algorithm SHA256).Hash.ToLowerInvariant() }
         sbit_sha256 = $record.sbit_sha256
         sbit = Join-Path $evidence $record.file

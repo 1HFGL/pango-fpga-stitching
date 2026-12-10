@@ -77,10 +77,24 @@ function Get-GuardedTarget([string]$Directory, [string]$Receipt = '', [switch]$D
         }
     }
     $resolvedEvidence = (Resolve-Path -LiteralPath $Directory).Path
+    if (!$DevFast -and !$Receipt) {
+        foreach ($candidate in @(
+            (Join-Path (Split-Path -Parent $resolvedEvidence) 'flash_confirmation.json'),
+            (Join-Path $resolvedEvidence 'flash_confirmation.json')
+        )) {
+            if (Test-Path -LiteralPath $candidate -PathType Leaf) {
+                $Receipt = (Resolve-Path -LiteralPath $candidate).Path
+                break
+            }
+        }
+        if (!$Receipt) {
+            throw "Official programming requires a verified flash_confirmation.json receipt (HDL + PDS). Run scripts/verify_and_rebuild_video_base.ps1 or pass -Confirmation."
+        }
+    }
     $status = Invoke-GuardStatus $Python $guard $repo $resolvedEvidence $Receipt -DevFast:$DevFast -Json
     if ($status.ExitCode -ne 0) { throw "Bitstream guard rejected evidence: $($status.Output)" }
     $desc = $status.Output | ConvertFrom-Json
-    [pscustomobject]@{ Path = (Join-Path $resolvedEvidence $desc.file); Sha = $desc.sbit_sha256; Evidence = $resolvedEvidence }
+    [pscustomobject]@{ Path = (Join-Path $resolvedEvidence $desc.file); Sha = $desc.sbit_sha256; Evidence = $resolvedEvidence; Receipt = $Receipt }
 }
 
 if (($AllowDevFast -and $AllowRawSbit) -or (($AllowDevFast -or $AllowRawSbit) -and ($Confirmation -or $EvidenceDir -or $Mode -ne 'sram'))) {
@@ -113,20 +127,13 @@ if ($AllowRawSbit) {
         $provenance = "OFFICIAL(evidence=$($target.Evidence))"
     } else {
         $vbRoot = Join-Path $repo 'pds_prj/reports/video_base_runs'
-        $runs = Join-Path $repo 'pds_prj/reports/board/ddr_routed/runs'
         if (Test-Path -LiteralPath $vbRoot -PathType Container) {
             foreach ($receipt in (Get-ChildItem -LiteralPath $vbRoot -File -Recurse -Filter 'flash_confirmation.json' | Sort-Object LastWriteTime -Descending)) {
                 try { $target = Get-GuardedTarget '' $receipt.FullName; break }
                 catch { Write-Verbose "Skipping $($receipt.FullName): $_" }
             }
         }
-        if (!$target -and (Test-Path -LiteralPath $runs -PathType Container)) {
-            foreach ($run in (Get-ChildItem -LiteralPath $runs -Directory -Filter 'mes50hp_board_*' | Sort-Object LastWriteTime -Descending)) {
-                try { $target = Get-GuardedTarget $run.FullName; break }
-                catch { Write-Verbose "Skipping $($run.FullName): $_" }
-            }
-        }
-        if (!$target) { throw 'No fresh verified official bitstream. Run scripts/verify_and_rebuild_video_base.ps1.' }
+        if (!$target) { throw 'No fresh verified official bitstream with flash_confirmation.json. Run scripts/verify_and_rebuild_video_base.ps1.' }
         $provenance = "OFFICIAL(auto=$($target.Evidence))"
     }
     $targetSbit = (Get-Item -LiteralPath $target.Path).FullName

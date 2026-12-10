@@ -221,10 +221,18 @@ def verify_receipt(folder, rec, receipt):
             conf["build_inputs_sha256"] == rec["build_inputs_sha256"], "Receipt disagrees with guarded descriptor")
     hdl = conf["hdl_regression"]
     log = receipt.parent / "hdl-regression.log"
+    m = re.fullmatch(
+        r"PASS 10 testbench\(es\) \[(FAST\(cold\)|FULL\(lossless\)), jobs=\d+\] in [\d.,]+s\. Temporary library and transcript removed\.",
+        hdl["summary"],
+    )
     require(hdl["passed"] is True and hdl["no_cache"] is True and hdl["benches"] == 10 and
             hdl["build_inputs_sha256"] == rec["build_inputs_sha256"] and hdl["log_sha256"] == sha(log) and
-            re.fullmatch(r"PASS 10 testbench\(es\) \[FAST\(cold\), jobs=\d+\] in [\d.,]+s\. Temporary library and transcript removed\.", hdl["summary"]) and
-            hdl["summary"] in read_pds_text(log).splitlines(), "Missing or stale HDL regression in receipt")
+            m is not None and hdl["summary"] in read_pds_text(log).splitlines(),
+            "Missing or stale HDL regression in receipt")
+    if "mode" in hdl:
+        require(hdl["mode"] == m.group(1), "HDL mode disagrees with regression summary")
+    if hdl.get("production_dimensions_verified") is True:
+        require(m.group(1) == "FULL(lossless)", "Production dimensions require FULL(lossless) HDL regression")
 
 
 def record(folder, repo, stage):

@@ -78,14 +78,14 @@ mem_dq[6],M7,ddr3_dq[6],Timing-4086 | Timing-4087
 mem_dq[7],W1,ddr3_dq[7],Timing-4086 | Timing-4087
 mem_dq[8],P1,ddr3_dq[8],Timing-4086 | Timing-4087
 mem_dq[9],M2,ddr3_dq[9],Timing-4086 | Timing-4087
-mem_dqs[0],V2,ddr3_dqs_p[0],Timing-4086 | Timing-4087
-mem_dqs[1],N3,ddr3_dqs_p[1],Timing-4086 | Timing-4087
-mem_dqs[2],M6,ddr3_dqs_P[2],Timing-4086 | Timing-4087
-mem_dqs[3],E3,ddr3_dqs_P[3],Timing-4086 | Timing-4087
-mem_dqs_n[0],V1,ddr3_dqs_n[0],Timing-4086 | Timing-4087
-mem_dqs_n[1],N1,ddr3_dqs_n[1],Timing-4086 | Timing-4087
-mem_dqs_n[2],L6,ddr3_dqs_n[2],Timing-4086 | Timing-4087
-mem_dqs_n[3],E1,ddr3_dqs_n[3],Timing-4086 | Timing-4087
+mem_dqs[0],V2,ddr3_dqs_p[0],Timing-4087
+mem_dqs[1],N3,ddr3_dqs_p[1],Timing-4087
+mem_dqs[2],M6,ddr3_dqs_P[2],Timing-4087
+mem_dqs[3],E3,ddr3_dqs_P[3],Timing-4087
+mem_dqs_n[0],V1,ddr3_dqs_n[0],Timing-4087
+mem_dqs_n[1],N1,ddr3_dqs_n[1],Timing-4087
+mem_dqs_n[2],L6,ddr3_dqs_n[2],Timing-4087
+mem_dqs_n[3],E1,ddr3_dqs_n[3],Timing-4087
 mem_odt,G7,ddr3_odt,Timing-4087
 mem_ras_n,J7,ddr3_ras_n,Timing-4087
 mem_rst_n,C1,ddr3_reset_n,Timing-4087

@@ -16,12 +16,12 @@ git apply ..\video-base-3671a51.patch
 可显式指定本机环境。替换成实际的两个程序路径。
 
 ```powershell
-.\scripts\verify_and_rebuild_video_base.ps1 -Python .\.venv\Scripts\python.exe -PdsBin 'D:\PDS\PDS_2021.4-SP1.2\bin'
+.\scripts\verify_and_rebuild_video_base.ps1 -Python .\.venv\Scripts\python.exe -PdsBin 'C:\Library\PDS_2022.2-SP6.7.1-ads\bin'
 ```
 
-脚本先记录 Git 状态和已有位流状态，再核对 `scripts/requirements.txt` 中的四个精确版本（含 `opencv-python==4.13.0.92`），执行标定、缓存、UVC、验收导出、真实 UDP 回环和桌面自检，再调用板级 PDS 实现。每次运行的新目录在 `pds_prj/reports/video_base_runs/`；可用 `-OutputRoot` 指定其他输出目录。各步骤的日志保存在该次运行目录。单独复跑 ModelSim 时可用 `.\sim\run_all_tests.ps1 -Test all -ModelSimBin 'D:\Modelsim\win64'`，需要可用的仿真器和许可。
+脚本先记录 Git 状态和已有位流状态，再核对 `scripts/requirements.txt` 中的四个精确版本（含 `opencv-python==4.13.0.92`），执行标定、缓存、UVC、验收导出、真实 UDP 回环和桌面自检，再调用板级 PDS 实现。默认运行冷启动 10 台快速回归 `FAST(cold)`；正式生产尺寸（640×480 / 1024×480 / 480 行 115200 波特率）签核可附加 `-FullHdl` 运行 `FULL(lossless)`。每次运行的新目录在 `pds_prj/reports/video_base_runs/`；可用 `-OutputRoot` 指定其他输出目录。各步骤的日志保存在该次运行目录。单独复跑 ModelSim 时可用 `.\sim\run_all_tests.ps1 -Test all -ModelSimBin 'C:\Library\modelsim\win64'`，需要可用的仿真器和许可。
 
-**本基线归档位流的状态为 `bitstream_stale=true (needs PDS 2021.4-SP1.2 rebuild)`。** 归档 SHA-256 为 `36117089950448C3249FBECA9DE843B0E6F20CD090B7F657FD19F8C514C58CF9`。当前 RTL 须重新综合、布局布线、生成位流。重建目录里的 `bitstream.json` 记录 RTL、完整实现输入、原始 STA 报告以及新位流的 SHA-256。慢角和快角的片内时序、脉宽以及 188 项外部 DVP/HDMI 检查通过后，该次运行才生成 `flash_confirmation.json`。烧录前可再次核对；将下面的目录替换为本次构建的输出。
+**本基线归档位流的状态为 `bitstream_stale=true (needs PDS 2022.2-SP6.7.1 rebuild)`。** 归档 SHA-256 为 `36117089950448C3249FBECA9DE843B0E6F20CD090B7F657FD19F8C514C58CF9`。当前 RTL 须使用 **PDS 2022.2-SP6.7.1** 重新综合、布局布线、生成位流。重建目录里的 `bitstream.json` 记录 RTL、完整实现输入、原始 STA 报告以及新位流的 SHA-256。慢角和快角的片内时序、脉宽以及 188 项外部 DVP/HDMI 检查通过后，该次运行才生成 `flash_confirmation.json`（`scripts/flash_board.ps1` 正式烧录入口强制校验该确认单，无确认单时拒绝访问 JTAG）。烧录前可再次核对；将下面的目录替换为本次构建的输出。
 
 ```powershell
 python -B pds_prj/diagnostics/video_bitstream_guard.py status --evidence 'pds_prj/reports/video_base_runs/<本次运行>/pds'

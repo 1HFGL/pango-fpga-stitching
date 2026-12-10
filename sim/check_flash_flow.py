@@ -96,8 +96,8 @@ def exercise(root):
     flash("-Sbit", other, ok=False)
     print("PASS explicit and discovered receipts: canonical descriptor, SBIT, SHA and simulation binding")
 
-    plan0 = flash("-EvidenceDir", evidence, "-CableIndex", 0, "-DeviceIndex", 3, "-Verify")
-    plan1 = flash("-EvidenceDir", evidence, "-CableIndex", 1, "-DeviceIndex", 3, "-Verify")
+    plan0 = flash("-Confirmation", receipt, "-CableIndex", 0, "-DeviceIndex", 3, "-Verify")
+    plan1 = flash("-Confirmation", receipt, "-CableIndex", 1, "-DeviceIndex", 3, "-Verify")
     assert "cfg_set_cable_property -index 0 -freq 1MHz" in plan0 and "cfg_set_cable_property -index 1 -freq 1MHz" in plan1
     assert "cfg_read_device_property -mode 0 -device_index 3" in plan1 and "cfg_program -device_index 3" in plan1
     fpga = "The ID value is: 0x10521899"
@@ -106,9 +106,9 @@ def exercise(root):
     for wrong in ("", "0x00511899", fpga + " 0x00511899"):
         tcl_plan(plan1, wrong, "", False)
     tcl_plan(plan1, fpga, "", False, cable_ok=False)
-    flash("-Mode", "flash", "-EvidenceDir", evidence, ok=False, marker="fitted")
+    flash("-Mode", "flash", "-Confirmation", receipt, ok=False, marker="fitted")
     for part, alias, jedec in (("GD25Q128E", "GD25Q128C", "0xC84018"), ("W25Q256JV", "W25Q256", "0xEF4019")):
-        plan = flash("-EvidenceDir", evidence, "-Mode", "flash", "-FlashDevice", part, "-Verify")
+        plan = flash("-Confirmation", receipt, "-Mode", "flash", "-FlashDevice", part, "-Verify")
         assert f"-device_name {alias} " in plan
         tcl_plan(plan, fpga, f"{alias} {jedec}", True)
         for wrong in ("N25Q256", "", "0xffffff", alias + " 0xffffff", f"Flash id is {jedec}, not supported"):
@@ -165,7 +165,29 @@ foreach($mode in 'sram','flash') {
     stale = file(runs, "mes50hp_board_stale/bitstream.json", "{}")
     os.utime(stale.parent, (good.stat().st_mtime + 60,)*2)
     receipt.unlink()
-    flash(marker="mes50hp_board_valid")
+    # P1 regression: valid PDS evidence WITHOUT flash_confirmation.json must be rejected on ALL official entrypoints.
+    flash(ok=False, marker="No fresh verified")
+    flash("-EvidenceDir", good, ok=False, marker="flash_confirmation.json")
+    flash("-Sbit", good / gate.BIT, ok=False, marker="flash_confirmation.json")
+    flash("-Mode", "flash", "-FlashDevice", "GD25Q128E", "-EvidenceDir", good, ok=False, marker="flash_confirmation.json")
+    # P2 regression: Chinese venv path under PowerShell 5.1 CP936 + PYTHONUTF8=1 resolves cleanly via ASCII probe.
+    cjk_root = root / "紫光测试"
+    cjk_root.mkdir(parents=True, exist_ok=True)
+    subprocess.run(["cmd.exe", "/d", "/c", "mklink", "/J", str(cjk_root / "Scripts"), str(Path(sys.executable).parent)],
+                   check=True, capture_output=True)
+    cjk_probe = '''$ErrorActionPreference='Stop'
+. $env:GUARD_PS1
+$p = Resolve-RepoPython '' $env:CJK_REPO
+if ($p -notlike '*Scripts*python.exe') { throw "bad resolved python: $p" }
+Write-Host 'CJK_PYTHON_OK'
+'''
+    try:
+        run([*PS, "-Command", cjk_probe], root,
+            dict(env, GUARD_PS1=str(repo / "scripts/video_guard.ps1"), CJK_REPO=str(root / "empty_repo"),
+                 VIRTUAL_ENV=str(cjk_root), PYTHONUTF8="1"),
+            marker="CJK_PYTHON_OK")
+    finally:
+        subprocess.run(["cmd.exe", "/d", "/c", "rmdir", str(cjk_root / "Scripts")], capture_output=True)
     dest = root / "copy [verified]"
     driver = repo / "pds_prj/run_implementation.ps1"
     run([*PS, "-File", driver, "-Scope", "board", "-ReuseValid", "-EvidenceDir", dest,
@@ -180,7 +202,7 @@ foreach($mode in 'sram','flash') {
     for tail in ([], ["-Action", "status"]):
         result = subprocess.run(["cmd.exe", "/d", "/c", "dev_fast_flow.bat", *tail], cwd=sub, input=b"\r\n", capture_output=True)
         assert result.returncode == 37, result
-    print("PASS stale candidate stderr fallback, literal child copy/recheck, cmd menu and argument exit 37, ASCII CRLF")
+    print("PASS missing-receipt rejection, CJK venv PS5.1 probe, literal copy/recheck, cmd menu exit 37, ASCII CRLF")
 
 
 if __name__ == "__main__":

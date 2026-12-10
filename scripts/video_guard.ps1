@@ -17,8 +17,8 @@ function Resolve-RepoPython([string]$Requested, [string]$RepoRoot) {
         $command = Get-Command $candidate -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
         if (!$command) { continue }
         try {
-            $probe = & $command.Source -B -c 'import sys; print(sys.executable)' 2>$null
-            if ($LASTEXITCODE -eq 0 -and $probe -and (Test-Path -LiteralPath "$probe" -PathType Leaf)) { return $command.Source }
+            $probe = & $command.Source -B -c 'print(chr(79)+chr(75))' 2>$null
+            if ($LASTEXITCODE -eq 0 -and (($probe -join "`n").Trim() -eq 'OK') -and (Test-Path -LiteralPath $command.Source -PathType Leaf)) { return $command.Source }
         } catch { continue }
     }
     throw "No working Python executable found. Specify -Python (requested: $Requested)."

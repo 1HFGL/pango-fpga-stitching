@@ -1,9 +1,26 @@
 {
-    "timing_met":  true,
-    "routed_sha256":  "042788AC5601A8F5A8CBEF3131D8E181056DB88ECB1BA2C2141347381B2633EB",
-    "sbit_sha256":  "36117089950448C3249FBECA9DE843B0E6F20CD090B7F657FD19F8C514C58CF9",
-    "bytes":  2101696,
-    "file":  "mes50hp_board_top.sbit",
-    "bitstream_stale":  true,
-    "stale_reason":  "needs PDS 2021.4-SP1.2 rebuild"
+  "timing_met": true,
+  "routed_sha256": "FECBBBC1196A7FF165A76CD0A8B832FD801506DBE7F999338C94737E9B0D99DC",
+  "sbit_sha256": "E9D312B9D4B531972DE502577283EC3F36F9789F53038941DCFCC43FC260DBA6",
+  "bytes": 2101696,
+  "file": "mes50hp_board_top.sbit",
+  "rtl_sha256": "132ae8022bf13d76fc02b6df52e82341651feb611323b62bce8a79eed5e97749",
+  "build_inputs_sha256": "e6b6eca36cca9f63dd26df1476eab5489857822d66bee8bad8362411e70f0e4f",
+  "bitstream_stale": false,
+  "pds_version": "2022.2-SP6.7.1",
+  "top": "mes50hp_board_top",
+  "device": "PGL50H",
+  "report_sha256": {
+    "summary.json": "0bace5a86215681313c3f251063112236e05447593733d1eb5e57c1c1bd18730",
+    "pds_reports.zip": "d97ecaef7cc670a409d249511ffaf8a91c0e8760110a3927e57b0575c1b476d2",
+    "highspeed_io/summary.json": "a95c59bd6f7394ac7e5e61a0455e7d1e20ad57f37af1ebd6ad8fc0aee10f6e00",
+    "highspeed_io/io_paths.csv": "1bff7f24ee6936a9793d9e555f647f2edfc61ac5c8ee0bba311041e9f0d760f3",
+    "highspeed_io/pds_reports.zip": "245e6c7bdf57160a85e0667463e1db41c1374e9e3efafdc7aff26f90ccd31b2c",
+    "bitstream.log": "aa1e38255c4e66abebaae903e53b265dee5ce20f9f7b1b51716ecac43aa69d16",
+    "gray_summary.json": "ce20d6408587c1cd1289d8763e9be61c119508942575773677b765c17cbeb1e3",
+    "gray_slow.csv": "605a5b6e29c1277d2a216e2ea4e24564c9ae8f855784c774e5b1a61f3fb05361",
+    "gray_fast.csv": "a9f9e68e52445067b5a39e8376e169705c526a618f9d28aafe5b8a40d9e8e713",
+    "phy_resets/summary.json": "3824b7dbb9ec6f186e29debb6cef4b48d97e6079612d043c89eff0703636e555",
+    "ddr_routes.zip": "3abaa59a223925b6ff51ddbbe762044b1b9aaf21df2a3c5e11de48789cbc8983"
+  }
 }

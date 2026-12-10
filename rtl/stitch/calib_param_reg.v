@@ -133,6 +133,7 @@ module calib_param_reg #(
     reg [27:0] staging [0:19],live [0:19];
     reg ack,previous_ack,dropping,rollback_pending;
     reg prev_preset_toggle,preset_pending;
+    reg staging_dirty,uart_poisoned;
     reg [1:0] ack_sync;
     reg [23:0] indicator;
     assign param_updated_led=|indicator;
@@ -183,6 +184,7 @@ module calib_param_reg #(
     always @(posedge clk_vout or negedge rst_vout_n) begin
         if(!rst_vout_n) begin
             ack<=0; prev_preset_toggle<=0; preset_pending<=0; preset_idx<=0;
+            staging_dirty<=0; uart_poisoned<=0;
             for(j=0;j<20;j=j+1) begin
                 staging[j]<=boot_word(j); live[j]<=boot_word(j);
             end
@@ -194,13 +196,22 @@ module calib_param_reg #(
                     live[j]<=preset_word(j,preset_sc,preset_dx);
                 end
                 preset_pending<=1'b0; ack<=!ack;
+                if (staging_dirty) uart_poisoned<=1'b1;
+                staging_dirty<=1'b0;
             end else if(pop) begin
                 if(head[32:28]==COMMIT) begin
-                    for(j=0;j<20;j=j+1) live[j]<=staging[j];
-                    ack<=!ack;
+                    if (!uart_poisoned) begin
+                        for(j=0;j<20;j=j+1) live[j]<=staging[j];
+                        ack<=!ack;
+                    end
+                    staging_dirty<=1'b0; uart_poisoned<=1'b0;
                 end else if(head[32:28]==ABORT) begin
                     for(j=0;j<20;j=j+1) staging[j]<=live[j];
-                end else staging[head[32:28]]<=head[27:0];
+                    staging_dirty<=1'b0; uart_poisoned<=1'b0;
+                end else if (!uart_poisoned) begin
+                    staging[head[32:28]]<=head[27:0];
+                    staging_dirty<=1'b1;
+                end
             end
             if (FLAT_PRESET!=0 && preset_toggle!=prev_preset_toggle) begin
                 preset_idx<=preset_idx+2'd1; preset_pending<=1;

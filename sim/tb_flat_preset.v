@@ -117,12 +117,13 @@ module tb_flat_preset;
         reg [27:0] expected_word;
         begin
             for(index=0;index<20;index=index+1) begin
-                if(preset<0) expected_word=28'h1234000+index;
+                if(preset==-1) expected_word=28'h1234000+index;
+                else if(preset==-2) expected_word=28'h3456000+index;
                 else case(index)
-                    0,4,9,13: expected_word=preset==1 ? 28'ha8c0 : 28'ha4c0;
+                    0,4,9,13: expected_word=preset==1 ? 28'ha8c0 : (preset==2 ? 28'ha4c0 : 28'hb2c0);
                     5: expected_word=28'h0180000;
                     8,17: expected_word=28'h0010000;
-                    11: expected_word=preset==1 ? 28'hfdc0000 : 28'hfec0000;
+                    11: expected_word=preset==1 ? 28'hfdc0000 : (preset==2 ? 28'hfec0000 : 28'hfb40000);
                     14: expected_word=28'h0100000;
                     18: expected_word=384;
                     19: expected_word=639;
@@ -161,7 +162,37 @@ module tb_flat_preset;
         join
         command(255,0,0); repeat(12) @(negedge dut.core.clk_vout);
         boundary; check_banks(2);
+        // P1 regression: KEY7 pressed in inter-packet gap mid-UART transaction must never commit a mixed matrix.
+        for(word_idx=0;word_idx<10;word_idx=word_idx+1)
+            command(word_idx<9 ? word_idx : word_idx+7,28'h2345000+word_idx,0);
+        wait(dut.core.u_calib_param_reg.empty);
+        repeat(6) @(negedge dut.core.clk_vout);
+        if(dut.core.u_calib_param_reg.staging_dirty!==1'b1) begin
+            $display("tb_flat_preset FAIL expected dirty staging mid-transaction"); $finish;
+        end
+        press_options(4'b1000);
+        if(dut.core.u_calib_param_reg.preset_pending!==1'b1) begin
+            $display("tb_flat_preset FAIL physical KEY7 mid-transaction"); $finish;
+        end
+        boundary; check_banks(3);
+        if(dut.core.u_calib_param_reg.uart_poisoned!==1'b1) begin
+            $display("tb_flat_preset FAIL expected poisoned UART transaction after KEY7 preemption"); $finish;
+        end
+        for(word_idx=10;word_idx<20;word_idx=word_idx+1)
+            command(word_idx<18 ? word_idx+7 : word_idx+14,28'h2345000+word_idx,0);
+        command(255,0,0);
+        wait(!dut.core.u_calib_param_reg.empty && dut.core.u_calib_param_reg.head[32:28]==20);
+        boundary; check_banks(3);
+        if(dut.core.u_calib_param_reg.uart_poisoned!==1'b0) begin
+            $display("tb_flat_preset FAIL poison flag did not clear on discarded COMMIT"); $finish;
+        end
+        // Subsequent complete UART transaction after poisoned discard must commit cleanly across all 20 words.
+        for(word_idx=0;word_idx<20;word_idx=word_idx+1)
+            command(word_idx<9 ? word_idx : word_idx<18 ? word_idx+7 : word_idx+14,28'h3456000+word_idx,0);
+        command(255,0,0);
+        wait(!dut.core.u_calib_param_reg.empty && dut.core.u_calib_param_reg.head[32:28]==20);
+        boundary; check_banks(-2);
         release dut.core.u_calib_param_reg.scan_frame_sof;
-        $display("tb_flat_preset PASS full banks, physical KEY7, concurrent COMMIT/ABORT"); $finish;
+        $display("tb_flat_preset PASS full banks, physical KEY7, concurrent COMMIT/ABORT, mid-txn preemption"); $finish;
     end
 endmodule
