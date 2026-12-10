@@ -2,6 +2,7 @@
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from pathlib import Path
+from queue import Queue
 from types import SimpleNamespace
 from unittest.mock import patch
 import socket
@@ -28,7 +29,26 @@ def test_desktop():
     old=user.GetThreadDesktop(ct.windll.kernel32.GetCurrentThreadId())
     desk=user.CreateDesktopW('MES50HP-'+uuid4().hex,None,None,0,0x01ff,None)
     if not desk:
-        raise ct.WinError(ct.get_last_error())
+        error = ct.get_last_error()
+        if error != 5:  # ERROR_ACCESS_DENIED
+            raise ct.WinError(error)
+        # Some Windows accounts can create normal application windows but
+        # cannot create a second desktop. Still draw and inspect real windows.
+        import cv2
+        real_show = cv2.imshow
+        positioned = set()
+
+        def show_offscreen(name, image):
+            if name not in positioned:
+                cv2.namedWindow(name, cv2.WINDOW_AUTOSIZE)
+                cv2.moveWindow(name, -30000, -30000)
+                positioned.add(name)
+            return real_show(name, image)
+
+        print('Private Win32 desktop unavailable; using actual HighGUI windows offscreen.')
+        with patch.object(cv2, 'imshow', new=show_offscreen):
+            yield
+        return
     try:
         if not user.SetThreadDesktop(desk):
             raise ct.WinError(ct.get_last_error())
@@ -47,18 +67,17 @@ def exercise():
     sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'scripts'))
     from pc_host_terminal import preview
 
-    ready=threading.Event()
+    bound_port=Queue(maxsize=1)
     seen=set()
     expected=np.zeros((480,1024,3),np.uint8)
     expected[:,512:,0]=24  # RGB565 0x0003; FPGA gray difference across seam is 6.
     def send():
-        if not ready.wait(8):
-            raise TimeoutError('Preview did not enter its socket loop')
+        port = bound_port.get(timeout=8)
         with socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as tx:
             for row in range(480):
                 for half in (1,0):
                     header=struct.pack('>4H',0xaa55,42,row|(half<<15),512)
-                    tx.sendto(header+struct.pack('>H',3*half)*512,('127.0.0.1',6102))
+                    tx.sendto(header+struct.pack('>H',3*half)*512,('127.0.0.1',port))
                 if row%8==0:
                     time.sleep(.002)
 
@@ -76,16 +95,15 @@ def exercise():
 
     def key(delay):
         real_key(delay)
-        ready.set()
         if 'Seam' in seen:
             return ord('q')
         return ord('z') if seen else 255
 
-    args=SimpleNamespace(frame_step=2,stats_only=False,bind='127.0.0.1',seconds=8,seam=512,port=None,params=None)
+    args=SimpleNamespace(frame_step=2,stats_only=False,bind='127.0.0.1',udp_port=0,seconds=8,seam=512,port=None,params=None)
     with ThreadPoolExecutor(max_workers=1) as runner:
         sending=runner.submit(send)
         with patch.object(cv2,'imshow',side_effect=observe), patch.object(cv2,'waitKey',side_effect=key):
-            preview(args)
+            preview(args, on_listening=bound_port.put)
         sending.result()
     if seen!={'Panorama | blind-zone motion','Seam'}:
         raise ValueError(f'Missing preview or seam window: {seen}')
@@ -110,7 +128,7 @@ def exercise_cockpit():
     left_565 = rgb565(left_frame[:, :, ::-1])
     right_565 = rgb565(right_frame[:, :, ::-1])
 
-    ready = threading.Event()
+    bound_port = Queue(maxsize=1)
     got_left = threading.Event()
     got_right = threading.Event()
     seen_hud = False
@@ -118,22 +136,21 @@ def exercise_cockpit():
     seam_views = []
     stage = 0
 
-    def send_frame(sock, fid, pix565):
+    def send_frame(sock, port, fid, pix565):
         for row in range(480):
             for half in (1, 0):
                 header = struct.pack('>4H', 0xaa55, fid, row | (half << 15), 512)
-                sock.sendto(header + pix565[row, 512 * half:512 * (half + 1)].astype('>u2').tobytes(), ('127.0.0.1', 6102))
+                sock.sendto(header + pix565[row, 512 * half:512 * (half + 1)].astype('>u2').tobytes(), ('127.0.0.1', port))
             if row % 8 == 0:
                 time.sleep(.002)
 
     def send():
-        if not ready.wait(8):
-            raise TimeoutError('Cockpit preview did not enter its socket loop')
+        port = bound_port.get(timeout=8)
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as tx:
-            send_frame(tx, 100, left_565)
+            send_frame(tx, port, 100, left_565)
             if not got_left.wait(6):
                 raise TimeoutError('Left capture key was not reached')
-            send_frame(tx, 102, right_565)
+            send_frame(tx, port, 102, right_565)
 
     real_show, real_key = cv2.imshow, cv2.waitKey
 
@@ -160,7 +177,6 @@ def exercise_cockpit():
     def key(delay):
         nonlocal stage
         real_key(delay)
-        ready.set()
         if stage == 0 and seen_hud:
             stage = 1
             return ord('1')
@@ -202,8 +218,8 @@ def exercise_cockpit():
 
     with tempfile.TemporaryDirectory(prefix='cockpit_preview_') as tmp:
         out_json = Path(tmp) / 'live.json'
-        args = SimpleNamespace(frame_step=2, stats_only=False, bind='127.0.0.1', seconds=10,
-                               seam=512, port='COM9', params=str(out_json),
+        args = SimpleNamespace(frame_step=2, stats_only=False, bind='127.0.0.1', udp_port=0, seconds=10,
+                               seam=512, port='MOCK', params=str(out_json),
                                capture_dir=Path(tmp), cockpit=True, beep=False,
                                method='auto', clamp_dp_window=False, grid=(7, 5))
         with ThreadPoolExecutor(max_workers=1) as runner:
@@ -212,7 +228,7 @@ def exercise_cockpit():
                  patch.object(cv2, 'waitKey', side_effect=key), \
                  patch.object(host, 'detect_blind_motion', side_effect=spy_detect), \
                  patch.object(host, 'push', return_value=b'') as mocked_push:
-                host.preview(args)
+                host.preview(args, on_listening=bound_port.put)
             sending.result()
         if not seen_hud or not seen_watch:
             raise ValueError(f'Missing cockpit HUD ({seen_hud}) or stopwatch ({seen_watch})')

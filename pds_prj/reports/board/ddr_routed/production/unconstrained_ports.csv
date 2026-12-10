@@ -5,21 +5,20 @@ cam_l_sda,Y13,CAM1_SDA / pin 4 / EX_IO_11P,Timing-4086 | Timing-4087
 cam_r_rst_n,AB4,CAM2_REST / pin 35 / EX_IO_1N,Timing-4087
 cam_r_scl,V9,CAM2_SCL / pin 23 / EX_IO_17N,Timing-4087
 cam_r_sda,T10,CAM2_SDA / pin 20 / EX_IO_14P,Timing-4086 | Timing-4087
-eth_rst_n,B20,RSTN,Timing-4087
-hdmi_i2c_scl,P17,HDMI_TX_SCL,Timing-4087
-hdmi_i2c_sda,P18,HDMI_TX_SDA,Timing-4086 | Timing-4087
-hdmi_rst_n,R17,HD_TX_RSTN,Timing-4087
-key_n[0],K18,KEY1,Timing-4086
-key_n[1],L15,KEY2,Timing-4086
-key_n[2],J17,KEY3,Timing-4086
-led[0],B2,LED1,Timing-4087
-led[1],A2,LED2,Timing-4087
-led[2],B3,LED3,Timing-4087
-led[3],A3,LED4,Timing-4087
-led[4],C5,LED5,Timing-4087
-led[5],A5,LED6,Timing-4087
-led[6],F7,LED7,Timing-4087
-led[7],F8,LED8,Timing-4087
+hdmi_i2c_scl,C19,HD_SCL1,Timing-4087
+hdmi_i2c_sda,A20,HD_SDA1,Timing-4086 | Timing-4087
+hdmi_rst_n,R17,HD_RST_OUT,Timing-4087
+key_n[0],B1,KEY1 / USER_BUTTON0,Timing-4086
+key_n[1],R9,KEY2 / USER_BUTTON1,Timing-4086
+key_n[2],R8,KEY3 / USER_BUTTON2,Timing-4086
+led[0],R3,LED1 / USER_LED0,Timing-4087
+led[1],M5,LED2 / USER_LED1,Timing-4087
+led[2],H1,LED3 / USER_LED2,Timing-4087
+led[3],H2,LED4 / USER_LED3,Timing-4087
+led[4],K6,LED5 / USER_LED4,Timing-4087
+led[5],K5,LED6 / USER_LED5,Timing-4087
+led[6],G4,LED7 / USER_LED6,Timing-4087
+led[7],H4,LED8 / USER_LED7,Timing-4087
 mem_a[0],N6,ddr3_addr[0],Timing-4087
 mem_a[10],P8,ddr3_addr[10],Timing-4087
 mem_a[11],T4,ddr3_addr[11],Timing-4087
@@ -79,22 +78,22 @@ mem_dq[6],M7,ddr3_dq[6],Timing-4086 | Timing-4087
 mem_dq[7],W1,ddr3_dq[7],Timing-4086 | Timing-4087
 mem_dq[8],P1,ddr3_dq[8],Timing-4086 | Timing-4087
 mem_dq[9],M2,ddr3_dq[9],Timing-4086 | Timing-4087
-mem_dqs[0],V2,ddr3_dqs_p[0],Timing-4086 | Timing-4087
-mem_dqs[1],N3,ddr3_dqs_p[1],Timing-4086 | Timing-4087
-mem_dqs[2],M6,ddr3_dqs_P[2],Timing-4086 | Timing-4087
-mem_dqs[3],E3,ddr3_dqs_P[3],Timing-4086 | Timing-4087
-mem_dqs_n[0],V1,ddr3_dqs_n[0],Timing-4086 | Timing-4087
-mem_dqs_n[1],N1,ddr3_dqs_n[1],Timing-4086 | Timing-4087
-mem_dqs_n[2],L6,ddr3_dqs_n[2],Timing-4086 | Timing-4087
-mem_dqs_n[3],E1,ddr3_dqs_n[3],Timing-4086 | Timing-4087
+mem_dqs[0],V2,ddr3_dqs_p[0],Timing-4087
+mem_dqs[1],N3,ddr3_dqs_p[1],Timing-4087
+mem_dqs[2],M6,ddr3_dqs_P[2],Timing-4087
+mem_dqs[3],E3,ddr3_dqs_P[3],Timing-4087
+mem_dqs_n[0],V1,ddr3_dqs_n[0],Timing-4087
+mem_dqs_n[1],N1,ddr3_dqs_n[1],Timing-4087
+mem_dqs_n[2],L6,ddr3_dqs_n[2],Timing-4087
+mem_dqs_n[3],E1,ddr3_dqs_n[3],Timing-4087
 mem_odt,G7,ddr3_odt,Timing-4087
 mem_ras_n,J7,ddr3_ras_n,Timing-4087
 mem_rst_n,C1,ddr3_reset_n,Timing-4087
 mem_we_n,H6,ddr3_we_n,Timing-4087
-option_key_n[0],J16,KEY5,Timing-4086
-option_key_n[1],J19,KEY6,Timing-4086
-option_key_n[2],H20,KEY7,Timing-4086
-option_key_n[3],H17,KEY8,Timing-4086
-sys_rst_n,K16,KEY4,Timing-4086
-uart_rx,R8,UART0_RX,Timing-4086
-uart_tx,R9,UART0_TX,Timing-4087
+option_key_n[0],T7,KEY5 / USER_BUTTON4,Timing-4086
+option_key_n[1],W9,KEY6 / USER_BUTTON5,Timing-4086
+option_key_n[2],Y8,KEY7 / USER_BUTTON6,Timing-4086
+option_key_n[3],Y7,KEY8 / USER_BUTTON7,Timing-4086
+sys_rst_n,U6,KEY4 / USER_BUTTON3,Timing-4086
+uart_rx,Y12,UART0_RX / pin 15 / EX_IO_7N,Timing-4086
+uart_tx,W12,UART0_TX / pin 16 / EX_IO_7P,Timing-4087

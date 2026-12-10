@@ -1,16 +1,17 @@
-License checkout: fabric_shell
+License checkout: fabric_shell from C:\Library\PDS_2021.4-SP1.2-win64\new_pds_00e2698e2618.lic
 Compiling architecture definition.
+Analyzing project file 'C:/Users/YUAN/AppData/Local/Temp/mes50hp_board_e6185053723944269e10241c88566c3a/gray_slow/query.pds'.
 Executing : set_arch -family Logos -device PGL50H -speedgrade -6 -package FBG484
 Executing : set_arch -family Logos -device PGL50H -speedgrade -6 -package FBG484 successfully.
 
 
-Executing : gen_netlist -force_to_run -input_db_file C:/Users/YUAN/AppData/Local/Temp/mes50hp_board_bf4add6d24ea4055ae33c50903456e61/pds_prj/place_route/mes50hp_board_top_pnr.adf -process_corner slow
+Executing : gen_netlist -force_to_run -input_db_file C:/Users/YUAN/AppData/Local/Temp/mes50hp_board_e6185053723944269e10241c88566c3a/pds_prj/place_route/mes50hp_board_top_pnr.adf -process_corner slow
 
 
 Process "Generate Netlist" started.
-Current time: Tue Dec  1 11:32:40 2026
+Current time: Thu Dec 10 14:58:35 2026
 Compiling architecture definition.
-Analyzing project file 'C:/Users/YUAN/AppData/Local/Temp/mes50hp_board_bf4add6d24ea4055ae33c50903456e61/gray_slow/query.pds'.
+Analyzing project file 'C:/Users/YUAN/AppData/Local/Temp/mes50hp_board_e6185053723944269e10241c88566c3a/gray_slow/query.pds'.
 Compiling verification operator library.
 Compiling common defs.
 Compiling prim grid devices.
@@ -23,15 +24,24 @@ Start Generate Netlist.
 NOTE: The technology fpga was specified.
 NOTE: delay_model specified was generic_cmos.
 NOTE: Using the fpga syntax tables...
+W: CompilerLib-4027: (line number: 33536) Attribute  is not find.
+W: CompilerLib-4027: (line number: 33543) Attribute  is not find.
+W: CompilerLib-4027: (line number: 33564) Attribute  is not find.
+W: CompilerLib-4027: (line number: 33571) Attribute  is not find.
+W: CompilerLib-4027: (line number: 33630) Attribute  is not find.
+W: CompilerLib-4027: (line number: 33637) Attribute  is not find.
 Totals:
  Calls to malloc = 0
- Calls to calloc = 1345561
+ Calls to calloc = 5996716
 
 Generate Netlist is finished successfully.
-Action gen_netlist: Real time elapsed is 25.000 sec
-Action gen_netlist: CPU time elapsed is 21.984 sec
-Action gen_netlist: Process CPU time elapsed is 22.016 sec
-Current time: Tue Dec  1 11:33:05 2026
-Action gen_netlist: Peak memory pool usage is 1,382,035,456 bytes
+Action gen_netlist: Real time elapsed is 0h:0m:31s
+Action gen_netlist: CPU time elapsed is 0h:0m:25s
+Action gen_netlist: Process CPU time elapsed is 0h:0m:26s
+Current time: Thu Dec 10 14:59:06 2026
+Action gen_netlist: Peak memory pool usage is 1,542 MB
+Action from gen_netlist to gen_netlist: Total Real Time elapsed is 0h:0m:31s
+Action from gen_netlist to gen_netlist: Total CPU time elapsed is 0h:0m:25s
+Action from gen_netlist to gen_netlist: Total Process CPU Time elapsed is 0h:0m:26s
 Process "Generate Netlist" done.
-Executing : gen_netlist -force_to_run -input_db_file C:/Users/YUAN/AppData/Local/Temp/mes50hp_board_bf4add6d24ea4055ae33c50903456e61/pds_prj/place_route/mes50hp_board_top_pnr.adf -process_corner slow successfully.
+Executing : gen_netlist -force_to_run -input_db_file C:/Users/YUAN/AppData/Local/Temp/mes50hp_board_e6185053723944269e10241c88566c3a/pds_prj/place_route/mes50hp_board_top_pnr.adf -process_corner slow successfully.

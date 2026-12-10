@@ -4,6 +4,7 @@ import contextlib
 import io
 import json
 from pathlib import Path
+from queue import Queue
 import socket
 import struct
 import subprocess
@@ -42,11 +43,12 @@ def calibration(project, output):
         window = row_window(diagonal, width, 96, 64)
         assert window["required_source_rows"] == needed
         assert (window["exceeding_output_rows"] > 0) == (needed > 32)
-    left=test_chart(640,180,32)
+    scene=test_chart(1024,398,28)
+    left=scene[:,:640]
     cv2.imencode('.png',left)[1].tofile(output/'left.png')
     all_results={}
     for label,shear in [('identity',0.0),('tilt',0.09)]:
-        right=cv2.warpAffine(left,np.float64([[1,0,0],[shear,1,-320*shear]]),(640,480),
+        right=cv2.warpAffine(scene,np.float64([[1,0,-384],[shear,1,-512*shear]]),(640,480),
                              flags=cv2.INTER_LINEAR,borderMode=cv2.BORDER_REPLICATE)
         image=output/('right_'+label+'.png')
         cv2.imencode('.png',right)[1].tofile(image)
@@ -77,16 +79,16 @@ def preview_keys(output):
     pixels=((xx%32)<<11)|((yy%64)<<5)|((xx+yy)%32)
     expected=expand565(pixels).astype(np.uint8)[:,:,::-1]
     order=['Z','S','s','z','q']
-    actions=[]; windows=[]; has_frame=threading.Event(); start=threading.Event()
+    actions=[]; windows=[]; has_frame=threading.Event(); bound_port=Queue(maxsize=1)
     errors=[]
     def sender():
         try:
-            assert start.wait(4)
+            port = bound_port.get(timeout=4)
             with socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as sock:
                 for y in range(480):
                     for side in (1,0):
                         header=struct.pack('>4H',0xaa55,42,y|(side<<15),512)
-                        sock.sendto(header+pixels[y,512*side:512*(side+1)].astype('>u2').tobytes(),('127.0.0.1',6102))
+                        sock.sendto(header+pixels[y,512*side:512*(side+1)].astype('>u2').tobytes(),('127.0.0.1',port))
                     if y%8==0:time.sleep(.002)
         except Exception as exc:
             errors.append(exc)
@@ -96,19 +98,18 @@ def preview_keys(output):
             has_frame.set()
         windows.append([actions[-1] if actions else 'receive',name,list(img.shape)])
     def key(delay):
-        start.set()
         if not has_frame.is_set():return 255
         k=order[len(actions)]
         actions.append(k)
         return ord(k)
-    args=SimpleNamespace(frame_step=2,stats_only=False,bind='127.0.0.1',seconds=6,seam=512,port=None,params=None)
+    args=SimpleNamespace(frame_step=2,stats_only=False,bind='127.0.0.1',udp_port=0,seconds=6,seam=512,port=None,params=None)
     with tempfile.TemporaryDirectory(prefix='p5keys_') as folder, contextlib.chdir(folder):
         thread=threading.Thread(target=sender);thread.start()
         stream=io.StringIO()
         try:
             with patch.object(cv2,'destroyWindow'),patch.object(cv2,'imshow',side_effect=show),patch.object(cv2,'waitKey',side_effect=key), \
                  patch.object(cv2,'destroyAllWindows'),contextlib.redirect_stdout(stream):
-                preview(args)
+                preview(args, on_listening=bound_port.put)
         finally:thread.join(6)
         assert not errors and not thread.is_alive() and actions==order,(errors,actions,stream.getvalue())
         files=[str(p.relative_to(folder)) for p in Path(folder).rglob('*') if p.is_file()]

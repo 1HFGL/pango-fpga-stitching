@@ -36,17 +36,20 @@ def region2_route(placement, clocks, pll):
 def video_ram_inference(report):
     memories = {}
     current = None
-    for line in report.read_text(errors="replace").splitlines():
+    for line in report.splitlines():
         if not line.startswith("| "):
             current = None
             continue
         cols = [field.strip() for field in line.strip("|").split("|")]
         if cols[0].startswith("core/"):
             current = None
-            if re.fullmatch(r"core/u_strip_cache_[lr]/bank\[\d+\]\.page\[\d+\]\.ram|core/u_dp_seam_finder/\w+", cols[0]):
+            if re.fullmatch(r"core/u_strip_cache_[lr]/bank\[\d+\]\.page\[\d+\]\.ram|core/u_dp_seam_finder/\w+|"
+                            r"core/u_auto_calib/(left|right)_thumbnail/thumb_page\[[01]\]\.ram", cols[0]):
                 memory = cols[0]
                 if "/u_strip_cache_" in memory and cols[1].replace(" ", "") != "1Kx16":
                     raise ValueError(f"Unexpected logical strip RAM dimensions at {memory}")
+                if "/u_auto_calib/" in memory and cols[1].replace(" ", "") not in ("2Kx8", "2048x8"):
+                    raise ValueError(f"Unexpected thumbnail RAM dimensions at {memory}")
                 current = memories.setdefault(cols[0], {})
         elif current is not None:
             if len(cols) == 6 and cols[5].startswith("GTP_DRM"):
@@ -66,7 +69,15 @@ def video_ram_inference(report):
     dp = {name.rsplit("/", 1)[1]: counts for name, counts in memories.items() if "/u_dp_seam_finder/" in name}
     if dp.get("predecessor") != {"GTP_DRM18K": 4} or not all(dp.get(k) for k in ("cell_energy", "cost", "cost_1", "seam", "upper")):
         raise ValueError("Incomplete DP RAM inference in synthesis report")
-    return {"strip_drm18k_per_eye": strip_counts, "dp_primitives_per_memory": dp}
+    thumbs = {}
+    for eye in ("left", "right"):
+        for page in range(2):
+            name = f"core/u_auto_calib/{eye}_thumbnail/thumb_page[{page}].ram"
+            if memories.get(name) not in ({"GTP_DRM18K": 1}, {"GTP_DRM9K": 2}):
+                raise ValueError(f"Missing 2048 x 8 embedded DRM thumbnail page at {name}")
+            thumbs[name] = memories[name]
+    return {"strip_drm18k_per_eye": strip_counts, "dp_primitives_per_memory": dp,
+            "thumbnail_primitives_per_page": thumbs}
 
 
 def clock_performance(timing):
@@ -175,7 +186,7 @@ def archive(stage, dest):
     if clock_report.is_file():
         files.append(clock_report)
     memory_report, = (project / "synthesize").glob("*utilization.log")
-    data["video_ram_inference"] = video_ram_inference(memory_report)
+    data["video_ram_inference"] = video_ram_inference(memory_report.read_text(errors="replace"))
     files.append(memory_report)
     files.extend(sorted((project / "constraints").glob("*.fdc")))
     manifest = (project / "mes50hp_stitch.pds").read_text(encoding="utf-8-sig")

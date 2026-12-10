@@ -1,18 +1,8 @@
-# MES50HP package-pin budgets, ns. Clocks are defined in mes50hp_timing_template.fdc.
+# MES50HP core + MES-HDMI-BASE V1.1 package-pin budgets, ns. Clocks are in mes50hp_timing_template.fdc.
 # The populated PCB data-minus-clock skew is pending measurement.
 # MS7210 B/0, table 11.1 and figure 4: rising-edge SDR, TDS=0.879, TDH=0.220.
 set_output_delay -clock [get_clocks {hdmi_pclk}] -max 0.879 [get_ports {hdmi_rgb[*] hdmi_de hdmi_hsync hdmi_vsync}]
 set_output_delay -clock [get_clocks {hdmi_pclk}] -min -0.220 [get_ports {hdmi_rgb[*] hdmi_de hdmi_hsync hdmi_vsync}]
-
-# MES50HP bottom schematic sheet 3: U134 pin 16, PHY1_RXD1, R78 4.7k to 3V3.
-# RTL8211E-VB rev 1.6 tables 3 and 65: internal TXC delay 2 ns. MAC TskewT
-# is -0.5..+0.5 ns. PDS User Guide fig 6-34, Source Skew Dual:
-# min = before-edge skew = +0.5; max = half-period - after-edge skew = 3.5.
-# Both reference edges are at the FPGA TXC pin, before the PHY delay.
-set_output_delay -clock [get_clocks {rgmii_txc}] -max 3.500 [get_ports {eth_txd[*] eth_tx_ctl}]
-set_output_delay -clock [get_clocks {rgmii_txc}] -min 0.500 [get_ports {eth_txd[*] eth_tx_ctl}]
-set_output_delay -clock [get_clocks {rgmii_txc}] -clock_fall -max -add_delay 3.500 [get_ports {eth_txd[*] eth_tx_ctl}]
-set_output_delay -clock [get_clocks {rgmii_txc}] -clock_fall -min -add_delay 0.500 [get_ports {eth_txd[*] eth_tx_ctl}]
 
 # OV5640 0x4740[5]=1: data launch on falling PCLK, FPGA captures on rising PCLK.
 # The sensor specification lacks min/max tCO for D, HREF and VSYNC. After measuring

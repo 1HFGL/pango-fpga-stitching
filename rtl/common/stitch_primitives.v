@@ -106,11 +106,11 @@ module stitch_afifo #(parameter WIDTH=64,AW=9)(
     stitch_reset w_rst(wc,both_rst_n,wr_sync_n);
     stitch_reset r_rst(rc,both_rst_n,rr_sync_n);
     reg [WIDTH-1:0] ram [0:(1<<AW)-1];
-    reg [AW:0] wp,rp,wg,rg,ws1,ws2,rs1,rs2;
+    reg [AW:0] wp,rp,rp1,wg,rg,rg1,ws1,ws2,rs1,rs2;
     wire [AW:0] wn=wp+(push && !full);
     wire step=pop && !empty;
-    wire [AW:0] rp1=rp+1'b1;
-    wire [AW:0] rg1=rp1^(rp1>>1);
+    wire [AW:0] rp2=rp1+1'b1;
+    wire [AW:0] rg2=rp2^(rp2>>1);
     wire [AW:0] rn=step ? rp1 : rp;
     assign full=!wr_sync_n || (wg=={~rs2[AW:AW-1],rs2[AW-2:0]});
     reg head_valid;
@@ -130,8 +130,11 @@ module stitch_afifo #(parameter WIDTH=64,AW=9)(
         if (!wr_sync_n) begin {wp,wg,rs1,rs2}<=0; end
         else begin wp<=wn; wg<=wn^(wn>>1); rs1<=rg; rs2<=rs1; end
     always @(posedge rc or negedge rr_sync_n)
-        if (!rr_sync_n) begin {rp,rg,ws1,ws2}<=0; end
-        else begin rp<=rn; rg<=step ? rg1 : rg; ws1<=wg; ws2<=ws1; end
+        if (!rr_sync_n) begin {rp,rg,ws1,ws2}<=0; rp1<={{AW{1'b0}},1'b1}; rg1<={{AW{1'b0}},1'b1}; end
+        else begin
+            ws1<=wg; ws2<=ws1;
+            if(step) begin rp<=rp1; rg<=rg1; rp1<=rp2; rg1<=rg2; end
+        end
 endmodule
 
 module stitch_sccb_writer #(parameter CLK_FREQ=50000000)(

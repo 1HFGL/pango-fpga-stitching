@@ -16,6 +16,7 @@ module osd_overlay #(
     input  wire [1:0]  view_mode,
     input  wire [1:0]  blend_mode,
     input  wire        en_color_comp,
+    input  wire [1:0]  auto_status_vout,
     input  wire        eth_link_up,
 
     input  wire [7:0]  cam_fps_val,
@@ -120,13 +121,16 @@ module osd_overlay #(
     end
     reg [7:0] fps,pair_fps,cap_fps,delta,lines;
     reg healthy,link;
+    reg [1:0] cal_status;
     always @(posedge clk_vout or negedge rst_vout_n) begin
         if(!rst_vout_n) begin
             {fps,pair_fps,cap_fps,delta,lines,healthy,link,request,ack_video,seen_ack,vs_d}<=0;
+            cal_status<=0;
         end else begin
             vs_d<=blend_vsync; ack_video<={ack_video[0],ack};
             if(blend_vsync && !vs_d && request==ack_video[1]) request<=!request;
             if(blend_vsync) begin
+                cal_status<=auto_status_vout;
                 delta<=stat_luma_diff; link<=eth_link_up;
                 if(ack_video[1]!=seen_ack) begin
                     {fps,pair_fps,cap_fps,lines,healthy}<=mailbox; seen_ack<=ack_video[1];
@@ -201,16 +205,16 @@ module osd_overlay #(
     wire alert_l=hold_l!=0,alert_r=hold_r!=0;
     wire alert_blink=blink_cnt[2];
     wire frame_blank=blend_vsync && !vs_d;
-    wire [3:0] bank_l=compare_busy ? cell_idx : {cell_row,cell_col_l};
-    wire [3:0] bank_r=compare_busy ? cell_idx : {cell_row,cell_col_r};
-    wire [SUM_BITS-1:0] sum_l=curr_l[bank_l],sum_r=curr_r[bank_r];
-    wire [7:0] sig_l=signature(sum_l),sig_r=signature(sum_r);
+    wire [3:0] bank_l={cell_row,cell_col_l};
+    wire [3:0] bank_r={cell_row,cell_col_r};
+    wire [SUM_BITS-1:0] cmp_sum_l=curr_l[cell_idx],cmp_sum_r=curr_r[cell_idx];
+    wire [7:0] sig_l=signature(cmp_sum_l),sig_r=signature(cmp_sum_r);
     wire [7:0] old_l=prev_sig_l[cell_idx],old_r=prev_sig_r[cell_idx];
     wire rising_l=sig_l>=old_l,rising_r=sig_r>=old_r;
     wire [7:0] abs_l=(rising_l ? sig_l : old_l)-(rising_l ? old_l : sig_l);
     wire [7:0] abs_r=(rising_r ? sig_r : old_r)-(rising_r ? old_r : sig_r);
     wire [11:0] next_sad_l=sad_l+abs_l,next_sad_r=sad_r+abs_r;
-    wire [SUM_BITS-1:0] pixel_sum_l=sum_l+y8,pixel_sum_r=sum_r+y8;
+    wire [SUM_BITS-1:0] pixel_sum_l=curr_l[bank_l]+y8,pixel_sum_r=curr_r[bank_r]+y8;
 
     genvar slot;
     generate for(slot=0;slot<16;slot=slot+1) begin : blind_cells
@@ -350,6 +354,21 @@ module osd_overlay #(
                 52: symbol="T";
                 53: symbol="H";
                 55: symbol="0"+link;
+                // First unused bottom-bar cells after ETH. Status is a
+                // frame snapshot even when panorama guides are disabled.
+                60: if(cal_status!=0) symbol="C";
+                61: if(cal_status!=0) symbol="A";
+                62: if(cal_status!=0) symbol="L";
+                64: case(cal_status)
+                    1: symbol="R"; 2: symbol="O"; 3: symbol="F"; default: symbol=" ";
+                endcase
+                65: case(cal_status)
+                    1: symbol="U"; 2: symbol="K"; 3: symbol="A"; default: symbol=" ";
+                endcase
+                66: case(cal_status)
+                    1: symbol="N"; 3: symbol="I"; default: symbol=" ";
+                endcase
+                67: if(cal_status==3) symbol="L";
                 default: symbol=" ";
             endcase
         end

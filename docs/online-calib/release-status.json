@@ -1,0 +1,46 @@
+{
+  "status": "BLOCKED_BEFORE_NATIVE_SIGNOFF",
+  "target": "MES50HP V1.0 + MES-HDMI-BASE V1.1",
+  "baseline": "ee13ec9e70fc5506fdf65563675f34d79bfe4cf0",
+  "implementation_tree": "a097c96055a14e185173fce4d8c62541b5058eaa",
+  "date": "2026-12-10",
+  "physical_board_tested": false,
+  "bitstream_stale": true,
+  "pds_version_requested": "2022.2-SP6.7.1",
+  "windows_launch_error": 623,
+  "modelsim_full_passed": false,
+  "pds_build_completed": false,
+  "new_sbit_sha256": null,
+  "flash_confirmation_path": null,
+  "new_routed_resources": null,
+  "new_timing_margins_ns": null,
+  "offline_python_passed": 25,
+  "offline_python_total": 25,
+  "rtl_sha256": "f17a73a8322ace15144dd57bc0169f207115512d72d779c4f8dd497cddbebf9a",
+  "build_inputs_sha256": "1f5096874ddea9f4147fa4d652e809e2646c743165f04c60d95df64713d9e929",
+  "rtl_test": {
+    "simulator": "Icarus WASM",
+    "latest_full_tb_auto_calib_pass_recorded": false,
+    "fine_frame_count": 38,
+    "expected_dx_px": 132,
+    "expected_dy_px": 10,
+    "estimated_dx_px": 132,
+    "estimated_dy_px": 10,
+    "expected_right_tilt_q16": 640,
+    "estimated_right_tilt_q16": 556,
+    "mean_abs_diff_before": 36,
+    "mean_abs_diff_after": 11,
+    "seam_range_inclusive": [
+      384,
+      639
+    ]
+  },
+  "geometric_model": {
+    "full_raster_cases": 46,
+    "worst_source_rows": 19,
+    "default_preset_source_rows": 9,
+    "cache_rows": 32,
+    "delivery_misses_in_valid_cases": 0
+  },
+  "historical_video_sbit_sha256": "e9d312b9d4b531972de502577283ec3f36f9789f53038941dcfcc43fc260dba6"
+}

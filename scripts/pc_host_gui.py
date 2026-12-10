@@ -28,14 +28,19 @@ SCRIPT_DIR = Path(__file__).resolve().parent
 if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
+if __name__ == "__main__" and sys.platform == "win32":
+    # Avoid the OpenCL driver cold start on a time-limited calibration request.
+    os.environ.setdefault("OPENCV_OPENCL_RUNTIME", "disabled")
 import cv2
 import numpy as np
 from PIL import Image, ImageDraw, ImageTk
 
-from calib_stereo_h import row_window, test_chart, textured_scene
+from hdmi_capture import CaptureViewport, capture_device_info, normalize_hdmi_capture_frame, open_capture_device
+from acceptance_io import write_frame_report
+from calib_stereo_h import test_chart, textured_scene
 from fixed_golden_model import expand565, luma8, rgb565
 import pc_host_terminal as host
-from uart_push_params import push as uart_push
+from uart_push_params import mapping_safety, push as uart_push
 
 
 # Optical-instrument dark palette
@@ -171,77 +176,13 @@ CAPTURE_CROP_CHOICES = [
 ]
 
 
-def normalize_hdmi_capture_frame(raw_bgr, crop_mode="hdmi_band"):
-    """Normalize USB HDMI capture-card / UVC camera frames into 1024x480 BGR.
-
-    FPGA MS7210 HDMI outputs 1024x600: top OSD bar y=0..47, active panorama / single-eye
-    band y=48..527 (1024x480), bottom OSD bar y=528..599 (matching stitch_params.vh).
-    """
-    if raw_bgr is None or getattr(raw_bgr, "size", 0) == 0:
-        raise ValueError("Empty capture frame")
-    if raw_bgr.ndim == 2:
-        bgr = cv2.cvtColor(raw_bgr, cv2.COLOR_GRAY2BGR)
-    elif raw_bgr.shape[2] == 4:
-        bgr = cv2.cvtColor(raw_bgr, cv2.COLOR_BGRA2BGR)
-    else:
-        bgr = raw_bgr
-    h, w = bgr.shape[:2]
-    if (h, w) == (480, 1024):
-        return bgr.copy()
-    if crop_mode == "hdmi_band":
-        if (h, w) == (600, 1024):
-            return bgr[48:528, 0:1024].copy()
-        interp = cv2.INTER_AREA if (w > 1024 or h > 600) else cv2.INTER_LINEAR
-        scaled = cv2.resize(bgr, (1024, 600), interpolation=interp)
-        return scaled[48:528, 0:1024].copy()
-    interp = cv2.INTER_AREA if (w > 1024 or h > 480) else cv2.INTER_LINEAR
-    return cv2.resize(bgr, (1024, 480), interpolation=interp)
-
-
-def open_capture_device(device_index):
-    """Open local UVC / USB HDMI capture card with low-latency 1024x600@60 hint."""
-    idx = int(device_index)
-    backends = [cv2.CAP_DSHOW, cv2.CAP_ANY] if sys.platform == "win32" else [cv2.CAP_ANY]
-    for backend in backends:
-        cap = cv2.VideoCapture(idx, backend)
-        if cap is not None and cap.isOpened():
-            try:
-                cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
-                cap.set(cv2.CAP_PROP_FRAME_WIDTH, 1024)
-                cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 600)
-                cap.set(cv2.CAP_PROP_FPS, 60)
-            except Exception:
-                pass
-            return cap
-        if cap is not None:
-            cap.release()
-    return None
-
-
 def inspect_params_file(path):
-    """Load calibration.json and evaluate legacy 32-row span + exact strip_cache_4b safety."""
+    """Inspect the calibration using the same geometry checks as serial dispatch."""
     p = Path(path)
     if not p.is_file():
         raise FileNotFoundError(f"找不到标定文件: {p}")
     data = json.loads(p.read_text(encoding="utf-8"))
-    cam = data.get("camera")
-    pano = data.get("panorama")
-    cam_w = int(cam[0]) if isinstance(cam, (list, tuple)) and len(cam) >= 2 else int(data.get("camera_width", 640))
-    cam_h = int(cam[1]) if isinstance(cam, (list, tuple)) and len(cam) >= 2 else int(data.get("camera_height", 480))
-    pano_w = int(pano[0]) if isinstance(pano, (list, tuple)) and len(pano) >= 1 else int(data.get("panorama_width", 1024))
-    h_l = data.get("h_l") or data.get("h_left")
-    h_r = data.get("h_r") or data.get("h_right")
-    left_win = row_window(h_l, cam_w, cam_h, pano_w) if h_l is not None else None
-    right_win = row_window(h_r, cam_w, cam_h, pano_w) if h_r is not None else None
-    req_rows = max(
-        left_win["required_source_rows"] if left_win else 0,
-        right_win["required_source_rows"] if right_win else 0,
-    )
-    cache_safe = bool((left_win["cache_safe"] if left_win else True) and
-                      (right_win["cache_safe"] if right_win else True))
-    miss_px = (left_win["cache_miss_pixels"] if left_win else 0) + (
-        right_win["cache_miss_pixels"] if right_win else 0
-    )
+    safety = mapping_safety(data)
     err_val = data.get("row_error_max_px") if "row_error_max_px" in data else data.get("max_row_error_px")
     return {
         "path": str(p),
@@ -251,10 +192,7 @@ def inspect_params_file(path):
         "max_row_error_px": err_val,
         "ov_x_start": data.get("ov_x_start"),
         "ov_x_end": data.get("ov_x_end"),
-        "required_source_rows": req_rows,
-        "cache_safe": cache_safe,
-        "cache_miss_pixels": miss_px,
-        "safe_for_uart": bool(req_rows <= 32 and cache_safe),
+        **safety,
     }
 
 
@@ -393,10 +331,12 @@ class HostSession:
     def __init__(self, bind="0.0.0.0", udp_port=6102, frame_step=2, com_port="",
                  params_path="", capture_dir=".", clamp_dp_window=False,
                  calib_method="auto", calib_grid=None,
-                 source_mode="capture", capture_index=0, capture_crop_mode="hdmi_band"):
+                 source_mode="capture", capture_index=0, capture_crop_mode="hdmi_band",
+                 capture_fourcc="YUY2", capture_viewport="auto", capture_fps=60, capture_min_fps=None):
         self._lock = threading.Lock()
         self.bind = bind
         self.udp_port = int(udp_port)
+        self._udp_bind_port = self.udp_port
         self.frame_step = int(frame_step)
         self.com_port = com_port or ""
         self.params_path = params_path or ""
@@ -405,6 +345,11 @@ class HostSession:
         self.calib_method = calib_method
         self.calib_grid = tuple(calib_grid) if calib_grid is not None else None
         self.source_mode = source_mode if source_mode in ("capture", "udp") else "capture"
+        self.capture_fourcc = capture_fourcc
+        self.capture_viewport = capture_viewport
+        self.capture_fps = capture_fps
+        self.capture_min_fps = capture_min_fps
+        self._frame_metadata = {}
         self.capture_index = int(capture_index)
         self.capture_crop_mode = capture_crop_mode if capture_crop_mode in ("hdmi_band", "full_frame") else "hdmi_band"
 
@@ -459,8 +404,22 @@ class HostSession:
             self._events.appendleft(entry)
             self._event_seq += 1
 
-    def _process_frame(self, bgr, fid, now):
+    def _reset_live_frame(self):
+        """Reset the published sample under _lock when attaching a different source."""
+        self._current_bgr = self._current_id = None
+        self._frame_metadata = {}
+        self._frame_seq += 1
+        self._previous_gray = None
+        self._boxes = []
+        self._left_hold = self._right_hold = 0
+        self._fps_ema = 0.0
+        self._last_frame_ts = None
+        self._fps_history.clear()
+
+    def _process_frame(self, bgr, fid, now, metadata=None, stop=None):
         with self._lock:
+            if stop is not None and stop.is_set():
+                return
             frozen = self.frozen
             blind_on = self.blind_enabled
             beep_on = self.beep_enabled
@@ -472,21 +431,26 @@ class HostSession:
         else:
             boxes, left_hit, right_hit = [], False, False
 
-        if not frozen:
-            if beep_on and (left_hit or right_hit) and now - self._last_beep_ts >= 1.0:
-                host.trigger_beep()
-                self._last_beep_ts = now
-            with self._lock:
+        beep = False
+        with self._lock:
+            # A driver can finish decoding after the operator switched devices.
+            if stop is not None and stop.is_set():
+                return
+            if not frozen:
+                beep = beep_on and (left_hit or right_hit) and now - self._last_beep_ts >= 1.0
+                if beep:
+                    self._last_beep_ts = now
+                self._frame_metadata = dict(metadata or {"input": "udp-demo" if self._demo and self._demo.running else "udp"})
+                self._frame_metadata.update(frame_id=fid, capture_fps=self._fps_ema or None)
                 self._current_bgr = bgr
                 self._current_id = fid
                 self._boxes = boxes
                 self._left_hold = 15 if left_hit else max(0, self._left_hold - 1)
                 self._right_hold = 15 if right_hit else max(0, self._right_hold - 1)
-                self._previous_gray = gray
                 self._frame_seq += 1
-        else:
-            with self._lock:
-                self._previous_gray = gray
+            self._previous_gray = gray
+        if beep:
+            host.trigger_beep()
 
     def start_capture(self, device_index=None, crop_mode=None, frame_source=None):
         with self._lock:
@@ -497,43 +461,46 @@ class HostSession:
             self.source_mode = "capture"
             idx = self.capture_index
         self.stop_all_sources()
+        stop = threading.Event()
         with self._lock:
+            self._cap_stop.set()
+            self._cap_stop = stop
             self._cap_frames = 0
             self._cap_dropped = 0
             self._cap_raw_size = None
-            self._previous_gray = None
-            self._boxes = []
-            self._left_hold = self._right_hold = 0
-            self._fps_ema = 0.0
-            self._last_frame_ts = None
-            self._fps_history.clear()
-            self._cap_stop.clear()
+            self._reset_live_frame()
 
         started = threading.Event()
         err_holder = []
 
         def _worker():
             cap = None
+            device_info = {}
             using_custom = frame_source is not None
             try:
+                viewport = CaptureViewport(self.capture_viewport)
                 if using_custom:
                     cap = frame_source
                 else:
-                    cap = open_capture_device(idx)
+                    cap = open_capture_device(idx, fourcc=self.capture_fourcc, fps=self.capture_fps,
+                                              min_fps=self.capture_min_fps, log=self._log)
                     if cap is None:
                         err_holder.append(f"无法打开采集卡/摄像头设备 #{idx}，请检查 USB 采集卡连接或切换设备编号。")
-                        with self._lock:
-                            self._capturing = False
-                        started.set()
                         return
+                if stop.is_set():
+                    return
+                if not using_custom:
+                    device_info = capture_device_info(cap)
                 with self._lock:
+                    if stop.is_set():
+                        return
                     self._capturing = True
                     self._last_source = "capture"
                 started.set()
                 last_hist_ts = time.monotonic()
                 fid = 0
 
-                while not self._cap_stop.is_set():
+                while not stop.is_set():
                     try:
                         ret, raw = cap() if callable(cap) else cap.read()
                     except Exception:
@@ -541,21 +508,28 @@ class HostSession:
                     now = time.monotonic()
                     if not ret or raw is None or getattr(raw, "size", 0) == 0:
                         with self._lock:
+                            if stop.is_set():
+                                return
                             self._cap_dropped += 1
                             if self._last_frame_ts and (now - self._last_frame_ts) > 1.0:
                                 self._fps_ema = 0.0
                             if now - last_hist_ts >= 0.4:
                                 self._fps_history.append(round(self._fps_ema, 1))
                                 last_hist_ts = now
-                        self._cap_stop.wait(0.015)
+                        stop.wait(0.015)
                         continue
 
                     with self._lock:
+                        if stop.is_set():
+                            return
                         cmode = self.capture_crop_mode
                         self._cap_raw_size = (int(raw.shape[1]), int(raw.shape[0]))
-                    bgr = normalize_hdmi_capture_frame(raw, crop_mode=cmode)
+                    bgr = normalize_hdmi_capture_frame(raw, crop_mode=cmode, viewport=viewport)
+                    metadata = {"input": "injected" if using_custom else "uvc", "device": device_info, **viewport.metadata}
                     fid = (fid + 1) & 0xFFFF
                     with self._lock:
+                        if stop.is_set():
+                            return
                         self._cap_frames += 1
                         if self._last_frame_ts is not None and now > self._last_frame_ts:
                             inst = 1.0 / (now - self._last_frame_ts)
@@ -564,7 +538,11 @@ class HostSession:
                         if now - last_hist_ts >= 0.35:
                             self._fps_history.append(round(self._fps_ema, 1))
                             last_hist_ts = now
-                    self._process_frame(bgr, fid, now)
+                    self._process_frame(bgr, fid, now, metadata, stop)
+            except Exception as exc:
+                err_holder.append(str(exc))
+                if not stop.is_set():
+                    self._log(f"HDMI 采集失败 {exc}", "error")
             finally:
                 if cap is not None and not callable(cap) and hasattr(cap, "release"):
                     try:
@@ -572,11 +550,23 @@ class HostSession:
                     except Exception:
                         pass
                 with self._lock:
-                    self._capturing = False
+                    if self._cap_stop is stop:
+                        self._capturing = False
+                started.set()
 
-        self._cap_thread = threading.Thread(target=_worker, name="HdmiCaptureReceiver", daemon=True)
-        self._cap_thread.start()
-        started.wait(timeout=4.0)
+        with self._lock:
+            if stop.is_set():
+                return False, "采集启动已取消。"
+            self._cap_thread = threading.Thread(target=_worker, name="HdmiCaptureReceiver", daemon=True)
+            self._cap_thread.start()
+        if not started.wait(timeout=4.0):
+            with self._lock:
+                stop.set()
+                if self._cap_stop is stop:
+                    self._capturing = False
+            return False, "打开 HDMI 采集卡超时。"
+        if stop.is_set():
+            return False, "采集启动已取消。"
         if err_holder:
             self._log(err_holder[0], "error")
             return False, err_holder[0]
@@ -585,64 +575,60 @@ class HostSession:
         return True, f"Capture #{idx} started ({self.capture_crop_mode})"
 
     def stop_capture(self):
-        self._cap_stop.set()
-        if self._cap_thread is not None:
-            self._cap_thread.join(timeout=2.5)
-            self._cap_thread = None
         with self._lock:
+            self._cap_stop.set()
+            worker = self._cap_thread
+            self._cap_thread = None
             self._capturing = False
+        if worker is not None:
+            worker.join(timeout=2.5)
 
     def stop_all_sources(self):
         self.stop_capture()
         self.stop_listening()
 
     def start_listening(self, bind=None, frame_step=None, udp_port=None):
+        self.stop_all_sources()
+        if self._rx_thread is not None:
+            return False, "Previous UDP receiver is still stopping"
         with self._lock:
+            self._reset_live_frame()
             if bind is not None:
                 self.bind = bind.strip() or "0.0.0.0"
             if frame_step is not None and int(frame_step) in (1, 2):
                 self.frame_step = int(frame_step)
             if udp_port is not None:
-                self.udp_port = int(udp_port)
-        self.stop_all_sources()
+                self._udp_bind_port = int(udp_port)
+        # Bind the receiving socket itself. The OS retains ownership of an
+        # ephemeral port from this point through shutdown, including startup.
+        sock = None
+        try:
+            sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+            if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
+                sock.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 4 << 20)
+            sock.bind((self.bind, self._udp_bind_port))
+            sock.settimeout(0.05)
+        except (OSError, OverflowError) as exc:
+            if sock is not None:
+                sock.close()
+            self._log(f"UDP bind {self.bind}:{self._udp_bind_port}: {exc}", "error")
+            return False, str(exc)
         with self._lock:
+            self.udp_port = sock.getsockname()[1]
             self._rx = host.FrameReceiver(frame_step=self.frame_step, assemble=True)
             self._last_fid = None
             self._last_disc = 0
-            self._previous_gray = None
-            self._boxes = []
-            self._left_hold = self._right_hold = 0
-            self._fps_ema = 0.0
-            self._last_frame_ts = None
-            self._fps_history.clear()
             self._rx_stop.clear()
-
-        started = threading.Event()
-        err_holder = []
+            self._listening = True
+            self._last_source = "udp"
 
         def _worker():
-            palette = _get_palette()
-            try:
-                sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-                sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-                sock.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 4 << 20)
-                sock.bind((self.bind, self.udp_port))
-                sock.settimeout(0.05)
-            except OSError as exc:
-                err_holder.append(str(exc))
-                with self._lock:
-                    self._listening = False
-                started.set()
-                return
-
-            with self._lock:
-                self._listening = True
-                self._last_source = "udp"
-            started.set()
             last_hist_ts = time.monotonic()
 
             try:
                 with sock:
+                    palette = _get_palette()
                     while not self._rx_stop.is_set():
                         try:
                             packet = sock.recv(2048)
@@ -688,18 +674,21 @@ class HostSession:
                                 last_hist_ts = now
 
                         bgr = palette[img565]
-                        self._process_frame(bgr, fid, now)
+                        self._process_frame(bgr, fid, now, stop=self._rx_stop)
             finally:
                 with self._lock:
                     self._listening = False
                     self._rx.finish()
 
         self._rx_thread = threading.Thread(target=_worker, name="UdpHostReceiver", daemon=True)
-        self._rx_thread.start()
-        started.wait(timeout=3.0)
-        if err_holder:
-            self._log(f"无法绑定 UDP {self.bind}:{self.udp_port}: {err_holder[0]}", "error")
-            return False, err_holder[0]
+        try:
+            self._rx_thread.start()
+        except RuntimeError as exc:
+            sock.close()
+            self._rx_thread = None
+            with self._lock:
+                self._listening = False
+            return False, str(exc)
         self._log(f"开始监听 UDP {self.bind}:{self.udp_port} (frame_step={self.frame_step})。", "ok")
         return True, f"Listening on {self.bind}:{self.udp_port}"
 
@@ -708,9 +697,11 @@ class HostSession:
         self._rx_stop.set()
         if self._rx_thread is not None:
             self._rx_thread.join(timeout=2.0)
-            self._rx_thread = None
+            if not self._rx_thread.is_alive():
+                self._rx_thread = None
         with self._lock:
             self._listening = False
+            self.udp_port = self._udp_bind_port
 
     def start_demo(self, scene="panorama"):
         if not self._listening:
@@ -799,7 +790,8 @@ class HostSession:
         if frame is None:
             return None
         h, w = frame.shape[:2]
-        sx = max(0, min(w - 1, sx))
+        metrics = host.selected_column_metrics(frame, sx)
+        sx = metrics["seam_x"]
         start, end = max(0, sx - 48), min(w, sx + 48)
         y0, y1 = max(0, h // 2 - 30), min(h, h // 2 + 30)
         cw = max(96, int(crop_w))
@@ -809,19 +801,10 @@ class HostSession:
             mx = int(round((sx - start) / (end - start - 1) * (cw - 1)))
             cv2.line(crop, (mx, 0), (mx, ch - 1), (210, 191, 34), 1)
         profile = frame[h // 2, start:end]
-        prev_x = max(0, sx - 1)
-        line = luma8(frame[h // 2]).astype(np.int16)
-        mid_jump = int(abs(line[sx] - line[prev_x]))
-        band_y = luma8(frame[y0:y1, [prev_x, sx]]).astype(np.int16)
-        band_jumps = np.abs(band_y[:, 1] - band_y[:, 0])
         return {
-            "seam_x": sx,
+            **metrics,
             "start_x": int(start),
             "crop_bgr": crop,
-            "mid_jump": mid_jump,
-            "pass": mid_jump <= 5,
-            "band_mean": round(float(band_jumps.mean()), 1),
-            "band_max": int(band_jumps.max()),
             "b": profile[:, 0].astype(int),
             "g": profile[:, 1].astype(int),
             "r": profile[:, 2].astype(int),
@@ -839,6 +822,22 @@ class HostSession:
         self._log(f"已保存居中 640×480 无损截图: {path}", "ok")
         return True, f"已保存截图: {path.name}", str(path)
 
+    def export_acceptance(self, view_mode="panorama", evidence_file=None):
+        with self._lock:
+            frame = self._current_bgr
+            metadata = self._frame_metadata.copy()
+            params = self.params_path
+            folder = self.capture_dir
+            left, right = self._calib_left, self._calib_right
+        if frame is None:
+            raise ValueError("请先采集视频帧。")
+        if metadata.get("geometry_verified") is False:
+            raise ValueError("有效视口尚未锁定，请核对画面并指定视口。")
+        base = Path(folder) / datetime.now().strftime("acceptance_%Y%m%d_%H%M%S_%f")
+        return write_frame_report(frame, base, params=params or None, evidence=evidence_file,
+                                  view_mode=view_mode, source=metadata,
+                                  left_bgr=left, right_bgr=right, fps=metadata.get("capture_fps"))
+
     def capture_calib_eye(self, side, from_file=None):
         if side not in ("left", "right"):
             return False, "Invalid eye side", None
@@ -847,19 +846,22 @@ class HostSession:
             img = cv2.imdecode(np.fromfile(str(p), dtype=np.uint8), cv2.IMREAD_COLOR)
             if img is None:
                 return False, f"无法读取图片: {p}", None
-            if img.shape[:2] == (600, 1024):
-                crop = host.extract_center_camera(img[48:528, :])
-            elif img.shape[:2] == (480, 1024):
-                crop = host.extract_center_camera(img)
-            elif img.shape[:2] == (480, 640):
+            if img.shape[:2] == (480, 640):
                 crop = img
             else:
-                crop = cv2.resize(img, (640, 480), interpolation=cv2.INTER_AREA)
+                lock = CaptureViewport(self.capture_viewport)
+                normalized = normalize_hdmi_capture_frame(img, viewport=lock)
+                if not lock.metadata.get("geometry_verified"):
+                    return False, "无法确认文件中的 HDMI 有效视口，请指定 --capture-viewport x,y,w,h。", None
+                crop = host.extract_center_camera(normalized)
             desc = p.name
         else:
             with self._lock:
                 frame = None if self._current_bgr is None else self._current_bgr.copy()
                 cdir = self.capture_dir
+                metadata = self._frame_metadata.copy()
+            if metadata.get("input") in ("uvc", "injected") and not metadata.get("geometry_verified"):
+                return False, "HDMI 有效视口尚未锁定，请核对画面并设置 --capture-viewport。", None
             if frame is None:
                 return False, "当前无视频帧，请先启动监听或开启模拟流。", None
             crop = host.extract_center_camera(frame)
@@ -898,6 +900,9 @@ class HostSession:
                 summary = {
                     "ok": ok,
                     "message": msg,
+                    "calibration_ms": data.get("calibration_ms"),
+                    "model": data.get("model"),
+                    "quality_reason": data.get("quality_reason"),
                     "path": str(out_path),
                     "method": data.get("method"),
                     "chessboard_grid": data.get("chessboard_grid"),
@@ -908,6 +913,9 @@ class HostSession:
                     "required_source_rows": data.get("required_source_rows"),
                     "cache_safe": bool(data.get("cache_safe", True)),
                     "cache_miss_pixels": int(data.get("cache_miss_pixels", 0)),
+                    "covered_mid_columns": data["covered_mid_columns"],
+                    "panorama_width": data["panorama_width"],
+                    "safe_for_uart": data["safe_for_uart"],
                     "uart_pushed": ("UART OK" in msg),
                     "uart_blocked": ("BLOCKED UART" in msg),
                 }
@@ -936,18 +944,6 @@ class HostSession:
         if not port:
             return False, "请先在顶栏选择目标串口 (COM)。"
         try:
-            info = inspect_params_file(p)
-        except Exception as exc:
-            self._log(f"参数文件检查失败: {exc}", "error")
-            return False, str(exc)
-
-        if not info["safe_for_uart"]:
-            reason = (f"安全闸门拦截 UART 下发: rows={info['required_source_rows']}/32, "
-                      f"cache_safe={info['cache_safe']} (miss={info['cache_miss_pixels']} px)")
-            self._log(reason, "warn")
-            return False, reason
-
-        try:
             blob = uart_push(p, port)
             msg = f"已向 {port} 下发 {len(blob)} 字节 ({len(blob) // 8} 包)，将在下一场消隐原子生效。"
             with self._lock:
@@ -955,6 +951,10 @@ class HostSession:
                 self.com_port = port
             self._log(msg, "ok")
             return True, msg
+        except ValueError as exc:
+            msg = f"安全闸门拦截 UART 下发：{exc}"
+            self._log(msg, "warn")
+            return False, msg
         except Exception as exc:
             msg = f"UART 下发 {port} 失败: {exc}"
             self._log(msg, "error")
@@ -1071,6 +1071,9 @@ class LatencyStopwatchWindow(tk.Toplevel):
                 pass
             self._after_id = None
         self.destroy()
+        # Drop the Tcl variable on its owning Tk thread. A reference cycle
+        # collected later by the UDP worker cannot safely call Tcl.
+        self._topmost_var = None
         self._on_close()
 
 
@@ -1462,8 +1465,8 @@ class StitchStudioApp:
         for i in range(3):
             metrics.columnconfigure(i, weight=1)
         tk.Label(metrics, text="中心灰阶跳变", bg=C_SURF, fg=C_MUTED, font=self._f_ui_sm).grid(row=0, column=0, sticky="w")
-        tk.Label(metrics, text="带内均值/最大", bg=C_SURF, fg=C_MUTED, font=self._f_ui_sm).grid(row=0, column=1, sticky="w")
-        tk.Label(metrics, text="答辩指标 (≤5)", bg=C_SURF, fg=C_MUTED, font=self._f_ui_sm).grid(row=0, column=2, sticky="w")
+        tk.Label(metrics, text="全列最大值 / 行号", bg=C_SURF, fg=C_MUTED, font=self._f_ui_sm).grid(row=0, column=1, sticky="w")
+        tk.Label(metrics, text="所选列 (≤5)", bg=C_SURF, fg=C_MUTED, font=self._f_ui_sm).grid(row=0, column=2, sticky="w")
         self.lbl_seam_jump = tk.Label(metrics, text="--", bg=C_SURF, fg=C_FG, font=self._f_metric)
         self.lbl_seam_jump.grid(row=1, column=0, sticky="w", pady=(S(2), 0))
         self.lbl_seam_band = tk.Label(metrics, text="--", bg=C_SURF, fg=C_FG, font=self._f_metric)
@@ -1478,7 +1481,7 @@ class StitchStudioApp:
         srow = tk.Frame(pad, bg=C_PANEL)
         srow.pack(fill="x", pady=(0, S(8)))
         ttk.Button(srow, text="-8", width=4, command=lambda: self.set_seam_x(self.var_seam_x.get() - 8)).pack(side="left")
-        self.seam_scale = ttk.Scale(srow, from_=0, to=1023, variable=self.var_seam_x,
+        self.seam_scale = ttk.Scale(srow, from_=1, to=1023, variable=self.var_seam_x,
                                     command=lambda v: self.set_seam_x(int(float(v))))
         self.seam_scale.pack(side="left", fill="x", expand=True, padx=S(8))
         ttk.Button(srow, text="+8", width=4, command=lambda: self.set_seam_x(self.var_seam_x.get() + 8)).pack(side="left")
@@ -1486,6 +1489,14 @@ class StitchStudioApp:
         prow = tk.Frame(pad, bg=C_PANEL)
         prow.pack(fill="x")
         tk.Label(prow, text="快捷预设", bg=C_PANEL, fg=C_MUTED, font=self._f_ui_sm).pack(side="left")
+        review = tk.Frame(pad, bg=C_PANEL)
+        review.pack(fill="x", pady=S(4))
+        self.report_view = ttk.Combobox(review, width=9, state="readonly", values=("未确认视图", "全景", "调试标线", "左目", "右目"))
+        self.report_view.current(0)
+        self.report_view.pack(side="left")
+        self.evidence_file = None
+        ttk.Button(review, text="载入测量证据", command=self.choose_evidence).pack(side="left")
+        ttk.Button(review, text="导出 JSON / Markdown", command=self.export_acceptance).pack(side="right")
         for xval in (640, 512, 384):
             ttk.Button(prow, text=str(xval), width=5, command=lambda x=xval: self.set_seam_x(x)).pack(side="right", padx=S(2))
 
@@ -1757,7 +1768,7 @@ class StitchStudioApp:
         self.var_status.set("统计计数区间已重置。")
 
     def set_seam_x(self, val):
-        sx = max(0, min(1023, int(val)))
+        sx = max(1, min(1023, int(val)))
         self.var_seam_x.set(sx)
         with self.session._lock:
             self.session.seam_x = sx
@@ -1777,6 +1788,23 @@ class StitchStudioApp:
             self.session.capture_dir = self.var_capture_dir.get().strip() or self.session.capture_dir
         ok, msg, _ = self.session.save_screenshot()
         self.var_status.set(msg)
+
+    def choose_evidence(self):
+        selected = filedialog.askopenfilename(title="同场景测量证据", filetypes=[("JSON", "*.json")])
+        if selected:
+            self.evidence_file = selected
+            self.var_status.set(f"测量证据 {Path(selected).name}")
+
+    def export_acceptance(self):
+        self._sync_calib_opts()
+        mode = ("unknown", "panorama", "debug", "left", "right")[self.report_view.current()]
+        with self.session._lock:
+            self.session.capture_dir = self.var_capture_dir.get().strip() or self.session.capture_dir
+        try:
+            paths = self.session.export_acceptance(mode, self.evidence_file)
+            self.var_status.set(f"已导出 {paths[0]} 和 {paths[1].name}")
+        except (OSError, ValueError, KeyError, TypeError) as exc:
+            self.var_status.set(f"导出失败 {exc}")
 
     def _render_thumb(self, side, bgr):
         canvas = self.thumb_l if side == "left" else self.thumb_r
@@ -1875,12 +1903,12 @@ class StitchStudioApp:
                 self.var_status.set(msg)
                 if res:
                     self.var_params.set(res["path"])
-                    safe = res["cache_safe"] and (res["required_source_rows"] or 0) <= 32
+                    safe = res["safe_for_uart"]
                     ov = f"{res['ov_x_start']}..{res['ov_x_end']}"
-                    cache_txt = "PASS (0 缺页)" if res["cache_safe"] else f"拦截 (缺页 {res['cache_miss_pixels']} px)"
                     grid_txt = f" {res['chessboard_grid'][0]}×{res['chessboard_grid'][1]}" if res.get("chessboard_grid") else ""
                     detail = (f"算法: {str(res['method']).upper()}{grid_txt} (内点 {res['inliers']}) | 误差: {res['max_row_error_px']:.3f} px\n"
-                              f"重叠: {ov} | 滑窗: {res['required_source_rows']}/32 | 门禁: {cache_txt}")
+                              f"重叠 {ov} | 滑窗 {res['required_source_rows']}/32 | 缺页 {res['cache_miss_pixels']} px | "
+                              f"中行覆盖 {res['covered_mid_columns']}/{res['panorama_width']}")
                     self._update_gate_box(msg, detail, "pass" if safe else "blocked")
                     self.set_seam_x(self.session.seam_x)
                 else:
@@ -1902,11 +1930,16 @@ class StitchStudioApp:
             return
         ov = f"{info['ov_x_start']}..{info['ov_x_end']}" if info["ov_x_start"] is not None else "--"
         err = f"{info['max_row_error_px']:.3f} px" if info["max_row_error_px"] is not None else "--"
-        cache_txt = "PASS (0 缺页)" if info["cache_safe"] else f"拦截 (缺页 {info['cache_miss_pixels']} px)"
         grid_txt = f" {info['chessboard_grid'][0]}×{info['chessboard_grid'][1]}" if info.get("chessboard_grid") else ""
         detail = (f"算法: {str(info['method']).upper()}{grid_txt} (内点 {info['inliers']}) | 误差: {err}\n"
-                  f"重叠: {ov} | 滑窗: {info['required_source_rows']}/32 | 门禁: {cache_txt}")
-        head = "JSON 校验通过，满足 32 行滑窗与 strip_cache_4b 门禁。" if info["safe_for_uart"] else "JSON 未通过硬件缓存门禁，禁止 UART 下发！"
+                  f"重叠 {ov} | 滑窗 {info['required_source_rows']}/32 | 缺页 {info['cache_miss_pixels']} px | "
+                  f"中行覆盖 {info['covered_mid_columns']}/{info['panorama_width']}")
+        if info["safe_for_uart"]:
+            head = "标定下发门禁通过。"
+        else:
+            reasons = (info.get("quality_reason"), info.get("video_window_reason"))
+            detail_reason = " / ".join(r for r in reasons if r and r != "OK")
+            head = "下发已拦截：" + (detail_reason or "请检查缓存与视野覆盖。")
         self._update_gate_box(head, detail, "pass" if info["safe_for_uart"] else "blocked")
         self.var_status.set(head)
 
@@ -2046,8 +2079,8 @@ class StitchStudioApp:
         self.seam_crop_canvas.create_image(0, 0, anchor="nw", image=self._photo_seam)
 
         self.lbl_seam_jump.configure(text=str(data["mid_jump"]))
-        self.lbl_seam_band.configure(text=f"{data['band_mean']}/{data['band_max']}")
-        self.lbl_seam_verdict.configure(text="PASS" if data["pass"] else "WARN",
+        self.lbl_seam_band.configure(text=f"{data['column_max']} / {data['peak_y']}")
+        self.lbl_seam_verdict.configure(text="PASS" if data["pass"] else "FAIL",
                                         fg=C_OK if data["pass"] else C_DANGER)
 
         pc = self.seam_plot_canvas
@@ -2234,20 +2267,110 @@ def capture_window_png(window: tk.Tk, out_path: Path):
         user32.ReleaseDC(hwnd, hdc_win)
 
 
-def self_test(screenshot_dir=None):
+def _check_hdmi_capture(app, screenshot_dir=None):
+    """Exercise the capture worker and native controls with synthetic HDMI frames."""
+    from unittest.mock import patch
+
+    session = app.session
+    template = np.zeros((600, 1024, 3), np.uint8)
+    template[:48] = (72, 49, 21)
+    template[528:] = (72, 57, 32)
+    template[:48, 511] = 200
+    template[528:, 511] = 200
+    active = template
+
+    def read_frame():
+        time.sleep(0.02)
+        return True, active.copy()
+
+    def show_frame(frame):
+        nonlocal active
+        active = frame
+        target = session.telemetry()["capture_frames"] + 3
+        deadline = time.monotonic() + 5
+        while session.telemetry()["capture_frames"] < target and time.monotonic() < deadline:
+            app.root.update()
+            time.sleep(0.01)
+        telemetry = session.telemetry()
+        assert telemetry["capturing"] and telemetry["capture_frames"] >= target, telemetry
+        assert telemetry["capture_raw_size"] == frame.shape[1::-1], telemetry
+
+    app.var_source.set(SOURCE_MODE_CHOICES[0][0])
+    app._on_source_changed()
+    ok, msg = session.start_capture(device_index=0, crop_mode="hdmi_band", frame_source=read_frame)
+    assert ok, msg
+    try:
+        app.set_seam_x(512)
+        for row, jump in ((235, 80), (20, 5), (1, 220), (479, 6)):
+            raw = template.copy()
+            raw[48 + row, 512] = jump
+            show_frame(raw)
+            app._update_seam_panel()
+            expected = "PASS" if jump <= 5 else "FAIL"
+            assert app.lbl_seam_verdict.cget("text") == expected, (row, jump)
+            assert app.lbl_seam_band.cget("text") == f"{jump} / {row}", (row, jump)
+            print(f"HDMI column x=512: {expected}, max={jump} at y={row}")
+
+        chart = test_chart(1024, 392, 20, cols=12, rows=9)
+        app.notebook.select(app.tab_calib)
+        for side, view in (("left", chart[:, :640]), ("right", chart[:, 384:])):
+            raw = template.copy()
+            raw[48:528, 192:832] = view
+            show_frame(raw)
+            app.capture_eye(side)
+        with patch("serial.Serial") as port:
+            link = port.return_value.__enter__.return_value
+            link.write.side_effect = len
+            ok, msg, result = session.run_calibration(push_uart=True)
+            assert ok and result["safe_for_uart"] and result["uart_pushed"], (msg, result)
+            assert result["chessboard_grid"] == [11, 8] and result["inliers"] == 88, result
+            assert result["max_row_error_px"] < 0.25 and result["covered_mid_columns"] >= 1023, result
+            port.assert_called_once()
+            link.write.assert_called_once()
+            payload = link.write.call_args.args[0]
+            assert len(payload) == 168 and payload[-6] == 0xff
+        print(f"HDMI Q12: inliers={result['inliers']}, max_row_error_px={result['max_row_error_px']}, "
+              f"coverage={result['covered_mid_columns']}/{result['panorama_width']}, mock UART={len(payload)} bytes")
+
+        raw = template.copy()
+        raw[148:452, 256:768] = (60, 72, 90)
+        show_frame(cv2.resize(raw, (1920, 1080), interpolation=cv2.INTER_LINEAR))
+        with session._lock:
+            normalized = session._current_bgr.copy()
+        assert normalized.shape == (480, 1024, 3)
+        assert tuple(normalized[240, 512]) == (60, 72, 90)
+        assert not normalized[3, 511].any()
+        app.report_view.current(1)
+        app.export_acceptance()
+        summaries = sorted(Path(session.capture_dir).glob("acceptance_*.json"))
+        assert summaries, app.var_status.get()
+        summary = json.loads(summaries[-1].read_text(encoding="utf-8"))
+        assert summary["view_mode"] == "panorama" and summary["resolution"]["active_width"] == 1024
+        assert summary["seam"]["trace_rows"] == 0 and summaries[-1].with_suffix(".md").exists()
+        assert summaries[-1].with_suffix(".png").exists()
+        print("GUI frame export PASS: injected HDMI, lossless PNG + JSON + Markdown, missing seam trace reported")
+        if screenshot_dir:
+            app.notebook.select(app.tab_seam)
+            app.root.update()
+            capture_window_png(app.root, Path(screenshot_dir) / "gui_hdmi_capture.png")
+        print("HDMI capture self-test PASS: 1024x600 and 1920x1080 -> 1024x480")
+    finally:
+        session.stop_capture()
+
+
+def self_test(screenshot_dir=None, hdmi_only=False):
     """End-to-end automated check of native tkinter GUI + real UDP demo + 1/2/C calib + P0-1 safety gate."""
     import tempfile
     from unittest.mock import patch
 
     enable_windows_hidpi()
-    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
-        probe.bind(("127.0.0.1", 0))
-        udp_port = probe.getsockname()[1]
 
     with tempfile.TemporaryDirectory(prefix="mes50hp_tk_gui_test_") as tmp:
-        session = HostSession(bind="127.0.0.1", udp_port=udp_port, frame_step=2,
-                              com_port="COM9", capture_dir=tmp)
+        session = HostSession(bind="127.0.0.1", udp_port=0, frame_step=2,
+                              com_port="MOCK", capture_dir=tmp)
         root = tk.Tk()
+        if hdmi_only and not screenshot_dir:
+            root.withdraw()
         app = StitchStudioApp(root, session)
 
         def pump(seconds):
@@ -2256,7 +2379,27 @@ def self_test(screenshot_dir=None):
                 root.update()
                 time.sleep(0.02)
 
+        def capture_udp_chart(side):
+            # Wait for the requested chart to traverse the socket and decoder.
+            # A fixed sleep can capture the preceding scene under CPU load.
+            scene = "calib_" + side
+            session.set_demo_scene(scene)
+            chart = session._demo._render_frame(0, scene)
+            expected = _get_palette()[rgb565(chart[:, :, ::-1])]
+            deadline = time.monotonic() + 8.0
+            while time.monotonic() < deadline:
+                root.update()
+                _, actual, *_ = session.get_display_frame()
+                if actual is not None and np.array_equal(actual, expected):
+                    app.capture_eye(side)
+                    return
+                time.sleep(0.02)
+            raise AssertionError(f"UDP {scene} not decoded before deadline: {session.telemetry()}")
+
         try:
+            if hdmi_only:
+                _check_hdmi_capture(app, screenshot_dir)
+                return
             # 1. Start real UDP demo stream and pump live GUI rendering (wait for blind-zone box too)
             ok, msg = session.start_demo("panorama")
             assert ok, msg
@@ -2265,6 +2408,9 @@ def self_test(screenshot_dir=None):
                 root.update()
                 time.sleep(0.02)
             assert session.telemetry()["complete_frames"] >= 10, session.telemetry()
+            print(f"UDP loopback {session.bind}:{session.udp_port} "
+                  f"complete_frames={session.telemetry()['complete_frames']} "
+                  f"unique_halves={session.telemetry()['unique_halves']}")
             app.set_seam_x(512)
             pump(0.45)
 
@@ -2273,12 +2419,8 @@ def self_test(screenshot_dir=None):
 
             # 2. Live 1/2/C chessboard calibration via real UDP stream + mocked UART
             app.notebook.select(app.tab_calib)
-            session.set_demo_scene("calib_left")
-            pump(0.35)
-            app.capture_eye("left")
-            session.set_demo_scene("calib_right")
-            pump(0.35)
-            app.capture_eye("right")
+            capture_udp_chart("left")
+            capture_udp_chart("right")
             with patch.object(host, "push", return_value=b"") as mocked_push:
                 ok, msg, res = session.run_calibration(push_uart=True)
                 assert ok and res["cache_safe"] and res["uart_pushed"], (ok, msg, res)
@@ -2322,6 +2464,7 @@ def self_test(screenshot_dir=None):
                 root.update()
                 time.sleep(0.02)
             assert session.telemetry()["discontinuities"] >= 1, session.telemetry()
+            print(f"UDP reboot recovery discontinuities={session.telemetry()['discontinuities']}")
 
             # 5. Verify P0-1 cache_safe UART block on +35 vertical shift calibration JSON
             bad_json = Path(tmp) / "unsafe_shift.json"
@@ -2331,62 +2474,10 @@ def self_test(screenshot_dir=None):
                 "h_left": [65536, 0, 0, 0, 65536, 0, 0, 0, 65536],
                 "h_right": [65536, 0, 0, 0, 65536, 35 * 65536, 0, 0, 65536],
             }), encoding="utf-8")
-            ok_u, msg_u = session.push_uart_params(params_path=str(bad_json), com_port="COM9")
+            ok_u, msg_u = session.push_uart_params(params_path=str(bad_json), com_port="MOCK")
             assert (not ok_u) and "安全闸门拦截" in msg_u, (ok_u, msg_u)
 
-            # 6. Verify USB HDMI capture-card ingestion (1024x600 native + 1920x1080 upscaled -> 1024x480)
-            #    plus live 1/2/C Q12-50-3 calibration -> mocked UART hot-reload for MES-HDMI-BASE V1.1
-            chart = test_chart(1024, 392, 20, cols=12, rows=9)
-            hdmi_left = np.full((600, 1024, 3), (18, 22, 28), dtype=np.uint8)
-            hdmi_right = np.full((600, 1024, 3), (18, 22, 28), dtype=np.uint8)
-            # Fake top/bottom FPGA OSD bars outside y=48..527 to prove exact active-band slicing
-            hdmi_left[:48, :] = (40, 90, 140)
-            hdmi_left[528:, :] = (50, 70, 30)
-            hdmi_right[:48, :] = (40, 90, 140)
-            hdmi_right[528:, :] = (50, 70, 30)
-            hdmi_left[48:528, 192:832] = chart[:, :640]
-            hdmi_right[48:528, 192:832] = chart[:, 384:]
-
-            # Verify upscaled 1920x1080 UVC capture stick normalization preserves exact 1024x480 active band
-            upscaled_1080 = cv2.resize(hdmi_left, (1920, 1080), interpolation=cv2.INTER_LINEAR)
-            norm_1080 = normalize_hdmi_capture_frame(upscaled_1080, crop_mode="hdmi_band")
-            assert norm_1080.shape == (480, 1024, 3), norm_1080.shape
-
-            cap_state = {"frame": hdmi_left}
-
-            def _fake_hdmi_capture():
-                time.sleep(0.025)
-                return True, cap_state["frame"].copy()
-
-            app.var_source.set(SOURCE_MODE_CHOICES[0][0])
-            app._on_source_changed()
-            ok_c, msg_c = session.start_capture(device_index=0, crop_mode="hdmi_band",
-                                                frame_source=_fake_hdmi_capture)
-            assert ok_c, msg_c
-            deadline = time.monotonic() + 5.0
-            while time.monotonic() < deadline and session.telemetry()["capture_frames"] < 8:
-                root.update()
-                time.sleep(0.02)
-            tele_cap = session.telemetry()
-            assert tele_cap["capturing"] and tele_cap["capture_frames"] >= 5, tele_cap
-            assert tele_cap["capture_raw_size"] == (1024, 600), tele_cap
-
-            app.notebook.select(app.tab_calib)
-            app.capture_eye("left")
-            cap_state["frame"] = hdmi_right
-            pump(0.15)
-            app.capture_eye("right")
-            with patch.object(host, "push", return_value=b"") as mocked_cap_push:
-                ok_cc, msg_cc, res_cc = session.run_calibration(push_uart=True)
-                assert ok_cc and res_cc["cache_safe"] and res_cc["uart_pushed"], (ok_cc, msg_cc, res_cc)
-                assert res_cc["chessboard_grid"] == [11, 8] and res_cc["inliers"] == 88, res_cc
-                mocked_cap_push.assert_called_once()
-            pump(0.25)
-            if screenshot_dir:
-                app.notebook.select(app.tab_seam)
-                pump(0.25)
-                capture_window_png(root, Path(screenshot_dir) / "gui_hdmi_capture.png")
-            session.stop_capture()
+            _check_hdmi_capture(app, screenshot_dir)
         finally:
             app.on_close()
 
@@ -2399,6 +2490,11 @@ def main():
     parser.add_argument("--source", default="capture", choices=("capture", "udp"),
                         help="默认输入源: capture (USB HDMI 采集卡) 或 udp (旧底板 RGMII UDP 6102)")
     parser.add_argument("--capture-index", type=int, default=0, help="USB HDMI 采集卡/摄像头编号 (默认 0)")
+    parser.add_argument("--capture-fourcc", default="YUY2", choices=("YUY2", "MJPG"))
+    parser.add_argument("--capture-viewport", default="auto", help="auto / full / active / x,y,w,h (UVC input coordinates)")
+    parser.add_argument("--capture-fps", type=float, default=60)
+    parser.add_argument("--capture-min-fps", type=float,
+                        help="若驱动回报 YUY2 帧率低于此值，尝试协商 MJPG")
     parser.add_argument("--capture-crop", default="hdmi_band", choices=("hdmi_band", "full_frame"),
                         help="采集卡裁切模式: hdmi_band (1024x600->y=48..527) 或 full_frame")
     parser.add_argument("--auto-capture", action="store_true", help="启动后自动打开 USB HDMI 采集卡")
@@ -2413,7 +2509,8 @@ def main():
     parser.add_argument("--auto-listen", action="store_true", help="启动后自动开始监听 UDP 6102")
     parser.add_argument("--write-icon", default="", help="导出多分辨率 .ico 图标后退出")
     parser.add_argument("--self-test", action="store_true", help="运行原生界面与完整闭环自检")
-    parser.add_argument("--screenshot-dir", default="", help="仅配合 --self-test 导出真实窗口截图")
+    parser.add_argument("--self-test-hdmi", action="store_true", help="用合成视频帧自检 HDMI 采集、接缝判分及标定下发")
+    parser.add_argument("--screenshot-dir", default="", help="自检时将窗口截图导出到指定目录")
     args = parser.parse_args()
 
     if args.write_icon:
@@ -2421,8 +2518,8 @@ def main():
         print(f"Wrote app icon: {out}")
         return
 
-    if args.self_test:
-        self_test(screenshot_dir=args.screenshot_dir or None)
+    if args.self_test or args.self_test_hdmi:
+        self_test(screenshot_dir=args.screenshot_dir or None, hdmi_only=args.self_test_hdmi)
         return
 
     try:
@@ -2433,6 +2530,8 @@ def main():
             com_port=args.port, params_path=args.params, capture_dir=args.capture_dir,
             clamp_dp_window=args.clamp_dp_window,
             source_mode=source_mode, capture_index=args.capture_index, capture_crop_mode=args.capture_crop,
+            capture_fourcc=args.capture_fourcc, capture_viewport=args.capture_viewport, capture_fps=args.capture_fps,
+            capture_min_fps=args.capture_min_fps,
         )
         if args.demo:
             session.start_demo("panorama")

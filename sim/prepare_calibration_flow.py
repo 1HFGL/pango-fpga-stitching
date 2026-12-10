@@ -1,28 +1,69 @@
 """Create an independent UART/warp reference from an optically warped checkerboard pair."""
+import contextlib
+import io
 import json
+import os
 from pathlib import Path
-import subprocess
 import sys
 
+if sys.platform == 'win32':
+    os.environ.setdefault('OPENCV_OPENCL_RUNTIME', 'disabled')
 import cv2
 import numpy as np
 
 SCRIPTS = Path(__file__).resolve().parents[1] / 'scripts'
 sys.path.insert(0, str(SCRIPTS))
+import calib_stereo_h
+import fixed_golden_model
+import uart_push_params
 from calib_stereo_h import test_chart
 from fixed_golden_model import project, rgb565
 
+_CLI_MAINS = {
+    'calib_stereo_h.py': calib_stereo_h.main,
+    'fixed_golden_model.py': fixed_golden_model.main,
+    'uart_push_params.py': uart_push_params.main,
+}
+
 
 def cli(script, *args, reject=None):
-    proc = subprocess.run([sys.executable, '-B', str(SCRIPTS / script), *args], capture_output=True,
-                          encoding='utf-8', errors='replace')
+    fn = _CLI_MAINS[script]
+    stdout, stderr = io.StringIO(), io.StringIO()
+    old_argv = sys.argv
+    returncode = 0
+    try:
+        sys.argv = [str(SCRIPTS / script), *args]
+        with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+            fn()
+    except SystemExit as exc:
+        code = exc.code
+        if code is None:
+            returncode = 0
+        elif isinstance(code, int):
+            returncode = code
+        else:
+            stderr.write(str(code))
+            returncode = 1
+    finally:
+        sys.argv = old_argv
+    out_text = stdout.getvalue()
+    err_text = stderr.getvalue()
     if reject is None:
-        if proc.returncode:
-            raise RuntimeError(proc.stderr)
-        print(proc.stdout.strip())
-        return proc.stdout
-    elif proc.returncode != 2 or reject not in proc.stderr:
-        raise RuntimeError(f'Expected CLI rejection for {script}: {proc.stderr}')
+        if returncode:
+            raise RuntimeError(err_text)
+        print(out_text.strip())
+        return out_text
+    elif returncode != 2 or reject not in err_text:
+        raise RuntimeError(f'Expected CLI rejection for {script}: {err_text}')
+
+
+def write_hex64(path, values):
+    flat = np.ascontiguousarray(values.ravel(), dtype='>u8')
+    raw = np.frombuffer(flat.tobytes().hex().encode('ascii'), dtype=np.uint8)
+    lines = np.empty((flat.size, 17), dtype=np.uint8)
+    lines[:, :16] = raw.reshape(-1, 16)
+    lines[:, 16] = 10
+    Path(path).write_bytes(lines.tobytes())
 
 
 def check_float_horizon():
@@ -75,7 +116,7 @@ def main():
     packed = (left[0].astype(np.uint64) << 1) | right[0].astype(np.uint64)
     for coord in (*left[1:3], *right[1:3]):
         packed = (packed << 15) | coord.astype(np.uint64)
-    np.savetxt('flow_coords.hex',packed.ravel(),fmt='%016x')
+    write_hex64('flow_coords.hex', packed)
 
     cv2.imencode('.png',images[1][:240])[1].tofile('flow_short.png')
     cli('fixed_golden_model.py','--params','flow.json','--left','flow_left.png','--right','flow_short.png',

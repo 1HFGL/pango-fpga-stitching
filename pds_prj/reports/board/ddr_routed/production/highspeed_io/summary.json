@@ -1,11 +1,11 @@
 {
   "profile": "board",
   "target": "mes50hp_board_top",
-  "tool_version": "Fabric Compiler (version 2021.4-SP1.2 <build 96435>)",
-  "routed_db_sha256": "63f0fb4abc7cd361045e8adc4081d21f9f0e6193dfb7f2b5213fbc9768c45ad9",
-  "post_route_status": "Some Constraints Violated.",
-  "physical_io_bits": 52,
-  "edge_corner_checks": 228,
+  "tool_version": "Fabric Compiler (version 2022.2-SP6.7.1 <build 188940>)",
+  "routed_db_sha256": "fecbbbc1196a7ff165a76cd0a8b832fd801506dbe7f999338c94737e9b0d99dc",
+  "post_route_status": "All Constraints Met.",
+  "physical_io_bits": 47,
+  "edge_corner_checks": 188,
   "passing_checks": 188,
   "unconstrained_ports": [
     "cam_l_rst_n",
@@ -14,7 +14,6 @@
     "cam_r_rst_n",
     "cam_r_scl",
     "cam_r_sda",
-    "eth_rst_n",
     "hdmi_i2c_scl",
     "hdmi_i2c_sda",
     "hdmi_rst_n",
@@ -111,66 +110,58 @@
   "interface": {
     "DVP_l": {
       "bits": 10,
-      "setup_ns": 1.043,
-      "hold_ns": 0.933,
-      "common_from_ns": -5.933,
-      "common_to_ns": 10.043,
+      "setup_ns": 2.745,
+      "hold_ns": 0.838,
+      "common_from_ns": -5.838,
+      "common_to_ns": 11.745,
       "setup_failing_bits": 0,
       "hold_failing_bits": 0
     },
     "DVP_r": {
       "bits": 10,
-      "setup_ns": 1.389,
-      "hold_ns": 0.224,
-      "common_from_ns": -5.224,
-      "common_to_ns": 10.389,
+      "setup_ns": 3.016,
+      "hold_ns": 0.286,
+      "common_from_ns": -5.286,
+      "common_to_ns": 12.016,
       "setup_failing_bits": 0,
       "hold_failing_bits": 0
     },
     "HDMI": {
       "bits": 27,
-      "setup_ns": 6.358,
-      "hold_ns": 9.297,
-      "common_from_ns": -9.297,
-      "common_to_ns": 6.358,
+      "setup_ns": 5.767,
+      "hold_ns": 9.732,
+      "common_from_ns": -9.732,
+      "common_to_ns": 5.767,
       "setup_failing_bits": 0,
       "hold_failing_bits": 0
-    },
-    "RGMII": {
-      "bits": 5,
-      "setup_ns": -0.394,
-      "hold_ns": -0.405,
-      "common_from_ns": 0.405,
-      "common_to_ns": -0.394,
-      "setup_failing_bits": 5,
-      "hold_failing_bits": 5
     }
   },
   "whole_design": {
     "setup_slow": {
-      "launch_clock": "clk_eth_tx",
-      "capture_clock": "rgmii_txc",
-      "slack_ns": -0.394
+      "launch_clock": "clk_ddr_ui",
+      "capture_clock": "clk_50m",
+      "slack_ns": 0.388
     },
     "hold_slow": {
-      "launch_clock": "clk_eth_tx",
-      "capture_clock": "rgmii_txc",
-      "slack_ns": -0.405
+      "launch_clock": "clk_vout",
+      "capture_clock": "clk_vout",
+      "slack_ns": 0.197
     },
     "setup_fast": {
-      "launch_clock": "clk_eth_tx",
-      "capture_clock": "rgmii_txc",
-      "slack_ns": -0.255
+      "launch_clock": "clk_50m",
+      "capture_clock": "ddr_gate_clk",
+      "slack_ns": 1.471
     },
     "hold_fast": {
-      "launch_clock": "clk_eth_tx",
-      "capture_clock": "rgmii_txc",
-      "slack_ns": -0.232
+      "launch_clock": "clk_vout",
+      "capture_clock": "clk_vout",
+      "slack_ns": 0.139
     }
   },
-  "constraint_diagnostic_source": "shell.log",
+  "constraint_diagnostic_source": "pds_prj/constraint_check/constraint_check.ccr",
   "constraint_editor_diagnostics": {
-    "C: ConstraintEditor-2005": 156,
-    "C: ConstraintEditor-2002": 54
+    "C: ConstraintEditor-2002": 18,
+    "C: ConstraintEditor-2005": 149,
+    "C: ConstraintEditor-2029": 117
   }
 }

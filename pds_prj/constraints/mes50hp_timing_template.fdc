@@ -15,7 +15,6 @@ create_generated_clock -name {clk_eth_tx} -source [get_ports {clk_50m}] [get_pin
 create_generated_clock -name {clk_vout} -source [get_pins {core.u_sys_clk_rst.xclk_global/CLKOUT}] [get_pins {core.u_sys_clk_rst.video_pll.pll/CLKOUT0}] -master_clock [get_clocks {clk_cam24}] -multiply_by {41} -divide_by {20}
 # Reference edges 0,10,20 ns become 2,6,10 ns (8 ns period, quarter cycle offset).
 create_generated_clock -name {clk_eth_tx90} -source [get_ports {clk_50m}] [get_pins {core.u_sys_clk_rst.ethernet_pll.pll/CLKOUT1}] -master_clock [get_clocks {clk_50m}] -edges {1 2 3} -edge_shift {2 -4 -10}
-create_generated_clock -name {rgmii_txc} -source [get_pins {core.u_sys_clk_rst.ethernet_pll.pll/CLKOUT0}] [get_ports {eth_txc}] -master_clock [get_clocks {clk_eth_tx}] -divide_by {1}
 create_generated_clock -name {hdmi_pclk} -source [get_pins {core.u_sys_clk_rst.video_pll.pll/CLKOUT0}] [get_ports {hdmi_pclk}] -master_clock [get_clocks {clk_vout}] -divide_by {1} -invert
 
 # Application domains exchange data through FIFOs or held-data handshakes.
@@ -23,13 +22,12 @@ create_generated_clock -name {hdmi_pclk} -source [get_pins {core.u_sys_clk_rst.v
 set_clock_groups -asynchronous \
     -group [get_clocks {clk_50m clk_ctrl clk_cam24 clk_ddr_ui ddr_ioclk0 ddr_ioclk1 ddr_ioclk2 ddr_gate_clk}] \
     -group [get_clocks {clk_vout hdmi_pclk}] \
-    -group [get_clocks {clk_eth_tx clk_eth_tx90 rgmii_txc}] \
+    -group [get_clocks {clk_eth_tx clk_eth_tx90}] \
     -group [get_clocks {cam_l_pclk}] -group [get_clocks {cam_r_pclk}]
 
 set_false_path -from [get_ports {key_n[*]}]
 set_false_path -from [get_ports {option_key_n[*]}]
 set_false_path -to [get_ports {led[*]}]
-set_false_path -to [get_ports {eth_rst_n}]
 
 # MES50HP reference design locations for the two Bank 3 PLLs and PHY gate.
 define_attribute {i:phy.u_ipsxb_ddrphy_pll_0.u_pll_e3} {PAP_LOC} {PLL_158_199}
@@ -42,6 +40,7 @@ define_attribute {n:cam_r_pclk} {PAP_CLOCK_DEDICATED_ROUTE} {FALSE}
 
 # Locations for the reset crossing in the shared-PLL board implementation.
 define_attribute {i:phy.u_ddrphy_top.ddrphy_reset_ctrl.ddrphy_rst_n_rg} {PAP_LOC} {CLMS_78_165:FF2}
+define_attribute {i:phy.u_ddrphy_top.ddrphy_reset_ctrl.ddrphy_dll_rst_rg} {PAP_LOC} {CLMS_78_161:FF0}
 define_attribute {i:phy.u_ddrphy_top.ddrphy_reset_ctrl.u_ddrphy_rstn_sync.sig_async_r1[0]} {PAP_LOC} {CLMS_78_193:FF0}
 define_attribute {i:phy.u_ddrphy_top.ddrphy_reset_ctrl.u_ddrphy_rstn_sync.sig_async_r2[0]} {PAP_LOC} {CLMS_78_193:FF2}
 

@@ -7,6 +7,7 @@ import json
 import re
 import subprocess
 import tempfile
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile
 
@@ -95,6 +96,20 @@ def write_csv(path, rows):
         writer.writeheader()
         writer.writerows(rows)
 
+def _run_target(stage, db, binary, target, selector):
+    work = Path(stage) / target
+    work.mkdir()
+    script = work / "paths.tcl"
+    script.write_text("set_arch -family Logos -device PGL50H -speedgrade -6 -package FBG484\n"
+                      f"report_timing -force_to_run -input_db_file {{{db.resolve().as_posix()}}} "
+                      f"-to {{{selector}}} -max_path 256 -nworst 4\n", encoding="ascii")
+    log = work / "shell.log"
+    with log.open("wb") as stream:
+        proc = subprocess.run([str(binary / "pds_shell.exe"), "-file", script.name], cwd=work,
+                              stdout=stream, stderr=subprocess.STDOUT)
+    return work, script, log, proc.returncode
+
+
 def audit_routed(db, binary, dest):
     temp_root = Path(tempfile.gettempdir()).resolve()
     if not str(temp_root).isascii():
@@ -106,20 +121,15 @@ def audit_routed(db, binary, dest):
                  "iserdes": "*DQ0_GTP_ISERDES*/RESET"}
     with (tempfile.TemporaryDirectory(dir=temp_root, prefix="mes50hp_phy_endpoints_") as stage,
           ZipFile(dest / "native.zip", "w", ZIP_DEFLATED) as archive):
-        for target, selector in selectors.items():
-            work = Path(stage) / target
-            work.mkdir()
-            script = work / "paths.tcl"
-            script.write_text("set_arch -family Logos -device PGL50H -speedgrade -6 -package FBG484\n"
-                              f"report_timing -force_to_run -input_db_file {{{db.resolve().as_posix()}}} "
-                              f"-to {{{selector}}} -max_path 256 -nworst 4\n", encoding="ascii")
-            log = work / "shell.log"
-            with log.open("wb") as stream:
-                proc = subprocess.run([str(binary / "pds_shell.exe"), "-file", script.name], cwd=work,
-                                      stdout=stream, stderr=subprocess.STDOUT)
+        with ThreadPoolExecutor(max_workers=len(selectors)) as pool:
+            futures = {target: pool.submit(_run_target, stage, db, binary, target, selector)
+                       for target, selector in selectors.items()}
+            outputs = {target: futures[target].result() for target in selectors}
+        for target in selectors:
+            work, script, log, rc = outputs[target]
             for path in (script, log):
                 archive.write(path, f"{target}/{path.name}")
-            if proc.returncode or "Report timing is finished successfully." not in log.read_text(errors="replace"):
+            if rc or "Report timing is finished successfully." not in log.read_text(errors="replace"):
                 raise ValueError(f"Native endpoint STA failed. See {dest / 'native.zip'} / {target}/shell.log")
             # SP6 also emits an exception summary alongside the detailed paths.
             report, = (p for p in (work / "report_timing").glob("*.rtr")
@@ -130,6 +140,7 @@ def audit_routed(db, binary, dest):
             result["groups"][target] = dict(checks=len(rows), sites=len({r["capture_site"] for r in rows}),
                 corners={c+"_"+k: min(r["slack_ps"] for r in rows if (r["corner"], r["check"]) == (c, k))
                          for c in ("Slow", "Fast") for k in ("Recovery", "Removal")})
+    result["passed"] = True
     (dest / "summary.json").write_text(json.dumps(result, indent=2)+"\n", encoding="utf-8")
     print("Checked 160 DDC and 128 ISERDES reset paths on routed DB", result["routed_sha256"])
 

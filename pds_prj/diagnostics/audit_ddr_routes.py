@@ -87,7 +87,7 @@ def audit(stage, evidence, shell):
     with ZipFile(evidence / "ddr_routes.zip", "w", ZIP_DEFLATED) as archive:
         for file in (rcf, script, log):
             archive.write(file, file.name)
-        archive.writestr("branches.json", json.dumps(dict(routed_sha256=digest, branches=expected), indent=2) + "\n")
+        archive.writestr("branches.json", json.dumps(dict(routed_sha256=digest, passed=True, branches=expected), indent=2) + "\n")
     print("Verified eight DDC reset branches against every RCF switch and the physical STA endpoints.")
 
 

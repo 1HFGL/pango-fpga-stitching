@@ -1,25 +1,26 @@
 {
-  "routed_sha256": "63f0fb4abc7cd361045e8adc4081d21f9f0e6193dfb7f2b5213fbc9768c45ad9",
+  "routed_sha256": "fecbbbc1196a7ff165a76cd0a8b832fd801506dbe7f999338c94737e9b0d99dc",
   "groups": {
     "ddc": {
       "checks": 160,
       "sites": 8,
       "corners": {
-        "Slow_Recovery": 107,
-        "Slow_Removal": 90,
-        "Fast_Recovery": 122,
-        "Fast_Removal": 332
+        "Slow_Recovery": 136,
+        "Slow_Removal": 45,
+        "Fast_Recovery": 154,
+        "Fast_Removal": 283
       }
     },
     "iserdes": {
       "checks": 128,
       "sites": 32,
       "corners": {
-        "Slow_Recovery": 4187,
-        "Slow_Removal": 4597,
-        "Fast_Recovery": 2592,
-        "Fast_Removal": 6574
+        "Slow_Recovery": 4246,
+        "Slow_Removal": 4558,
+        "Fast_Recovery": 2642,
+        "Fast_Removal": 6530
       }
     }
-  }
+  },
+  "passed": true
 }

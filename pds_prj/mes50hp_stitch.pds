@@ -24,6 +24,8 @@
                 (_file "../rtl/display/vout_timing_gen.v" (_format verilog) (_timespec "2026-11-21T18:59:18"))
                 (_file "../rtl/net/eth_udp_tx.v" (_format verilog) (_timespec "2026-11-21T20:08:57"))
                 (_file "../rtl/stitch/bilinear_interp.v" (_format verilog) (_timespec "2026-11-21T20:08:56"))
+                (_file "../rtl/stitch/auto_calib_geometry.v" (_format verilog) (_timespec "2026-11-21T20:28:13"))
+                (_file "../rtl/stitch/auto_calib_engine.v" (_format verilog) (_timespec "2026-11-21T20:28:13"))
                 (_file "../rtl/stitch/calib_param_reg.v" (_format verilog) (_timespec "2026-11-21T20:28:13"))
                 (_file "../rtl/stitch/strip_cache_4b.v" (_format verilog) (_timespec "2026-11-21T20:38:15"))
                 (_file "../rtl/stitch/warp_coord_gen.v" (_format verilog) (_timespec "2026-11-21T20:15:01"))
@@ -103,6 +105,10 @@
                 )
             )
         )
+        (_widget wgt_simulation
+            (_input (_file "../sim/tb_auto_calib.v" (_format verilog)))
+            (_option target (_string "ModelSim Simulator"))
+        )
         (_widget wgt_import_logic_con_file (_input
             (_file "constraints/mes50hp_timing_template.fdc" (_format fdc) (_timespec "2026-11-21T21:40:00"))
             (_file "constraints/mes50hp_cdc.fdc" (_format fdc) (_timespec "2026-11-22T10:00:00"))
@@ -112,13 +118,13 @@
         ))
     )
     (_task tsk_compile (_command cmd_compile (_gci_state (_integer 0))))
-    (_task tsk_synthesis (_command cmd_synthesize (_gci_state (_integer 0)) (_option selected_syn_tool_opt (_integer 2))))
-    (_task tsk_devmap (_command cmd_devmap (_gci_state (_integer 0))))
+    (_task tsk_synthesis (_command cmd_synthesize (_gci_state (_integer 0)) (_option selected_syn_tool_opt (_integer 2)) (_option resource_sharing (_switch OFF)) (_option fanout_guide (_integer 64))))
+    (_task tsk_devmap (_command cmd_devmap (_gci_state (_integer 0)) (_option devmap_remove_dups (_switch OFF))))
     (_task tsk_pnr
         (_widget wgt_edit_route_cons (_input
             (_file "constraints/mes50hp_ddc.rcf" (_format rcf) (_timespec "2026-11-22T16:00:00"))
         ))
-        (_command cmd_pnr (_gci_state (_integer 0)) (_option gplace_seed (_integer 58)))
+        (_command cmd_pnr (_gci_state (_integer 0)) (_option mode (_string "performance")) (_option optimize_multi_corner_timing (_switch ON)) (_option fix_hold_violation (_switch ON)) (_option fix_hold_violation_in_route (_switch ON)) (_option fix_hold_violation_threshold_for_clk_tree (_integer 150)) (_option optimize_gp_recovery (_switch ON)) (_option optimize_dp_recovery (_switch ON)) (_option optimize_rp_recovery (_switch ON)) (_option dc_duplication (_switch ON)) (_option refineplacement_iteration (_integer 40)) (_option slack_prior_in_global_router (_switch ON)) (_option slack_weight (_integer 99)) (_option gplace_seed (_integer 58)))
         (_command cmd_report_post_pnr_timing (_gci_state (_integer 0)))
     )
 )

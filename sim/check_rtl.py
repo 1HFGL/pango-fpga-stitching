@@ -1,4 +1,5 @@
 """Offline source, clock-tree and workspace checks for the MES50HP build."""
+import argparse
 import csv
 import os
 import re
@@ -22,11 +23,14 @@ def require(condition, message):
         raise SystemExit("Static check failed: " + message)
 
 
-def check_clean():
+def check_clean(working_copy=False):
     for directory, subdirs, names in os.walk(ROOT, followlinks=False):
         parent = Path(directory)
         subdirs[:] = [d for d in subdirs if d != ".git" and
                       not getattr((parent/d).lstat(), "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT]
+        if working_copy:
+            subdirs[:] = [d for d in subdirs if d != "__pycache__" and
+                          not (parent/d/"pyvenv.cfg").is_file()]
         for entry in subdirs + names:
             require(entry.lower() not in {"work", "hardware", "transcript", "__pycache__", "modelsim.ini"} and
                     Path(entry).suffix.lower() not in {".hex", ".ppm", ".wlf", ".pyc"},
@@ -43,14 +47,14 @@ def check_board_pins(sources):
             ports.update([f"{name}[{i}]" for i in range(int(width)+1)] if width else [name])
     with (project / "reports/board_pin_audit.csv").open(encoding="utf-8", newline="") as stream:
         audit = {row["port"]: row for row in csv.DictReader(stream)}
-    require(ports == set(audit) and len(ports) == 156, "physical ports vs MES50HP schematic")
+    require(ports == set(audit) and len(ports) == 149, "physical ports vs MES-HDMI-BASE V1.1 schematic")
     fdc = (project / "constraints/mes50hp_pins.fdc").read_text(encoding="utf-8")
     for attr, field in (("LOC","ball"), ("VCCIO","bank_voltage_V"), ("STANDARD","io_standard")):
         pairs = re.findall(r"define_attribute \{p:([^}]+)\} \{PAP_IO_"+attr+r"\} \{([^}]+)\}", fdc)
         require(len(pairs) == len(ports) and dict(pairs) == {k:v[field] for k,v in audit.items()},
                 "physical pad attributes " + attr)
-    require(len({v["ball"] for v in audit.values()}) == len(ports), "duplicate MES50HP ball")
-    print(f"MES50HP pin audit: {len(ports)} physical bits, balls, I/O standards and bank voltages match")
+    require(len({v["ball"] for v in audit.values()}) == len(ports), "duplicate MES-HDMI-BASE V1.1 ball")
+    print(f"MES-HDMI-BASE V1.1 pin audit: {len(ports)} physical bits, balls, I/O standards and bank voltages match")
 
 
 def check_clocks(sources, ip_files):
@@ -132,7 +136,10 @@ def check_clocks(sources, ip_files):
 
 
 def main():
-    check_clean()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--working-copy", action="store_true",
+                        help="Allow local Python environments and interpreter caches during on-site rebuilds")
+    check_clean(parser.parse_args().working_copy)
     sources = {p:code(p) for p in sorted((ROOT/"rtl").rglob("*.v"))}
     for path, source in sources.items():
         # localparam expressions (including those in generate loops) are required
@@ -148,6 +155,10 @@ def main():
     pds_files = [(ROOT/"pds_prj"/s).resolve() for s in re.findall(r'\(_file "(\.\./rtl/[^"]+\.v)"',project)]
     require(len(sources) == len(listed) == len(pds_files) and set(sources) == set(listed) == set(pds_files),
             "all RTL must appear exactly once in ModelSim and PDS")
+    sim_sources = re.findall(r'\(_file "(\.\./sim/[^"]+\.v)"', project)
+    require("../sim/tb_auto_calib.v" in sim_sources and
+            all((ROOT / "pds_prj" / entry).is_file() for entry in sim_sources) and
+            "tb_auto_calib.v" in manifest.splitlines(), "online calibration simulation sources")
     top = re.findall(r'\(_file "[^"]+" \+ "([^"]+)"', project)
     require(top == ["mes50hp_board_top"], "PDS board root")
     ip_files = [ROOT/"pds_prj"/s for s in re.findall(r'\(_ip_source_item "([^"]+)"',project)]

@@ -35,8 +35,9 @@ module dp_seam_finder #(
     localparam IDLE=0, LOAD=1, NEIGHBORS=2, STORE_CELL=3, TRACE_READ=4, TRACE_STEP=5,PREPARE=6;
     wire [11:0] span=ov_x_end>=ov_x_start ? ov_x_end-ov_x_start+12'd1 : 12'd0;
     wire [8:0] columns=(span+1'b1)>>1;
+    wire usable_span=span>=33 && span<=OV_MAX_W;
     wire [11:0] offset={1'b0,eq_pano_x}-ov_x_start;
-    wire in_grid=eq_de && offset<span && span<=OV_MAX_W && eq_pano_y<PANO_H;
+    wire in_grid=eq_de && offset<span && usable_span && eq_pano_y<PANO_H;
     wire [7:0] col_id=in_grid ? offset>>1 : 0;
     wire [8:0] row_id=eq_pano_y>>1;
     wire end_col=eq_pano_x==ov_x_end;
@@ -113,7 +114,10 @@ module dp_seam_finder #(
     wire go_right=right_old<center_old && right_old<left_old;
     wire [17:0] minimum=go_left ? left_old : go_right ? right_old : center_old;
     wire [18:0] total={1'b0,minimum}+peak;
-    wire [17:0] next_cost=active_row==0 ? {8'd0,peak} : total>=INF ? INF : total[17:0];
+    reg feather_fits;
+    always @(posedge clk_vout) if(state==NEIGHBORS)
+        feather_fits<=cell_x>=8 && cell_x+9'd8<active_width;
+    wire [17:0] next_cost=!feather_fits ? INF : active_row==0 ? {8'd0,peak} : total>=INF ? INF : total[17:0];
     wire [8:0] middle=(active_width-1)>>1;
     wire [8:0] distance=cell_x>middle ? cell_x-middle : middle-cell_x;
     wire [8:0] best_distance=best_x>middle ? best_x-middle : middle-best_x;
@@ -141,8 +145,8 @@ module dp_seam_finder #(
         if(state==TRACE_READ || (seam_ready && seam_rd_y<PANO_H))
             read_seam<=seam[seam_address];
         if(state==TRACE_STEP)
-            seam[trace_row]<=use_history && read_seam+12'd2>=traced && traced+12'd2>=read_seam ?
-                             read_seam : traced;
+            seam[trace_row]<=!use_history ? traced : read_seam+12'd2<traced ? read_seam+11'd2 :
+                             traced+12'd2<read_seam ? read_seam-11'd2 : read_seam;
     end
     integer n;
     always @(posedge clk_vout or negedge rst_vout_n) begin
@@ -156,10 +160,10 @@ module dp_seam_finder #(
             if (!frame_enable) begin state<=IDLE; ready<=0; seen<=0; rows_done<=0; bad_frame<=0; end
             else if (eq_vsync && !vs_d) begin
                 if (seen && !bad_frame && rows_done==ROWS && state==IDLE &&
-                    frame_start==ov_x_start && frame_end==ov_x_end && span!=0 && span<=OV_MAX_W) begin
+                    frame_start==ov_x_start && frame_end==ov_x_end && usable_span) begin
                     trace_x<=best_x; trace_row<=ROWS-1; state<=TRACE_READ;
-                    use_history<=seam_ready; path_start<=frame_start; path_end<=frame_end;
-                end else begin ready<=0; state<=IDLE; end
+                    ready<=seam_ready; use_history<=seam_ready; path_start<=frame_start; path_end<=frame_end;
+                end else begin ready<=seam_ready && state!=TRACE_READ && state!=TRACE_STEP; state<=IDLE; end
                 seen<=0; bad_frame<=0; rows_done<=0;
             end else begin
                 if (in_grid && eq_in_ov) seen<=1;
