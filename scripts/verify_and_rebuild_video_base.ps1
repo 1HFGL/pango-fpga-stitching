@@ -2,21 +2,16 @@
 param(
     [string]$Python = '',
     [string]$PdsBin = '',
-    [string]$OutputRoot = ''
+    [string]$OutputRoot = '',
+    [switch]$ReuseValid,
+    [ValidateRange(0,24)][int]$PyJobs = 0,
+    [ValidateRange(0,24)][int]$IoJobs = 0
 )
 $ErrorActionPreference = 'Stop'
+$totalSw = [Diagnostics.Stopwatch]::StartNew()
 $repo = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Path
-if (!$Python) {
-    $envRoots = @($env:VIRTUAL_ENV, (Join-Path $repo '.venv'), (Join-Path $repo 'venv'))
-    if ($env:LOCALAPPDATA) { $envRoots += Join-Path $env:LOCALAPPDATA 'MES50HP-Stitch/venv' }
-    foreach ($envRoot in $envRoots) {
-        if (!$envRoot) { continue }
-        $exe = Join-Path $envRoot 'Scripts/python.exe'
-        if (Test-Path -LiteralPath $exe -PathType Leaf) { $Python = $exe; break }
-    }
-    if (!$Python) { $Python = 'python' }
-}
-$Python = (Get-Command $Python -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
+. (Join-Path $PSScriptRoot 'video_guard.ps1')
+$Python = Resolve-RepoPython $Python $repo
 if ($PdsBin) { $PdsBin = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($PdsBin) }
 if (!$OutputRoot) { $OutputRoot = Join-Path $repo 'pds_prj/reports/video_base_runs' }
 $OutputRoot = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutputRoot)
@@ -37,6 +32,54 @@ foreach ($key in 'POWERSHELL_TELEMETRY_OPTOUT','DOTNET_CLI_TELEMETRY_OPTOUT','VS
 }
 $passed = [Collections.Generic.List[string]]::new()
 
+function Format-CliArg([string]$Arg) {
+    if ($Arg -eq '') { return '""' }
+    if ($Arg -notmatch '[\s"]') { return $Arg }
+    $escaped = $Arg -replace '(\\*)"', '$1$1\"'
+    $escaped = $escaped -replace '(\\+)$', '$1$1'
+    return '"' + $escaped + '"'
+}
+
+function Start-BgProcess([string]$Name, [string]$Executable, [string[]]$Arguments, [string]$WorkingDir) {
+    $psi = New-Object Diagnostics.ProcessStartInfo
+    $psi.FileName = $Executable
+    $psi.Arguments = (($Arguments | ForEach-Object { Format-CliArg $_ }) -join ' ')
+    $psi.WorkingDirectory = $WorkingDir
+    $psi.UseShellExecute = $false
+    $psi.RedirectStandardOutput = $true
+    $psi.RedirectStandardError = $true
+    $psi.CreateNoWindow = $true
+    $proc = New-Object Diagnostics.Process
+    $proc.StartInfo = $psi
+    $sw = [Diagnostics.Stopwatch]::StartNew()
+    [void]$proc.Start()
+    return @{
+        Name = $Name
+        Executable = $Executable
+        Arguments = $Arguments
+        Proc = $proc
+        OutTask = $proc.StandardOutput.ReadToEndAsync()
+        ErrTask = $proc.StandardError.ReadToEndAsync()
+        Sw = $sw
+        Done = $false
+    }
+}
+
+function Finish-BgProcess([hashtable]$Handle) {
+    if (!$Handle.Done) {
+        $Handle.Proc.WaitForExit()
+        $Handle.Sw.Stop()
+        $Handle.Done = $true
+    }
+    $rc = $Handle.Proc.ExitCode
+    $stdout = $Handle.OutTask.GetAwaiter().GetResult()
+    $stderr = $Handle.ErrTask.GetAwaiter().GetResult()
+    $Handle.Proc.Dispose()
+    $text = if ($stderr) { $stdout + $stderr } else { $stdout }
+    [IO.File]::WriteAllText((Join-Path $run "$($Handle.Name).log"), $text)
+    return @{ ExitCode = $rc; Output = $text; Seconds = $Handle.Sw.Elapsed.TotalSeconds }
+}
+
 function Invoke-Logged([string]$Name, [string]$Executable, [string[]]$Arguments) {
     $ErrorActionPreference = 'Continue'
     Write-Host "[$Name] $Executable $Arguments"
@@ -46,14 +89,9 @@ function Invoke-Logged([string]$Name, [string]$Executable, [string[]]$Arguments)
     $passed.Add($Name)
 }
 
-function Test-Python([string]$File, [string[]]$Arguments = @()) {
-    $name = [IO.Path]::GetFileNameWithoutExtension($File)
-    if ($Arguments -contains '--self-test-hdmi') { $name += '-hdmi' }
-    Invoke-Logged $name $Python (@('-B',(Join-Path $repo $File)) + $Arguments)
-}
-
 Write-Host "Video build and verification evidence: $run"
 Push-Location -LiteralPath $stage
+$activeBg = [Collections.Generic.List[hashtable]]::new()
 try {
     $git = (Get-Command git -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1)
     if ($git -and (Test-Path -LiteralPath (Join-Path $repo '.git'))) {
@@ -85,32 +123,102 @@ if cv2.__version__ != "4.13.0": raise SystemExit("loaded cv2 does not match lock
     $depFile = Join-Path $stage 'check_dependencies.py'
     [IO.File]::WriteAllText($depFile, $checkDeps)
     Invoke-Logged 'dependencies' $Python @('-B',$depFile,(Join-Path $repo 'scripts/requirements.txt'))
-    Test-Python 'sim/check_rtl.py' @('--working-copy')
-    Test-Python 'sim/check_bitstream_guard.py'
-    Test-Python 'scripts/calib_stereo_h.py' @('--self-test')
-    Test-Python 'scripts/uart_push_params.py' @('--self-test')
-    Test-Python 'scripts/fixed_golden_model.py' @('--vectors',$stage)
-    Test-Python 'sim/prepare_calibration_flow.py'
-    Test-Python 'sim/check_calibration_gate.py'
-    Test-Python 'sim/check_calibration_quality.py'
-    Test-Python 'sim/check_hdmi_capture_geometry.py'
-    Test-Python 'sim/check_capture_session.py'
-    Test-Python 'sim/check_acceptance_report.py'
-    Test-Python 'sim/check_report_entrypoints.py'
-    Test-Python 'sim/check_udp_loopback.py'
-    Test-Python 'sim/check_host_loopback.py'
-    Test-Python 'sim/check_host_preview.py'
-    Test-Python 'sim/check_bringup_host.py' @('--project',$repo,'--out',(Join-Path $stage 'bringup'))
-    Test-Python 'scripts/pc_host_terminal.py' @('--self-test')
-    Test-Python 'scripts/pc_host_gui.py' @('--self-test')
-    Test-Python 'scripts/pc_host_gui.py' @('--self-test-hdmi')
 
     $shell = (Get-Process -Id $PID).Path
-    $pdsArgs = @('-NoProfile','-NonInteractive','-File',$driver,'-Scope','board','-Python',$Python,'-EvidenceDir',$evidence)
+    $hdlInputs = (Get-VideoFingerprint $Python $guard $repo).build_inputs_sha256
+    Invoke-Logged 'hdl-regression' $shell @('-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',
+        (Join-Path $repo 'sim/run_all_tests.ps1'),'-Fast','-NoCache','-Python',$Python)
+    $hdlLog = Join-Path $run 'hdl-regression.log'
+    $hdlSummary = @(Select-String -LiteralPath $hdlLog -Pattern '^PASS 10 testbench\(es\) \[FAST\(cold\), jobs=\d+\] in [\d.,]+s\. Temporary library and transcript removed\.$')
+    if ($hdlSummary.Count -ne 1 -or (Get-VideoFingerprint $Python $guard $repo).build_inputs_sha256 -ne $hdlInputs) {
+        throw 'Missing cold 10-bench HDL PASS or inputs changed during simulation'
+    }
+    $pdsArgs = @('-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',$driver,'-Scope','board','-Python',$Python,'-EvidenceDir',$evidence)
     if ($PdsBin) { $pdsArgs += @('-PdsBin',$PdsBin) }
-    Invoke-Logged 'pds-board' $shell $pdsArgs
+    if ($ReuseValid) { $pdsArgs += '-ReuseValid' }
+    if ($IoJobs -gt 0) { $pdsArgs += @('-IoJobs',"$IoJobs") }
+    Write-Host "[pds-board] starting in background (overlapped with parallel Python checks)..."
+    $pdsHandle = Start-BgProcess -Name 'pds-board' -Executable $shell -Arguments $pdsArgs -WorkingDir $stage
+    $activeBg.Add($pdsHandle)
+
+    $pySpecs = @(
+        @{ File='sim/check_rtl.py'; Args=@('--working-copy') }
+        @{ File='sim/check_bitstream_guard.py'; Args=@() }
+        @{ File='sim/check_cdc_paths.py'; Args=@() }
+        @{ File='sim/check_camera_profile.py'; Args=@() }
+        @{ File='sim/check_blend_reference.py'; Args=@() }
+        @{ File='scripts/calib_stereo_h.py'; Args=@('--self-test') }
+        @{ File='scripts/uart_push_params.py'; Args=@('--self-test') }
+        @{ File='scripts/fixed_golden_model.py'; Args=@('--vectors','.') }
+        @{ File='sim/prepare_calibration_flow.py'; Args=@() }
+        @{ File='sim/check_calibration_gate.py'; Args=@() }
+        @{ File='sim/check_calibration_quality.py'; Args=@() }
+        @{ File='sim/check_hdmi_capture_geometry.py'; Args=@() }
+        @{ File='sim/check_capture_session.py'; Args=@() }
+        @{ File='sim/check_acceptance_report.py'; Args=@() }
+        @{ File='sim/check_report_entrypoints.py'; Args=@() }
+        @{ File='sim/check_udp_loopback.py'; Args=@() }
+        @{ File='sim/check_host_loopback.py'; Args=@() }
+        @{ File='sim/check_host_preview.py'; Args=@() }
+        @{ File='sim/check_bringup_host.py'; Args=@('--project',$repo,'--out','bringup') }
+        @{ File='scripts/pc_host_terminal.py'; Args=@('--self-test') }
+        @{ File='scripts/pc_host_gui.py'; Args=@('--self-test') }
+        @{ File='scripts/pc_host_gui.py'; Args=@('--self-test-hdmi') }
+    )
+    $pyConcurrency = if ($PyJobs -gt 0) { $PyJobs } else { [Math]::Min([Math]::Max([int]([Environment]::ProcessorCount / 2), 4), 12) }
+    $pySw = [Diagnostics.Stopwatch]::StartNew()
+    $pyOrder = [Collections.Generic.List[string]]::new()
+    $pyQueue = New-Object 'Collections.Generic.Queue[hashtable]'
+    foreach ($spec in $pySpecs) {
+        $name = [IO.Path]::GetFileNameWithoutExtension($spec.File)
+        if ($spec.Args -contains '--self-test-hdmi') { $name += '-hdmi' }
+        $pyOrder.Add($name)
+        $workDir = Join-Path $stage ("py_" + $name)
+        [void][IO.Directory]::CreateDirectory($workDir)
+        $pyQueue.Enqueue(@{
+            Name = $name
+            Args = (@('-B', (Join-Path $repo $spec.File)) + $spec.Args)
+            Cwd = $workDir
+        })
+    }
+    $pyRunning = [Collections.Generic.List[hashtable]]::new()
+    while ($pyQueue.Count -gt 0 -or $pyRunning.Count -gt 0) {
+        while ($pyQueue.Count -gt 0 -and $pyRunning.Count -lt $pyConcurrency) {
+            $item = $pyQueue.Dequeue()
+            $h = Start-BgProcess -Name $item.Name -Executable $Python -Arguments $item.Args -WorkingDir $item.Cwd
+            $pyRunning.Add($h)
+            $activeBg.Add($h)
+        }
+        $doneIdx = -1
+        for ($i = 0; $i -lt $pyRunning.Count; $i++) {
+            if ($pyRunning[$i].Proc.HasExited) { $doneIdx = $i; break }
+        }
+        if ($doneIdx -lt 0) {
+            Start-Sleep -Milliseconds 20
+            continue
+        }
+        $h = $pyRunning[$doneIdx]
+        $pyRunning.RemoveAt($doneIdx)
+        $res = Finish-BgProcess $h
+        if ($res.ExitCode -ne 0) {
+            Write-Host $res.Output
+            throw "$($h.Name) failed with exit $($res.ExitCode). See $run/$($h.Name).log"
+        }
+        Write-Host ("[{0}] PASS ({1:F2}s)" -f $h.Name, $res.Seconds)
+    }
+    $pySw.Stop()
+    foreach ($name in $pyOrder) { $passed.Add($name) }
+    Write-Host ("All {0} Python verification checks passed in parallel in {1:F2}s (concurrency={2})." -f $pyOrder.Count, $pySw.Elapsed.TotalSeconds, $pyConcurrency)
+
+    # Wait for overlapped PDS board build to finish.
+    $pdsRes = Finish-BgProcess $pdsHandle
+    Write-Host $pdsRes.Output
+    if ($pdsRes.ExitCode -ne 0) { throw "pds-board failed with exit $($pdsRes.ExitCode). See $run/pds-board.log" }
+    $passed.Add('pds-board')
+
     Invoke-Logged 'bitstream-status' $Python @('-B',$guard,'status','--repo',$repo,'--evidence',$evidence)
     $record = Get-Content -LiteralPath (Join-Path $evidence 'bitstream.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+    if ($hdlInputs -ne $record.build_inputs_sha256) { throw 'HDL and routed bitstream used different build inputs' }
     $confirmation = [ordered]@{
         status = 'READY_FOR_PROGRAMMING'
         board = 'MES50HP + MES-HDMI-BASE V1.1'
@@ -119,6 +227,8 @@ if cv2.__version__ != "4.13.0": raise SystemExit("loaded cv2 does not match lock
         pds_version = $record.pds_version
         rtl_sha256 = $record.rtl_sha256
         build_inputs_sha256 = $record.build_inputs_sha256
+        hdl_regression = [ordered]@{ passed = $true; no_cache = $true; benches = 10; summary = $hdlSummary[0].Line
+            build_inputs_sha256 = $hdlInputs; log_sha256 = (Get-FileHash -LiteralPath $hdlLog -Algorithm SHA256).Hash.ToLowerInvariant() }
         sbit_sha256 = $record.sbit_sha256
         sbit = Join-Path $evidence $record.file
         descriptor = Join-Path $evidence 'bitstream.json'
@@ -127,9 +237,26 @@ if cv2.__version__ != "4.13.0": raise SystemExit("loaded cv2 does not match lock
         steps = $passed.ToArray()
     }
     $receipt = Join-Path $run 'flash_confirmation.json'
-    [IO.File]::WriteAllText($receipt, ($confirmation | ConvertTo-Json -Depth 3))
-    Write-Host "READY_FOR_PROGRAMMING: $receipt"
+    $draft = Join-Path $run 'confirmation.tmp'
+    [IO.File]::WriteAllText($draft, ($confirmation | ConvertTo-Json -Depth 3))
+    $verified = Invoke-GuardStatus $Python $guard $repo $evidence $draft
+    if ($verified.ExitCode -ne 0) { throw "Confirmation check failed: $($verified.Output)" }
+    [IO.File]::Move($draft, $receipt)
+    $totalSw.Stop()
+    Write-Host ("READY_FOR_PROGRAMMING: $receipt (total {0:F1}s)" -f $totalSw.Elapsed.TotalSeconds)
 } catch {
+    foreach ($h in $activeBg) {
+        if (!$h.Done) {
+            try {
+                if (!$h.Proc.HasExited) {
+                    & taskkill.exe /T /F /PID $h.Proc.Id 2>&1 | Out-Null
+                    $h.Proc.WaitForExit(5000) | Out-Null
+                }
+                $h.Proc.Dispose()
+            } catch {}
+            $h.Done = $true
+        }
+    }
     $_.Exception.Message | Out-File -Encoding UTF8 -LiteralPath (Join-Path $run 'blocked.log')
     throw
 } finally {

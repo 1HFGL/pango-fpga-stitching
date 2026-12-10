@@ -1,6 +1,18 @@
 `timescale 1ns/1ps
 module tb_production_stress #(parameter FULL_RATE_WINDOW=0);
+`ifdef FAST_SIM
+    localparam CW=160, CH=32, PW=256, HEIGHT=128, TOP=48, SKIP_F=0, SCCB_FREQ=800000, HDMI_FREQ=400000;
+    localparam CAM_LINE=400, CAM_FRAME=40000;
+    localparam COL_L=16, COL_R=CW-16, HX_L=16, HX_R=PW-16;
+    localparam HALF_W=PW/2, PAYLOAD_END=58+PW, PKT_BYTES=PAYLOAD_END+4, HALVES_PER_FRAME=2*CH;
+    localparam RATE_TICKS=100000;
+`else
+    localparam CW=640, CH=480, PW=1024, HEIGHT=600, TOP=48, SKIP_F=1, SCCB_FREQ=1600000, HDMI_FREQ=1600000;
+    localparam CAM_LINE=1600, CAM_FRAME=800000;
+    localparam COL_L=64, COL_R=576, HX_L=64, HX_R=960;
+    localparam HALF_W=512, PAYLOAD_END=1082, PKT_BYTES=1086, HALVES_PER_FRAME=960;
     localparam RATE_TICKS=FULL_RATE_WINDOW ? 50000000 : 2500000;
+`endif
     reg refclk=0, pclk=0, reset_n=0;
     always #10 refclk=~refclk;
     always #10.417 pclk=~pclk;
@@ -30,7 +42,7 @@ module tb_production_stress #(parameter FULL_RATE_WINDOW=0);
     end
     // Use the production raster, MAC, DDR/native bridge and both capture paths.
     // Shorten only initial camera skipping, SCCB setup and button debounce.
-    mes50hp_board_top #(.SKIP_FRAMES(1),.ONE_SEC_CYC(1000)) dut(
+    mes50hp_board_top #(.CAM_W(CW),.CAM_H(CH),.PANO_W(PW),.PANO_H(CH),.SKIP_FRAMES(SKIP_F),.ONE_SEC_CYC(1000)) dut(
         .clk_50m(refclk),.sys_rst_n(reset_n),.uart_rx(1'b1),.key_n(3'b111),.option_key_n(options),
         .cam_l_rst_n(lrst),.cam_r_rst_n(rrst),.cam_l_pclk(pclk),.cam_r_pclk(rpclk),
         .cam_l_vsync(lv),.cam_r_vsync(rv),.cam_l_href(lh),.cam_r_href(rh),.cam_l_data(ld),.cam_r_data(rd),
@@ -41,17 +53,25 @@ module tb_production_stress #(parameter FULL_RATE_WINDOW=0);
         .mem_rst_n(),.mem_ck(),.mem_ck_n(),.mem_cke(),.mem_cs_n(),.mem_ras_n(),.mem_cas_n(),
         .mem_we_n(),.mem_odt(),.mem_a(),.mem_ba(),.mem_dm(),.mem_dqs(),.mem_dqs_n(),.mem_dq());
     assign {txc,ctl,txd}={dut.core.eth_txc,dut.core.eth_tx_ctl,dut.core.eth_txd};
-    defparam dut.core.u_sccb_dual.CLK_FREQ=1600000,dut.hdmi_init.CLK_FREQ=1600000,
+    defparam dut.core.u_sccb_dual.CLK_FREQ=SCCB_FREQ,dut.hdmi_init.CLK_FREQ=HDMI_FREQ,
         dut.core.u_ddr3_frame_hub.ONE_SEC_CYC=RATE_TICKS,
         dut.core.u_cam_sync_mon.ONE_SEC_CYC=RATE_TICKS;
+`ifdef FAST_SIM
+    defparam dut.core.u_vout_timing_gen.H_ACT=PW,dut.core.u_vout_timing_gen.H_SYNC=8,
+        dut.core.u_vout_timing_gen.H_BP=16,dut.core.u_vout_timing_gen.H_FP=24,
+        dut.core.u_vout_timing_gen.V_ACT=HEIGHT,dut.core.u_vout_timing_gen.V_SYNC=2,
+        dut.core.u_vout_timing_gen.V_BP=3,dut.core.u_vout_timing_gen.V_FP=2,
+        dut.core.u_osd_overlay.BOTTOM_Y=TOP+CH,
+        dut.core.u_eth_udp_tx.HALF_W=HALF_W,dut.core.u_eth_udp_tx.HEIGHT=CH,dut.core.u_eth_udp_tx.RESET_TICKS=8;
+`endif
     check_frame_rates #(RATE_TICKS) rates(dut.core.clk_ddr_ui,dut.core.rst_ddr_n,
         dut.core.u_ddr3_frame_hub.wr_bank,dut.core.u_ddr3_frame_hub.rd_bank,
         dut.core.u_ddr3_frame_hub.sequence_id,dut.core.u_ddr3_frame_hub.latest_bank,
         dut.core.u_ddr3_frame_hub.have_latest,dut.core.u_ddr3_frame_hub.switch_page,
         refclk,dut.core.rst_ctrl_n,dut.core.pair_commit,dut.core.disp_new_frame,
         dut.core.pair_fps_val,dut.core.out_fps_val);
-    model_ov5640 #(640,480,0,1600,800000,-1) left(pclk,lrst,lscl,lsda,ls,lv,lh,ld);
-    model_ov5640 #(640,480,1,1600,800000,-1) right(rpclk,rrst,rscl,rsda,rs,rv,rh,rd);
+    model_ov5640 #(CW,CH,0,CAM_LINE,CAM_FRAME,-1) left(pclk,lrst,lscl,lsda,ls,lv,lh,ld);
+    model_ov5640 #(CW,CH,1,CAM_LINE,CAM_FRAME,-1) right(rpclk,rrst,rscl,rsda,rs,rv,rh,rd);
     // Acquisition starts at SCCB completion. Its second full window closes
     // later than the DDR window, which starts at control reset release.
     integer pin_frames_l=0,pin_frames_r=0,first_l=0,first_r=0;
@@ -102,16 +122,16 @@ module tb_production_stress #(parameter FULL_RATE_WINDOW=0);
         end
     end
 
-    reg [15:0] hdmi_pixels [0:491519];
-    // Two non-overlap columns map exactly to camera x=64 and x=576 under
+    reg [15:0] hdmi_pixels [0:PW*CH-1];
+    // Two non-overlap columns map exactly to camera COL_L and COL_R under
     // the power-up homographies. Timestamp the *second byte on the DVP pin*.
-    time acquired[0:30719];
-    reg [15:0] captured_rgb[0:30719];
+    time acquired[0:64*CH-1];
+    reg [15:0] captured_rgb[0:64*CH-1];
     wire [1:0] byte_clock={rpclk,pclk},line_valid={rh,lh},frame_sync={rv,lv};
     wire [15:0] pin_data={rd,ld};
     genvar eye;
     generate for(eye=0;eye<2;eye=eye+1) begin : probe
-        localparam COL=eye==0 ? 64 : 576;
+        localparam COL=eye==0 ? COL_L : COL_R;
         integer byte_index=0,line_index=0,sample_index;
         reg was_href=0;
         reg [7:0] high_byte;
@@ -120,8 +140,8 @@ module tb_production_stress #(parameter FULL_RATE_WINDOW=0);
             if(frame_sync[eye]) begin byte_index=0; line_index=0; end
             else if(line_valid[eye]) begin
                 if(byte_index==2*COL) high_byte=data;
-                if(byte_index==2*COL+1 && line_index<480) begin
-                    sample_index=(32*eye+high_byte[7:3])*480+line_index;
+                if(byte_index==2*COL+1 && line_index<CH) begin
+                    sample_index=(32*eye+high_byte[7:3])*CH+line_index;
                     acquired[sample_index]=$time;
                     captured_rgb[sample_index]={high_byte,data};
                 end
@@ -137,15 +157,15 @@ module tb_production_stress #(parameter FULL_RATE_WINDOW=0);
     reg prev_de=0,prev_vs=0,raster_started=0;
     always @(posedge hc) if(checking) begin
         if(vs && !prev_vs) begin
-            if(raster_started && (hy!=600 || hx!=0)) die("physical HDMI raster height");
+            if(raster_started && (hy!=HEIGHT || hx!=0)) die("physical HDMI raster height");
             if(prev_start!=0) hdmi_period=$time-prev_start;
             prev_start=$time;
             raster_started=1; hd_frames=hd_frames+1; hx=0;hy=0;stamp=-1;
         end
         if(de && raster_started) begin
-            if(^rgb===1'bx || hx>=1024 || hy>=600) die("unknown pixel or invalid HDMI raster");
-            if(hy>=48 && hy<528) begin
-                if(hx==64 && hy==64) begin
+            if(^rgb===1'bx || hx>=PW || hy>=HEIGHT) die("unknown pixel or invalid HDMI raster");
+            if(hy>=TOP && hy<TOP+CH) begin
+                if(hx==HX_L && hy==TOP+16) begin
                     if(previous_stamp>=0) begin
                         if(rgb[23:19]==previous_stamp) same_stamp=same_stamp+1;
                         else changed_stamp=changed_stamp+1;
@@ -154,14 +174,14 @@ module tb_production_stress #(parameter FULL_RATE_WINDOW=0);
                     end
                     previous_stamp=rgb[23:19]; previous_out=rates.ctrl_out;
                 end
-                hdmi_pixels[(hy-48)*1024+hx]={rgb[23:19],rgb[15:10],rgb[7:3]};
+                hdmi_pixels[(hy-TOP)*PW+hx]={rgb[23:19],rgb[15:10],rgb[7:3]};
                 pan_pixels=pan_pixels+1;
-                if(hy<527 && (hx==64 || hx==960)) begin
-                    age_index=((hx==960 ? 32 : 0)+rgb[23:19])*480+hy-48;
-                    if((^acquired[age_index])===1'bx || captured_rgb[age_index]!==hdmi_pixels[(hy-48)*1024+hx]) begin
-                        if(unmatched==0) $display("DVP_HDMI unmatched xy=%0d,%0d stamp=%0d capture=%h output=%h",hx,hy,rgb[23:19],captured_rgb[age_index],hdmi_pixels[(hy-48)*1024+hx]);
+                if(hy<TOP+CH-1 && (hx==HX_L || hx==HX_R)) begin
+                    age_index=((hx==HX_R ? 32 : 0)+rgb[23:19])*CH+hy-TOP;
+                    if((^acquired[age_index])===1'bx || captured_rgb[age_index]!==hdmi_pixels[(hy-TOP)*PW+hx]) begin
+                        if(unmatched==0) $display("DVP_HDMI unmatched xy=%0d,%0d stamp=%0d capture=%h output=%h",hx,hy,rgb[23:19],captured_rgb[age_index],hdmi_pixels[(hy-TOP)*PW+hx]);
                         unmatched=unmatched+1;
-                    end else if(hx==64) begin
+                    end else if(hx==HX_L) begin
                         age=$time-acquired[age_index];
                         if(timed_l==0 || age<min_l) min_l=age;
                         if(age>max_l) max_l=age;
@@ -175,7 +195,7 @@ module tb_production_stress #(parameter FULL_RATE_WINDOW=0);
                 end
                 // The sensor stamps both eyes in red. Use interior rows/columns
                 // to exclude the warp's intentionally invalid image borders.
-                if(hy>=64 && hy<512 && hx>=16 && hx<1008) begin
+                if(hy>=TOP+8 && hy<TOP+CH-8 && hx>=16 && hx<PW-16) begin
                     if(stamp<0) stamp=rgb[23:19];
                     if(stamp==0 || rgb[23:19]!=stamp) torn=torn+1;
                 end
@@ -183,7 +203,7 @@ module tb_production_stress #(parameter FULL_RATE_WINDOW=0);
             hx=hx+1;
         end
         if(prev_de && !de && raster_started) begin
-            if(hx!=1024) die("physical HDMI raster width");
+            if(hx!=PW) die("physical HDMI raster width");
             hx=0; hy=hy+1;
         end
         prev_de=de;prev_vs=vs;
@@ -191,26 +211,35 @@ module tb_production_stress #(parameter FULL_RATE_WINDOW=0);
 
     // Decode actual RGMII pins; the Ethernet payload is checked against
     // independently sampled HDMI pixels in the corresponding source line.
+    reg [31:0] crc_lut [0:255];
+    integer ci,cb;
+    reg [31:0] cval;
+    initial begin
+        for(ci=0;ci<256;ci=ci+1) begin
+            cval=ci;
+            for(cb=0;cb<8;cb=cb+1) cval=cval[0] ? (cval>>1)^32'hedb88320 : cval>>1;
+            crc_lut[ci]=cval;
+        end
+    end
     reg [3:0] lo;
     reg low_ctl;
     reg [7:0] octet;
     reg [15:0] fid,tag,size,pixel;
     reg [31:0] crc,fcs;
-    integer pos=0,packets=0,net_frames=0,expected_half=0,previous_id=-1,idx,k;
+    integer pos=0,packets=0,net_frames=0,expected_half=0,previous_id=-1,idx;
     reg capture_wire=0;
-    always @(posedge txc) begin #1;lo=txd;low_ctl=ctl;end
-    always @(negedge txc) begin
-        #1;
+    wire sample_txc;
+    assign #1 sample_txc=txc;
+    always @(posedge sample_txc) if(checking && raster_started) begin lo=txd;low_ctl=ctl;end
+    always @(negedge sample_txc) begin
         if(!checking || !raster_started) capture_wire=0;
         else if(!ctl) capture_wire=1;
         if(capture_wire && ctl) begin
             if(!low_ctl || ^{txd,lo}===1'bx) die("invalid RGMII nibble");
             octet={txd,lo};
             if(pos==0) begin crc=32'hffffffff; fcs=0;end
-            if(pos>=8 && pos<1082) begin
-                crc=crc^{24'b0,octet};
-                for(k=0;k<8;k=k+1) crc=crc[0] ? (crc>>1)^32'hedb88320 : crc>>1;
-            end
+            if(pos>=8 && pos<PAYLOAD_END)
+                crc=(crc>>8)^crc_lut[crc[7:0]^octet];
             if(pos<7 && octet!=8'h55) die("preamble");
             if(pos==7 && octet!=8'hd5) die("delimiter");
             if((pos==42 || pos==44) && octet!=8'h17) die("UDP port high");
@@ -223,26 +252,26 @@ module tb_production_stress #(parameter FULL_RATE_WINDOW=0);
                 56: size[15:8]=octet; 57: size[7:0]=octet;
                 default: begin end
             endcase
-            if(pos>=58 && pos<1082) begin
-                if(tag[14:0]>=480 || size!=512) die("UDP half-line address/size");
-                if(pos%2==0) pixel[15:8]=octet;
+            if(pos>=58 && pos<PAYLOAD_END) begin
+                if(tag[14:0]>=CH || size!=HALF_W) die("UDP half-line address/size");
+                if(pos[0]==0) pixel[15:8]=octet;
                 else begin
                     pixel[7:0]=octet;
-                    idx=tag[14:0]*1024+tag[15]*512+(pos-58)/2;
+                    idx=tag[14:0]*PW+tag[15]*HALF_W+((pos-58)>>1);
                     if(pixel!==hdmi_pixels[idx]) die("wire RGB565 differs from HDMI");
                 end
             end
-            if(pos>=1082 && pos<1086) fcs[(pos-1082)*8+:8]=octet;
+            if(pos>=PAYLOAD_END && pos<PKT_BYTES) fcs[(pos-PAYLOAD_END)*8+:8]=octet;
             pos=pos+1;
         end else if(pos!=0) begin
-            if(pos!=1086 || fcs!==~crc) die("wire length or CRC32");
+            if(pos!=PKT_BYTES || fcs!==~crc) die("wire length or CRC32");
             if(tag[14:0]*2+tag[15]!=expected_half) die("missing or reordered UDP half");
             if(expected_half==0) begin
                 if(previous_id>=0 && ((fid-previous_id)&65535)!=2) die("missing UDP frame");
                 previous_id=fid;
             end else if(fid!=previous_id) die("mixed UDP frame IDs");
             packets=packets+1;
-            if(expected_half==959) begin net_frames=net_frames+1;expected_half=0;end
+            if(expected_half==HALVES_PER_FRAME-1) begin net_frames=net_frames+1;expected_half=0;end
             else expected_half=expected_half+1;
             pos=0;
         end
@@ -288,7 +317,7 @@ module tb_production_stress #(parameter FULL_RATE_WINDOW=0);
         @(negedge refclk);options=4'b0101; repeat(65) @(negedge refclk);options=15;
         wait(dut.core.u_ddr3_frame_hub.have_read);
         @(posedge dut.core.scan_frame_sof); @(negedge dut.core.clk_vout); checking=1;
-        wait(dut.core.scan_in_pano && dut.core.scan_pano_y==220 && dut.core.scan_pano_x==64);
+        wait(dut.core.scan_in_pano && dut.core.scan_pano_y==(CH==480 ? 220 : CH/2) && dut.core.scan_pano_x==HX_L);
         @(negedge dut.core.clk_ddr_ui);
         blackout_start=$time;
         level_at_l=dut.core.u_ddr3_frame_hub.level_l;level_at_r=dut.core.u_ddr3_frame_hub.level_r;
@@ -300,8 +329,8 @@ module tb_production_stress #(parameter FULL_RATE_WINDOW=0);
         $display("NATIVE period=%0d measured_ui=%0d blocked_ui=%0d write_beats32B=%0d read_beats32B=%0d",period,ui_clocks,blocked,write_beats,read_beats);
         $display("DVP_HDMI samples_l=%0d samples_r=%0d min_l_ns=%0d max_l_ns=%0d min_r_ns=%0d max_r_ns=%0d hdmi_period_ns=%0d",
             timed_l,timed_r,min_l,max_l,min_r,max_r,hdmi_period);
-        if(hd_frames!=3 || pan_pixels!=3*491520 || !ls || !rs || !dut.core.cam_sync_ok ||
-           net_frames<1 || packets!=net_frames*960 || expected_half!=0 || accepted<1 ||
+        if(hd_frames!=3 || pan_pixels!=3*PW*CH || !ls || !rs || !dut.core.cam_sync_ok ||
+           net_frames<1 || packets!=net_frames*HALVES_PER_FRAME || expected_half!=0 || accepted<1 ||
            !dut.hdmi_configured || !dut.core.en_dp_seam_vout || !dut.core.en_eth_tx_vout || write_ops==0 || read_ops==0)
             die("coverage or frame delivery");
         if(!FULL_RATE_WINDOW) rates.check_totals;
@@ -309,7 +338,7 @@ module tb_production_stress #(parameter FULL_RATE_WINDOW=0);
             die("10811 must repeat a physical HDMI frame after rejection");
         $display("HDMI_RATE_CHECK stall=%0d rejected=%0d same_stamp=%0d changed_stamp=%0d extra_new=0",stall,rejected,same_stamp,changed_stamp);
         if(miss_l || miss_r || torn || rejected || over_l || over_r) die("frame integrity or DDR service deadline");
-        if(unmatched || timed_l!=3*479 || timed_r!=3*479 || hdmi_period==0) die("DVP to HDMI latency coverage");
+        if(unmatched || timed_l!=3*(CH-1) || timed_r!=3*(CH-1) || hdmi_period==0) die("DVP to HDMI latency coverage");
         if(min_l==0 || min_r==0 || max_l>100000000 || max_r>100000000) die("DVP to HDMI exceeded 100 ms");
         if(FULL_RATE_WINDOW) begin
             wait(rates.windows==2); @(negedge refclk);

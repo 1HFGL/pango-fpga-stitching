@@ -17,6 +17,15 @@ def main():
     left = [q, 0, 0, 0, q, 0, 0, 0, q]
     right = [q, 0, -384 * q, 0, q, 0, 0, 0, q]
     valid = dict(h_l=left, h_r=right, ov_x_start=384, ov_x_end=639)
+    steep = dict(valid, h_l=left.copy(), h_r=right.copy())
+    for eye in ("h_l", "h_r"):
+        steep[eye][4:6] = [3*q, -300*q]
+    serial = mapping_safety(steep)
+    assert not serial["cache_safe"] and not serial["safe_for_uart"], serial
+    for window in serial["row_window"].values():
+        assert window["required_source_rows"] == 2 and window["delivery_miss_rows"] > 0
+        assert window["worst_delivery"]["output_row"] == 259 and window["worst_delivery"]["required_row"] == 478
+        assert window["worst_delivery"]["delivered_through"] <= 359
     shift = right.copy()
     shift[5] = 35 * q
     chart = test_chart(1024, 392, 20, cols=12, rows=9)
@@ -25,8 +34,16 @@ def main():
         with patch("serial.Serial") as port:
             write = port.return_value.__enter__.return_value.write
             write.side_effect = len
+            params.write_text(json.dumps(steep), encoding="utf-8")
+            try:
+                push(params, "MOCK")
+            except ValueError as exc:
+                assert "output row 259 needs 478, delivered through" in str(exc), exc
+            else:
+                raise AssertionError("UART accepted a row-delivery deadline miss")
+            port.assert_not_called()
             for name, matrix, field, expected in (
-                ("shift", shift, "cache_miss_pixels", 639),
+                ("shift", shift, "cache_safe", False),
                 ("same footprint", left, "covered_mid_columns", 639),
             ):
                 bad = dict(valid, h_r=matrix, cache_safe=True, safe_for_uart=True)

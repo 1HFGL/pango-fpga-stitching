@@ -9,6 +9,7 @@ from zipfile import ZipFile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "pds_prj/diagnostics"))
 import video_bitstream_guard as gate
+from check_cdc_paths import physical_fixture
 
 
 def file(root, name, value):
@@ -27,7 +28,7 @@ def rejected(fn, label):
     raise AssertionError("Unexpected acceptance: " + label)
 
 
-def exercise(root):
+def make_fixture(root):
     repo, stage, out = (root / d for d in ("repo", "stage", "reports"))
     for name in ("rtl/test.v", "pds_prj/mes50hp_stitch.pds", "pds_prj/stitch_params.vh",
                  "pds_prj/constraints/test.fdc", "pds_prj/ip/test.v"):
@@ -41,8 +42,9 @@ def exercise(root):
     file(stage, "checked_bitstream/bitstream.tcl", "gen_bit_stream -input_db_file {" + db.as_posix() + "}")
     bitlog = file(out, "bitstream.log", "Action gen_bit_stream: Real time elapsed")
     file(stage, "checked_bitstream/bitstream.log", bitlog.read_bytes())
-    timing = ["| Tool Version : Fabric Compiler (version 2021.4-SP1.2 <build 96435>)",
-              "| Design       : mes50hp_board_top", "Design Summary : All Constraints Met."]
+    timing = ["| Tool Version : Fabric Compiler (version 2022.2-SP6.7.1 <build 188940>)",
+              "| Design       : mes50hp_board_top", "| Device : PGL50H", "| Package : FBG484", "| Speed Grade : -6",
+              "Design Summary : All Constraints Met."]
     corners, pulse = {}, {}
     for corner in ("Slow", "Fast"):
         for check in ("Setup", "Hold", "Recovery", "Removal"):
@@ -54,13 +56,22 @@ def exercise(root):
     with ZipFile(out / "pds_reports.zip", "w") as z:
         z.write(native, gate.TIMING_REPORT)
     route = gate.sha(db)
+    physical_fixture(out, route)
+    resets = {key: dict(checks=checks, sites=sites, corners={f"{corner}_{check}": 12 for corner in ("Slow", "Fast")
+              for check in ("Recovery", "Removal")}) for key, checks, sites in (("iserdes", 128, 32), ("ddc", 160, 8))}
+    (out / "phy_resets").mkdir()
+    gate.save(out / "phy_resets/summary.json", dict(routed_sha256=route, passed=True, groups=resets))
+    lanes = {str(lane): [f"D:CLM_{lane}", f"RST_DQS:DQSL_{lane}"] for lane in range(8)}
+    with ZipFile(out / "ddr_routes.zip", "w") as archive:
+        archive.writestr("branches.json", json.dumps(dict(routed_sha256=route, passed=True, branches=lanes)))
+        archive.writestr("native.log", "\n".join(f"WIRE {lane}\n  D of CLM_{lane}\n    RST_DQS of DQSL_{lane}" for lane in range(8)))
     gate.save(out / "summary.json", dict(routed_sha256=route, top=gate.TOP, design_status="All Constraints Met.",
                                          corners=corners, minimum_pulse_width=pulse))
     high = out / "highspeed_io"
     high.mkdir()
     gate.save(high / "summary.json", dict(routed_db_sha256=route, target=gate.TOP, profile="board",
               post_route_status="All Constraints Met.", physical_io_bits=47, edge_corner_checks=188,
-              passing_checks=188, tool_version="2021.4-SP1.2"))
+              passing_checks=188, tool_version="2022.2-SP6.7.1"))
     io_csv = high / "io_paths.csv"
     path_reports = {}
     with io_csv.open("w", newline="", encoding="utf-8") as stream:
@@ -85,9 +96,53 @@ def exercise(root):
     gate.save(descriptor, legacy)
     rejected(lambda: gate.verify(out, repo, legacy), "legacy descriptor")
     gate.record(out, repo, stage)
+    return repo, stage, out
+
+
+def exercise(root):
+    repo, stage, out = make_fixture(root)
+    descriptor, image = out / "bitstream.json", out / gate.BIT
+    binary = image.read_bytes()
+    io_csv, native = out / "highspeed_io/io_paths.csv", stage / gate.TIMING_REPORT
     bound = gate.load(descriptor)
     gate.verify(out, repo, bound)
     print("accepted internally consistent synthetic two-corner fixture")
+    for name in ("gray_summary.json", "gray_slow.csv", "gray_fast.csv", "phy_resets/summary.json", "ddr_routes.zip"):
+        path = out / name
+        original = path.read_bytes()
+        path.unlink()
+        rejected(lambda: gate.verify(out, repo, bound), "missing " + name)
+        path.write_bytes(original + b" ")
+        rejected(lambda: gate.verify(out, repo, bound), "modified " + name)
+        path.write_bytes(original)
+        if name.endswith(".zip"):
+            with ZipFile(path) as archive:
+                branches = json.loads(archive.read("branches.json"))
+                log = archive.read("native.log")
+            for bad in (dict(routed_sha256="0"*64), dict(passed=False), dict(branches={})):
+                with ZipFile(path, "w") as archive:
+                    archive.writestr("branches.json", json.dumps({**branches, **bad}))
+                    archive.writestr("native.log", log)
+                rejected(lambda: gate.record(out, repo, stage), f"invalid DDR branches {next(iter(bad))}")
+        elif name.endswith(".csv"):
+            path.write_bytes(original.replace(bound["routed_sha256"].encode(), b"a"*64, 1))
+            rejected(lambda: gate.record(out, repo, stage), "wrong routed database " + name)
+            path.write_bytes(original.splitlines(keepends=True)[0] + b"".join(original.splitlines(keepends=True)[2:]))
+            rejected(lambda: gate.record(out, repo, stage), "missing physical path " + name)
+            path.write_bytes(original.replace(b"CLMA_10_80/site", b"CLMA_99_99/site", 1))
+            rejected(lambda: gate.record(out, repo, stage), "different physical path across corners " + name)
+        else:
+            summary = json.loads(original)
+            for bad in (dict(routed_sha256="0"*64), dict(passed=False)):
+                gate.save(path, {**summary, **bad})
+                rejected(lambda: gate.record(out, repo, stage), f"invalid {name}: {next(iter(bad))}")
+            if name.startswith("gray"):
+                del summary["corners"]["fast"]["cdc_paths"]["osd_ack"]
+            else:
+                summary["groups"]["ddc"]["corners"]["Slow_Recovery"] = -1
+            gate.save(path, summary)
+            rejected(lambda: gate.record(out, repo, stage), "incomplete or failing " + name)
+        path.write_bytes(original)
     wrong_version = dict(bound, pds_version="2022.2-SP6.4")
     rejected(lambda: gate.verify(out, repo, wrong_version), "descriptor PDS version disagrees with routed reports")
     for name in ("rtl/test.v", "pds_prj/constraints/test.fdc"):

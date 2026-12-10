@@ -201,16 +201,16 @@ module osd_overlay #(
     wire alert_l=hold_l!=0,alert_r=hold_r!=0;
     wire alert_blink=blink_cnt[2];
     wire frame_blank=blend_vsync && !vs_d;
-    wire [3:0] bank_l=compare_busy ? cell_idx : {cell_row,cell_col_l};
-    wire [3:0] bank_r=compare_busy ? cell_idx : {cell_row,cell_col_r};
-    wire [SUM_BITS-1:0] sum_l=curr_l[bank_l],sum_r=curr_r[bank_r];
-    wire [7:0] sig_l=signature(sum_l),sig_r=signature(sum_r);
+    wire [3:0] bank_l={cell_row,cell_col_l};
+    wire [3:0] bank_r={cell_row,cell_col_r};
+    wire [SUM_BITS-1:0] cmp_sum_l=curr_l[cell_idx],cmp_sum_r=curr_r[cell_idx];
+    wire [7:0] sig_l=signature(cmp_sum_l),sig_r=signature(cmp_sum_r);
     wire [7:0] old_l=prev_sig_l[cell_idx],old_r=prev_sig_r[cell_idx];
     wire rising_l=sig_l>=old_l,rising_r=sig_r>=old_r;
     wire [7:0] abs_l=(rising_l ? sig_l : old_l)-(rising_l ? old_l : sig_l);
     wire [7:0] abs_r=(rising_r ? sig_r : old_r)-(rising_r ? old_r : sig_r);
     wire [11:0] next_sad_l=sad_l+abs_l,next_sad_r=sad_r+abs_r;
-    wire [SUM_BITS-1:0] pixel_sum_l=sum_l+y8,pixel_sum_r=sum_r+y8;
+    wire [SUM_BITS-1:0] pixel_sum_l=curr_l[bank_l]+y8,pixel_sum_r=curr_r[bank_r]+y8;
 
     genvar slot;
     generate for(slot=0;slot<16;slot=slot+1) begin : blind_cells

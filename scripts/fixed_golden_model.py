@@ -35,37 +35,31 @@ def homography_coords(matrix, x, y, w, h):
 
 
 def row_window(matrix, width, height, pano_width, win_rows=32, prefetch_ahead=12, valid_canvas=None):
+    """At SOF preload during V_SYNC + V_BP + PANO_Y0; thereafter budget one completed row per line.
+
+    Idle periods cannot be banked past the request horizon. A refill invalidates its old slot
+    before row_done exposes the new tag, so neither tag is guaranteed during that line.
+    """
     x = np.arange(pano_width, dtype=np.int64)
     required = exceeded = 0
     peak_row = None
-    # Exact strip_cache_4b.v row-level state machine (infinite-BW DDR3 lower bound).
-    # Any miss observed here is guaranteed to drop nbr_valid=0 in hardware.
-    next_row = 0
+    preload_periods = 7 + 14 + 48
+    next_row = min(height, win_rows, preload_periods)
     horizon = win_rows - 1
     prev_line_min_y = 0
     have_previous = False
-    present = [False] * win_rows
-    tags = [-1] * win_rows
     cache_miss_pixels = 0
     cache_miss_rows = 0
     first_miss_row = None
 
-    def flush_prefetch():
-        nonlocal next_row
-        protect_limit = (prev_line_min_y + win_rows - 1) if have_previous else win_rows
-        target_end = min(height, horizon + 1, protect_limit)
-        while next_row < target_end:
-            slot = next_row % win_rows
-            present[slot] = True
-            tags[slot] = next_row
-            next_row += 1
-
-    flush_prefetch()
+    delivery_miss_rows = 0
+    worst_delivery = None
     for y in range(height):
         valid, _, v = homography_coords(matrix, x, y, width, height)
         if valid_canvas is not None:
             valid_canvas[y] |= valid
         rows = v[valid] >> 4
+        protect_limit = prev_line_min_y + win_rows - 1 if have_previous else win_rows
         if rows.size:
             min_r, max_r = int(rows.min()), int(rows.max())
             # Both floor(v) and floor(v)+1 are fetched by the four-bank sampler.
@@ -74,36 +68,31 @@ def row_window(matrix, width, height, pano_width, win_rows=32, prefetch_ahead=12
             if count > required:
                 required, peak_row = count, y
 
-            # Flush any rows unlocked by prev_line_min_y at start of scanline y.
-            flush_prefetch()
-            protect_limit = (prev_line_min_y + win_rows - 1) if have_previous else win_rows
-            next_horizon = max(horizon, max_r + prefetch_ahead)
-            next_end = max(next_row, min(height, next_horizon + 1, protect_limit))
-            max_y1 = height - 1 if max_r == height - 1 else max_r + 1
-            if max_y1 < next_row and min_r >= next_end - win_rows:
-                horizon = next_horizon
-                flush_prefetch()
-            else:
-                row_misses = 0
-                for sy in rows.tolist():
-                    y1 = sy if sy == height - 1 else sy + 1
-                    s0, s1 = sy % win_rows, y1 % win_rows
-                    if not (present[s0] and present[s1] and tags[s0] == sy and tags[s1] == y1):
-                        row_misses += 1
-                    if sy + prefetch_ahead > horizon:
-                        horizon = sy + prefetch_ahead
-                        flush_prefetch()
-                if row_misses:
-                    cache_miss_pixels += row_misses
-                    cache_miss_rows += 1
-                    if first_miss_row is None:
-                        first_miss_row = y
+            late = rows + 1 >= next_row
+            horizon = max(horizon, max_r + prefetch_ahead)
+            refilling = next_row < min(height, horizon + 1, protect_limit)
+            row_misses = int(np.count_nonzero(late | (rows < next_row + refilling - win_rows)))
+            if row_misses:
+                cache_miss_pixels += row_misses
+                cache_miss_rows += 1
+                if first_miss_row is None:
+                    first_miss_row = y
+            if late.any():
+                delivery_miss_rows += 1
+                lag = max_r + 2 - next_row
+                if worst_delivery is None or lag > worst_delivery["short_by"]:
+                    worst_delivery = dict(output_row=y, required_row=max_r + 1,
+                                          delivered_through=next_row - 1, short_by=lag)
+        if next_row < min(height, horizon + 1, protect_limit):
+            next_row += 1
+        if rows.size:
             prev_line_min_y = min_r
             have_previous = True
     return dict(max_row_v_span=max(0, required - 2), required_source_rows=required,
                 peak_output_row=peak_row, exceeding_output_rows=exceeded,
                 cache_miss_pixels=cache_miss_pixels, cache_miss_rows=cache_miss_rows,
-                first_miss_row=first_miss_row, cache_safe=(cache_miss_pixels == 0))
+                first_miss_row=first_miss_row, delivery_miss_rows=delivery_miss_rows,
+                worst_delivery=worst_delivery, cache_safe=(cache_miss_pixels == 0))
 
 
 def mapping_metrics(h_l, h_r, width, height, pano_width):
@@ -374,26 +363,37 @@ def project(src, matrix, x, y, width, view, eye):
 
 def gain_step(left, right, mask, gains):
     clean = mask & np.all((left>=10)&(left<=245)&(right>=10)&(right<=245), axis=-1)
-    if not np.any(clean):
+    clean &= np.abs(luma8(left).astype(np.int16)-luma8(right).astype(np.int16)) <= 96
+    if np.count_nonzero(clean) < 32:
         return gains
     sums = np.stack([im[clean].sum(0,dtype=np.int64) for im in (left,right)])
     target = np.clip(sums.sum(0)*256//sums,128,2048)
     delta = target-gains
-    return gains+np.sign(delta)*((np.abs(delta)+7)//8)
+    return gains+np.sign(delta)*np.minimum(8,(np.abs(delta)+15)//16)
 
 
 def apply_gain(rgb, gain):
     return np.clip((rgb * gain + 256) >> 9, 0, 255)
 
 
-def combine(pair, x, start, end, gains, mode=1, seam=None):
+def combine(pair, x, start, end, gains, mode=1, seam=None, previous_seam=None):
+    """Blend one seam position per output row; history is for the same enabled window."""
     (lv,_,_,l), (rv,_,_,r) = pair
     l = apply_gain(l, gains[0])
     r = apply_gain(r, gains[1])
     if mode == 0:
         alpha = np.where(x<(start+end)//2,0,256)
-    elif mode == 2 and seam is not None:
-        alpha = np.clip((x-seam+16)*8,0,256)
+    elif mode == 2 and (seam is not None or previous_seam is not None) and 33 <= end-start+1 <= 256:
+        def row_positions(path):
+            positions = np.asarray(path,dtype=np.int64)
+            return positions[:,None] if positions.ndim == 1 and np.ndim(x) == 2 else positions
+
+        path = row_positions(previous_seam if seam is None else seam)
+        if seam is not None and previous_seam is not None:
+            previous = row_positions(previous_seam)
+            drift = path-previous
+            path = previous+np.where(np.abs(drift)>2,2*np.sign(drift),0)
+        alpha = np.clip((x-path+16)*8,0,256)
     else:
         alpha = np.clip((x-start)*256//max(1,end-start),0,256)
     mixed = (l*(256-alpha[...,None])+r*alpha[...,None]+128)>>8
@@ -421,32 +421,50 @@ def vectors(directory):
     matrices = [[64321,831,19531,-415,64920,32639,7,-13,65536],
                 [65670,-632,-1203317,371,64605,16037,-11,9,65536]]
     for name,im in zip(("left","right"),src):
-        np.savetxt(directory/f"{name}.hex",im.ravel(),fmt="%04x")
+        raw16 = np.frombuffer(np.ascontiguousarray(im.ravel(), dtype=">u2").tobytes().hex().encode("ascii"), dtype=np.uint8)
+        buf = np.empty((im.size, 5), dtype=np.uint8)
+        buf[:, :4] = raw16.reshape(-1, 4)
+        buf[:, 4] = 10
+        (directory/f"{name}.hex").write_bytes(buf.tobytes())
     y,x = np.indices((h,width),dtype=np.int64)
     total = valid = 0
-    with (directory/"warp.hex").open("w",encoding="ascii") as out, (directory/"matrices.hex").open("w",encoding="ascii") as coeff:
-        for scene,view in enumerate((0,1,2,3,0,0,0)):
-            m = np.array(matrices)
-            if scene==3:
-                m = -m
-            if scene==4:
-                m[0,6:] = 0
-            if scene==5:
-                m[1,6:] = [2048,0,-65536]
-            if scene==6:
-                m[0]=[65536,0,0,-37100,65536,26*65536,4,-2,65536]
-                m[1]=[65536,0,0,37100,65536,0,4,-2,65536]
-            for val in m.ravel():
-                print(f"{int(val)&0xfffffff:07x}",file=coeff)
-            pair=[project(src[k],m[k],x,y,width,view,k) for k in (0,1)]
-            for l,r in zip(zip(*(p.reshape(-1,3) if p.ndim==3 else p.ravel() for p in pair[0])),
-                           zip(*(p.reshape(-1,3) if p.ndim==3 else p.ravel() for p in pair[1]))):
-                flags = int(l[0])*2+int(r[0])
-                coords = "".join(f"{int(v):04x}" for v in (l[1],l[2],r[1],r[2]))
-                colors = "".join(f"{int(v):02x}" for v in (*l[3],*r[3]))
-                out.write(f"{flags:x}{coords}{colors}\n")
-                total += 1
-                valid += int(l[0])+int(r[0])
+    coeff_lines = []
+    warp_chunks = []
+    for scene,view in enumerate((0,1,2,3,0,0,0)):
+        m = np.array(matrices)
+        if scene==3:
+            m = -m
+        if scene==4:
+            m[0,6:] = 0
+        if scene==5:
+            m[1,6:] = [2048,0,-65536]
+        if scene==6:
+            m[0]=[65536,0,0,-37100,65536,26*65536,4,-2,65536]
+            m[1]=[65536,0,0,37100,65536,0,4,-2,65536]
+        coeff_lines.extend(f"{int(val)&0xfffffff:07x}\n" for val in m.ravel())
+        pair=[project(src[k],m[k],x,y,width,view,k) for k in (0,1)]
+        l_ok, l_u, l_v, l_rgb = pair[0]
+        r_ok, r_u, r_v, r_rgb = pair[1]
+        n = h * width
+        flags = (l_ok.ravel().astype(np.uint8) * 2 + r_ok.ravel().astype(np.uint8))
+        # Pack each row into 15 bytes -> 30 hex chars; drop leading nibble so width is 29 hex chars (114 bits).
+        packed = np.empty((n, 15), dtype=np.uint8)
+        packed[:, 0] = flags
+        packed[:, 1:3] = np.ascontiguousarray(l_u.ravel(), dtype=">u2").view(np.uint8).reshape(n, 2)
+        packed[:, 3:5] = np.ascontiguousarray(l_v.ravel(), dtype=">u2").view(np.uint8).reshape(n, 2)
+        packed[:, 5:7] = np.ascontiguousarray(r_u.ravel(), dtype=">u2").view(np.uint8).reshape(n, 2)
+        packed[:, 7:9] = np.ascontiguousarray(r_v.ravel(), dtype=">u2").view(np.uint8).reshape(n, 2)
+        packed[:, 9:12] = l_rgb.reshape(n, 3).astype(np.uint8)
+        packed[:, 12:15] = r_rgb.reshape(n, 3).astype(np.uint8)
+        hex_mat = np.frombuffer(packed.tobytes().hex().encode("ascii"), dtype=np.uint8).reshape(n, 30)
+        lines = np.empty((n, 30), dtype=np.uint8)
+        lines[:, :29] = hex_mat[:, 1:30]
+        lines[:, 29] = 10
+        warp_chunks.append(lines.tobytes())
+        total += n
+        valid += int(l_ok.sum()) + int(r_ok.sum())
+    (directory/"matrices.hex").write_text("".join(coeff_lines), encoding="ascii")
+    (directory/"warp.hex").write_bytes(b"".join(warp_chunks))
     print(f"oracle pixels={total} valid_eye_samples={valid} scenes=7")
 
 
@@ -510,8 +528,9 @@ def main():
             rgb_errors.append(float(np.abs(filtered[common]-reference).max()))
             coord_errors.append(float(np.abs(fv-v[common]/16).max()))
         gains=np.full((2,3),512)
+        training=pair[0][0]&pair[1][0]&(x>=start)&(x<=end)
         for _ in range(64):
-            gains=gain_step(pair[0][3],pair[1][3],pair[0][0]&pair[1][0],gains)
+            gains=gain_step(pair[0][3],pair[1][3],training,gains)
         im=combine(pair,x,start,end,gains)
         Image.fromarray(im).save(args.out)
         mid=(start+end)//2

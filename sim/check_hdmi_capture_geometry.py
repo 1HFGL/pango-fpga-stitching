@@ -120,7 +120,13 @@ def geometry_tests():
         pass
     else:
         raise AssertionError("out-of-bounds manual viewport accepted")
-    assert np.array_equal(normalize_hdmi_capture_frame(native[48:528]), native[48:528])
+    resized = cv2.resize(np.full_like(native, 90), (1024, 480))
+    auto = CaptureViewport()
+    normalize_hdmi_capture_frame(resized, viewport=auto)
+    assert auto.metadata["viewport_mode"] == "unconfirmed" and not auto.metadata["geometry_verified"]
+    active = CaptureViewport("active")
+    assert np.array_equal(normalize_hdmi_capture_frame(native[48:528], viewport=active), native[48:528])
+    assert active.metadata["geometry_verified"] and active.metadata["viewport_mode"] == "active-band"
     print("dark scene hold, geometry reset on size change, ambiguous matte, manual ROI and active-band passthrough PASS")
 
 

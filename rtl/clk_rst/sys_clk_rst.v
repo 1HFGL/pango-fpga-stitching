@@ -33,16 +33,14 @@ module sys_clk_rst (
     wire xclk;
     assign clk_ddr_ui=clk_ddr_ui_in;
 `ifdef SIM
-    reg ioclock=0;
-    always #1.25 ioclock=~ioclock;
-    assign shared_ioclk=ioclock && phy_ioclk_gate;
+    assign shared_ioclk=1'b0;
     assign shared_locked=pll_locked && !phy_pll_reset;
     reg vclock=0, camclock=0, mac_clock=0;
     always #10.162602 vclock=~vclock;
     always #20.833333 camclock=~camclock;
     always #4 mac_clock=~mac_clock;
     assign clk_eth_tx=mac_clock;
-    assign #2 clk_eth_tx90=mac_clock;
+    assign clk_eth_tx90=mac_clock;
     assign clk_ctrl=clk_50m;
     assign clk_vout=vclock;
     assign xclk=camclock;

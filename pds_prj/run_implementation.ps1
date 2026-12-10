@@ -5,9 +5,15 @@ param(
     [switch]$IoZeroReference,
     [switch]$OemDdrReference,
     [string]$EvidenceDir,
-    [string]$Python = ''
+    [string]$Python = '',
+    [switch]$DevFast,
+    [switch]$Compress,
+    [switch]$ReuseValid,
+    [switch]$Force,
+    [ValidateRange(0,24)][int]$IoJobs = 0
 )
 $ErrorActionPreference = 'Stop'
+$totalSw = [Diagnostics.Stopwatch]::StartNew()
 function Get-PdsSha256([string]$Path) {
     $hasher = [Security.Cryptography.SHA256]::Create()
     try {
@@ -16,13 +22,90 @@ function Get-PdsSha256([string]$Path) {
         finally { $stream.Dispose() }
     } finally { $hasher.Dispose() }
 }
+function Format-ProcArg([string]$Arg) {
+    if ($Arg -eq '') { return '""' }
+    if ($Arg -notmatch '[\s"]') { return $Arg }
+    $escaped = $Arg -replace '(\\*)"', '$1$1\"'
+    $escaped = $escaped -replace '(\\+)$', '$1$1'
+    return '"' + $escaped + '"'
+}
+function Start-AsyncJob([string]$Name, [string]$FileName, [string[]]$Arguments, [string]$WorkingDir, [string]$LogFile = '') {
+    $psi = New-Object Diagnostics.ProcessStartInfo
+    $psi.FileName = $FileName
+    $psi.Arguments = (($Arguments | ForEach-Object { Format-ProcArg $_ }) -join ' ')
+    $psi.WorkingDirectory = $WorkingDir
+    $psi.UseShellExecute = $false
+    $psi.RedirectStandardOutput = $true
+    $psi.RedirectStandardError = $true
+    $psi.CreateNoWindow = $true
+    $proc = New-Object Diagnostics.Process
+    $proc.StartInfo = $psi
+    $sw = [Diagnostics.Stopwatch]::StartNew()
+    [void]$proc.Start()
+    return @{
+        Name = $Name
+        Proc = $proc
+        OutTask = $proc.StandardOutput.ReadToEndAsync()
+        ErrTask = $proc.StandardError.ReadToEndAsync()
+        Sw = $sw
+        LogFile = $LogFile
+        Done = $false
+    }
+}
+function Complete-AsyncJob([hashtable]$Job) {
+    if (!$Job.Done) {
+        $Job.Proc.WaitForExit()
+        $Job.Sw.Stop()
+        $Job.Done = $true
+    }
+    $rc = $Job.Proc.ExitCode
+    $stdout = $Job.OutTask.GetAwaiter().GetResult()
+    $stderr = $Job.ErrTask.GetAwaiter().GetResult()
+    $Job.Proc.Dispose()
+    $text = if ($stderr) { $stdout + $stderr } else { $stdout }
+    if ($Job.LogFile) { [IO.File]::WriteAllText($Job.LogFile, $text) }
+    return @{ ExitCode = $rc; Output = $text; Seconds = $Job.Sw.Elapsed.TotalSeconds }
+}
+function Sync-DirectoryIfChanged([string]$SrcDir, [string]$DstDir) {
+    [void][IO.Directory]::CreateDirectory($DstDir)
+    $srcRoot = (Resolve-Path -LiteralPath $SrcDir).Path.TrimEnd('\','/')
+    $srcFiles = @{}
+    foreach ($f in Get-ChildItem -LiteralPath $srcRoot -File -Recurse) {
+        $rel = $f.FullName.Substring($srcRoot.Length + 1)
+        $srcFiles[$rel] = $f
+        $dstPath = Join-Path $DstDir $rel
+        $needCopy = $true
+        if (Test-Path -LiteralPath $dstPath -PathType Leaf) {
+            $df = Get-Item -LiteralPath $dstPath
+            if ($df.Length -eq $f.Length -and (Get-PdsSha256 $df.FullName) -eq (Get-PdsSha256 $f.FullName)) {
+                $needCopy = $false
+            }
+        }
+        if ($needCopy) {
+            [void][IO.Directory]::CreateDirectory((Split-Path $dstPath -Parent))
+            Copy-Item -LiteralPath $f.FullName -Destination $dstPath -Force
+        }
+    }
+    foreach ($df in Get-ChildItem -LiteralPath $DstDir -File -Recurse -ErrorAction SilentlyContinue) {
+        $rel = $df.FullName.Substring($DstDir.TrimEnd('\','/').Length + 1)
+        if (!$srcFiles.ContainsKey($rel)) { Remove-Item -LiteralPath $df.FullName -Force }
+    }
+}
+function Sync-FileIfChanged([string]$SrcPath, [string]$DstPath) {
+    if (Test-Path -LiteralPath $DstPath -PathType Leaf) {
+        if ((Get-Item -LiteralPath $SrcPath).Length -eq (Get-Item -LiteralPath $DstPath).Length -and
+            (Get-PdsSha256 $SrcPath) -eq (Get-PdsSha256 $DstPath)) { return }
+    }
+    [void][IO.Directory]::CreateDirectory((Split-Path $DstPath -Parent))
+    Copy-Item -LiteralPath $SrcPath -Destination $DstPath -Force
+}
 function Find-VideoPdsBin([string]$Requested) {
     if ($Requested) {
         if ([IO.Path]::GetFileName($Requested) -eq 'pds_shell.exe') { $Requested = Split-Path $Requested -Parent }
         $candidates = @(Join-Path $Requested 'pds_shell.exe')
     } else {
-        $candidates = @('D:\PDS\PDS_2021.4-SP1.2\bin\pds_shell.exe', 'D:\PDS\bin\pds_shell.exe',
-            'C:\Library\PDS_2021.4-SP1.2-win64\PDS_2021.4-SP1.2-win64\PDS_2021.4-SP1.2\bin\pds_shell.exe')
+        $candidates = @('C:\Library\PDS_2022.2-SP6.7.1-ads\bin\pds_shell.exe',
+            'D:\PDS\PDS_2022.2-SP6.7.1-ads\bin\pds_shell.exe', 'D:\PDS\bin\pds_shell.exe')
         if (Test-Path -LiteralPath 'D:\PDS' -PathType Container) {
             $candidates += @(Get-ChildItem -LiteralPath 'D:\PDS' -Filter 'pds_shell.exe' -File -Recurse -ErrorAction SilentlyContinue |
                 Select-Object -ExpandProperty FullName)
@@ -37,28 +120,29 @@ function Find-VideoPdsBin([string]$Requested) {
         $version = "$($item.VersionInfo.ProductVersion) $($item.VersionInfo.FileVersion)"
         # Prefer native executable metadata; install-directory names also identify normal PDS layouts.
         $identifier = if ($version -match '20\d\d\.\d+-SP') { $version } else { "$version $($item.FullName)" }
-        if ($identifier -match '2021\.4-SP1\.2(?![\d.])') { return $item.DirectoryName }
+        if ($identifier -match '2022\.2-SP6\.7\.1(?![\d.])') { return $item.DirectoryName }
         if ($identifier -notmatch '20\d\d\.\d+[- ]SP') { $unknown += $item.DirectoryName }
     }
     # Some unpacked vendor programs have no version resource. The native STA release evidence must
     # still identify the exact tool version before the image can be approved.
     if ($unknown.Count -eq 1) { return $unknown[0] }
-    throw "PDS 2021.4-SP1.2 pds_shell.exe missing or ambiguous. Checked $($candidates -join ', '). Specify -PdsBin for a custom installation."
+    throw "PDS 2022.2-SP6.7.1 pds_shell.exe missing or ambiguous. Checked $($candidates -join ', '). Specify -PdsBin for a custom installation."
 }
 
 if ($Scope -eq 'board' -and !$OemDdrReference) {
     $PdsBin = Find-VideoPdsBin $PdsBin
 } elseif (!$PdsBin) {
-    $full = 'C:/Library/PDS_2021.4-SP1.2-win64/PDS_2021.4-SP1.2-win64/PDS_2021.4-SP1.2/bin'
-    $PdsBin = if ($Scope -eq 'board' -and (Test-Path (Join-Path $full 'pds_shell.exe'))) {
+    $full = 'C:/Library/PDS_2022.2-SP6.7.1-ads/bin'
+    $PdsBin = if (Test-Path (Join-Path $full 'pds_shell.exe')) {
         $full
     } else { 'C:/Library/PDS_2022.2-SP1-Lite/bin' }
 }
-if (!$Python) {
-    $installed = Join-Path $env:LOCALAPPDATA 'Python/pythoncore-3.14-64/python.exe'
-    $Python = if (Test-Path -LiteralPath $installed) { $installed } else { 'python' }
-}
+. (Join-Path $PSScriptRoot '../scripts/video_guard.ps1')
+$Python = Resolve-RepoPython $Python (Join-Path $PSScriptRoot '..')
 if ($IoZeroReference -and $Scope -ne 'io') { throw 'The zero-delay reference requires -Scope io' }
+if ($DevFast -and ($Scope -ne 'board' -or $OemDdrReference)) { throw '-DevFast requires -Scope board without -OemDdrReference' }
+if ($Compress -and !$DevFast) { throw '-Compress is restricted to -DevFast dev builds (official signoff bitstream flags are locked)' }
+if ($ReuseValid -and ($DevFast -or $Scope -ne 'board' -or $OemDdrReference)) { throw '-ReuseValid requires official -Scope board build' }
 if ($EvidenceDir) {
     if ($Scope -notin @('board','core_pnr','io')) { throw 'EvidenceDir requires a routed board, core or I/O run' }
     $EvidenceDir = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($EvidenceDir)
@@ -66,10 +150,61 @@ if ($EvidenceDir) {
 if ($OemDdrReference -and $Scope -ne 'board') { throw 'The original DDR PLL comparison requires -Scope board' }
 $shell = Join-Path $PdsBin 'pds_shell.exe'
 if (!(Test-Path -LiteralPath $shell -PathType Leaf)) { throw "Missing $shell" }
-$stage = Join-Path ([IO.Path]::GetTempPath()) ("mes50hp_{0}_{1}" -f $Scope,[guid]::NewGuid().ToString('N'))
+$videoGuard = Join-Path $PSScriptRoot 'diagnostics/video_bitstream_guard.py'
+$sourceRoot = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Path
+$videoBuild = $Scope -eq 'board' -and !$OemDdrReference -and !$DevFast
+
+# Optional input-hash reuse for official board builds: if an existing evidence dir
+# cryptographically passes video_bitstream_guard.py status for current inputs, skip rebuilding.
+if ($ReuseValid -and !$Force) {
+    $candidates = [Collections.Generic.List[IO.DirectoryInfo]]::new()
+    $runsDir = Join-Path $PSScriptRoot 'reports/board/ddr_routed/runs'
+    if (Test-Path -LiteralPath $runsDir -PathType Container) {
+        Get-ChildItem -LiteralPath $runsDir -Directory -Filter 'mes50hp_board_*' -ErrorAction SilentlyContinue | ForEach-Object { $candidates.Add($_) }
+    }
+    $vbRuns = Join-Path $PSScriptRoot 'reports/video_base_runs'
+    if (Test-Path -LiteralPath $vbRuns -PathType Container) {
+        Get-ChildItem -LiteralPath $vbRuns -Directory -ErrorAction SilentlyContinue | ForEach-Object {
+            $p = Join-Path $_.FullName 'pds'
+            if (Test-Path -LiteralPath (Join-Path $p 'bitstream.json') -PathType Leaf) { $candidates.Add((Get-Item -LiteralPath $p)) }
+        }
+    }
+    $prodDir = Join-Path $PSScriptRoot 'reports/board/ddr_routed/production'
+    if (Test-Path -LiteralPath (Join-Path $prodDir 'bitstream.json') -PathType Leaf) { $candidates.Add((Get-Item -LiteralPath $prodDir)) }
+    foreach ($cand in ($candidates | Sort-Object LastWriteTime -Descending)) {
+        if (!(Test-Path -LiteralPath (Join-Path $cand.FullName 'bitstream.json') -PathType Leaf)) { continue }
+        $guardOut = Invoke-GuardStatus $Python $videoGuard $sourceRoot $cand.FullName
+        if ($guardOut.ExitCode -eq 0) {
+            if ($EvidenceDir -and ($EvidenceDir -ne $cand.FullName)) {
+                if ((Test-Path -LiteralPath $EvidenceDir) -and @(Get-ChildItem -LiteralPath $EvidenceDir -Force).Count) {
+                    throw "A video board build requires an empty evidence directory: $EvidenceDir"
+                }
+                [void][IO.Directory]::CreateDirectory($EvidenceDir)
+                foreach ($child in (Get-ChildItem -LiteralPath $cand.FullName -Force)) {
+                    Copy-Item -LiteralPath $child.FullName -Destination $EvidenceDir -Recurse -Force
+                }
+                $verifyOut = Invoke-GuardStatus $Python $videoGuard $sourceRoot $EvidenceDir
+                if ($verifyOut.ExitCode -ne 0) { throw "Reused evidence copy failed verification: $($verifyOut.Output)" }
+                Write-Output "REUSED_VALID_BUILD source=$($cand.FullName) copied_to=$EvidenceDir"
+                Write-Output $verifyOut.Output
+            } else {
+                Write-Output "REUSED_VALID_BUILD evidence=$($cand.FullName)"
+                Write-Output $guardOut.Output
+            }
+            $totalSw.Stop()
+            Write-Output ("PDS build reused in {0:F2}s (inputs unchanged, SHA-256 verified)." -f $totalSw.Elapsed.TotalSeconds)
+            exit 0
+        }
+    }
+}
+
+if ($DevFast) {
+    $stage = Join-Path ([IO.Path]::GetTempPath()) 'mes50hp_devfast'
+} else {
+    $stage = Join-Path ([IO.Path]::GetTempPath()) ("mes50hp_{0}_{1}" -f $Scope,[guid]::NewGuid().ToString('N'))
+}
 if ($stage -match '[^\x00-\x7f]') { throw "Set TEMP to an ASCII path for PDS." }
 $project = Join-Path $stage 'pds_prj'
-$videoBuild = $Scope -eq 'board' -and !$OemDdrReference
 if ($videoBuild) {
     if (!$EvidenceDir) {
         $EvidenceDir = Join-Path $PSScriptRoot ("reports/board/ddr_routed/runs/" + (Split-Path $stage -Leaf))
@@ -77,15 +212,61 @@ if ($videoBuild) {
     if ((Test-Path -LiteralPath $EvidenceDir) -and @(Get-ChildItem -LiteralPath $EvidenceDir -Force).Count) {
         throw "A video board build requires an empty evidence directory: $EvidenceDir"
     }
-    $videoGuard = Join-Path $PSScriptRoot 'diagnostics/video_bitstream_guard.py'
-    $sourceRoot = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Path
 }
 [void][IO.Directory]::CreateDirectory($project)
-Copy-Item -LiteralPath (Join-Path $PSScriptRoot '../rtl') -Destination $stage -Recurse
-foreach ($name in @('mes50hp_stitch.pds','stitch_params.vh','constraints','ip')) {
-    Copy-Item -LiteralPath (Join-Path $PSScriptRoot $name) -Destination $project -Recurse
-}
 $manifestPath = Join-Path $project 'mes50hp_stitch.pds'
+
+if ($DevFast) {
+    # DevFast persistent incremental workspace: sync only changed files so PDS preserves unchanged artifacts.
+    $devOutDir = if ($EvidenceDir) { $EvidenceDir } else { Join-Path $stage 'out' }
+    [void][IO.Directory]::CreateDirectory($devOutDir)
+    $devStampPath = Join-Path $stage 'devfast_inputs.json'
+    $curFp = Get-VideoFingerprint $Python $videoGuard $sourceRoot
+    $devBitPath = Join-Path $devOutDir 'mes50hp_board_top.sbit'
+    $devDescPath = Join-Path $devOutDir 'devfast_bitstream.json'
+    if (!$Force -and (Test-Path -LiteralPath $devDescPath -PathType Leaf) -and (Test-Path -LiteralPath $devBitPath -PathType Leaf)) {
+        try {
+            $prevDesc = Get-Content -LiteralPath $devDescPath -Raw -Encoding UTF8 | ConvertFrom-Json
+            if ([bool]$prevDesc.compressed -eq [bool]$Compress -and
+                (Invoke-GuardStatus $Python $videoGuard $sourceRoot $devOutDir -DevFast).ExitCode -eq 0) {
+                $totalSw.Stop()
+                Write-Output ("DEVFAST_CACHE_HIT sbit=$devBitPath timing_met=$($prevDesc.timing_met) compressed=$($prevDesc.compressed) time={0:F2}s (NOT FOR OFFICIAL SIGNOFF)" -f $totalSw.Elapsed.TotalSeconds)
+                exit 0
+            }
+        } catch {}
+    }
+
+    Sync-DirectoryIfChanged (Join-Path $PSScriptRoot '../rtl') (Join-Path $stage 'rtl')
+    Sync-FileIfChanged (Join-Path $PSScriptRoot 'stitch_params.vh') (Join-Path $project 'stitch_params.vh')
+    foreach ($dirName in @('constraints','ip')) {
+        Sync-DirectoryIfChanged (Join-Path $PSScriptRoot $dirName) (Join-Path $project $dirName)
+    }
+    $fastPnrCmd = '(_command cmd_pnr (_gci_state (_integer 0)) (_option mode (_string "fast")) (_option fix_hold_violation (_switch ON)) (_option fix_hold_violation_in_route (_switch ON)) (_option fix_hold_violation_threshold_for_clk_tree (_integer 150)) (_option refineplacement_iteration (_integer 10)) (_option gplace_seed (_integer 58)))'
+    $srcPdsHash = (Get-PdsSha256 (Join-Path $PSScriptRoot 'mes50hp_stitch.pds')) + '|' + $fastPnrCmd
+    $pdsStamp = Join-Path $stage 'devfast_pds.sha256'
+    $pdsChanged = $Force -or !(Test-Path -LiteralPath $manifestPath -PathType Leaf) -or
+                  !(Test-Path -LiteralPath $pdsStamp -PathType Leaf) -or
+                  ([IO.File]::ReadAllText($pdsStamp).Trim() -ne $srcPdsHash)
+    if ($pdsChanged) {
+        $devManifest = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'mes50hp_stitch.pds'))
+        $pnrRegex = '\(_command cmd_pnr[^\r\n]+\)'
+        if ([regex]::Matches($devManifest, $pnrRegex).Count -ne 1) { throw 'Cannot locate cmd_pnr in mes50hp_stitch.pds for -DevFast' }
+        $devManifest = [regex]::Replace($devManifest, $pnrRegex, $fastPnrCmd)
+        [IO.File]::WriteAllText($manifestPath, $devManifest)
+        [IO.File]::WriteAllText($pdsStamp, $srcPdsHash)
+    }
+    if ($Force) {
+        foreach ($d in @('compile','synthesize','device_map','place_route','report_timing')) {
+            $p = Join-Path $project $d
+            if (Test-Path -LiteralPath $p) { Remove-Item -LiteralPath $p -Recurse -Force }
+        }
+    }
+} else {
+    Copy-Item -LiteralPath (Join-Path $PSScriptRoot '../rtl') -Destination $stage -Recurse
+    foreach ($name in @('mes50hp_stitch.pds','stitch_params.vh','constraints','ip')) {
+        Copy-Item -LiteralPath (Join-Path $PSScriptRoot $name) -Destination $project -Recurse
+    }
+}
 if ($videoBuild) {
     & $Python -B $videoGuard capture --repo $sourceRoot --stage $stage
     if ($LASTEXITCODE -ne 0) { throw 'Staged video source check failed' }
@@ -266,16 +447,80 @@ if ($Scope -in @('clocks','core_pnr','io')) {
     [IO.File]::WriteAllText($manifestPath,$manifest)
 }
 $log = Join-Path $stage 'shell.log'
-Write-Output "PDS scope=$Scope action=$action stage=$stage"
+$modeTag = if ($DevFast) { 'DEVFAST(non-signoff)' } else { 'OFFICIAL' }
+Write-Output "PDS scope=$Scope mode=$modeTag action=$action stage=$stage"
+$pdsSw = [Diagnostics.Stopwatch]::StartNew()
 Push-Location -LiteralPath $project
 try {
     & $shell -project $manifestPath -run $action *> $log
     $nativeCode = $LASTEXITCODE
 } finally { Pop-Location }
+$pdsSw.Stop()
 Get-Content -LiteralPath $log -Tail 12
 $failed = Select-String -LiteralPath $log -Pattern '^E:|Program Error Out|[Pp]rocess .* failed' -Quiet
 $finished = Select-String -LiteralPath $log -Pattern ('(?i)Action ' + $action + ': Real time elapsed') -Quiet
 if ($nativeCode -ne 0 -or $failed -or !$finished) { exit 1 }
+Write-Output ("Core PDS ($action) completed in {0:F1}s." -f $pdsSw.Elapsed.TotalSeconds)
+
+# DevFast path: skip the 34 post-PnR read-only audits and emit a dev-only bitstream directly.
+if ($DevFast) {
+    $database = @(Get-ChildItem -LiteralPath (Join-Path $project 'place_route') -Filter '*_pnr.adf' -File)
+    if ($database.Count -ne 1) { throw 'Expected a unique routed database for -DevFast bitstream' }
+    $designName = $database[0].BaseName -replace '_pnr$',''
+    $report = Get-Item -LiteralPath (Join-Path $project "report_timing/$designName.rtr")
+    if ($designName -ne 'mes50hp_board_top' -or
+        !(Select-String -LiteralPath $report.FullName -Quiet -Pattern '^\| Device\s*:\s*PGL50H\s*$') -or
+        !(Select-String -LiteralPath $report.FullName -Quiet -Pattern '^\| Design\s*:\s*mes50hp_board_top\s*$')) {
+        throw 'DevFast routed timing report does not identify the PGL50H board top'
+    }
+    $met = [bool](Select-String -LiteralPath $report.FullName -Pattern 'Design Summary : All Constraints Met' -Quiet)
+    $bitWork = Join-Path $stage 'devfast_bitstream'
+    [void][IO.Directory]::CreateDirectory($bitWork)
+    $dbPath = $database[0].FullName.Replace('\','/')
+    $compFlag = if ($Compress) { ' -compress_bitstream TRUE' } else { '' }
+    $tcl = "set_arch -family Logos -device PGL50H -speedgrade -6 -package FBG484`ngen_bit_stream -force_to_run -input_db_file {$dbPath}$compFlag`n"
+    [IO.File]::WriteAllText((Join-Path $bitWork 'bitstream.tcl'), $tcl)
+    $bitSw = [Diagnostics.Stopwatch]::StartNew()
+    Push-Location -LiteralPath $bitWork
+    try {
+        & $shell -file bitstream.tcl *> bitstream.log
+        if ($LASTEXITCODE -ne 0 -or !(Select-String -LiteralPath bitstream.log -Quiet -Pattern 'Action gen_bit_stream: Real time elapsed')) {
+            throw 'PDS -DevFast bitstream generation failed'
+        }
+    } finally { Pop-Location }
+    $bitSw.Stop()
+    $files = @(Get-ChildItem -LiteralPath (Join-Path $bitWork 'generate_bitstream') -Filter '*.sbit' -File)
+    if ($files.Count -ne 1 -or $files[0].Length -eq 0) { throw 'Missing unique generated -DevFast bitstream' }
+    if ((Get-VideoFingerprint $Python $videoGuard $sourceRoot).build_inputs_sha256 -ne $curFp.build_inputs_sha256) {
+        throw 'Build inputs changed during the DevFast run'
+    }
+    $outSbit = Join-Path $devOutDir 'mes50hp_board_top.sbit'
+    Copy-Item -LiteralPath $files[0].FullName -Destination $outSbit -Force
+    Copy-Item -LiteralPath (Join-Path $bitWork 'bitstream.log') -Destination $devOutDir -Force
+    Copy-Item -LiteralPath $report.FullName -Destination $devOutDir -Force
+    $descriptor = [ordered]@{
+        dev_fast = $true
+        top = 'mes50hp_board_top'
+        device = 'PGL50H'
+        official_signoff = $false
+        bitstream_stale = $true
+        timing_met = $met
+        compressed = [bool]$Compress
+        rtl_sha256 = $curFp.rtl_sha256
+        build_inputs_sha256 = $curFp.build_inputs_sha256
+        routed_sha256 = Get-PdsSha256 $database[0].FullName
+        sbit_sha256 = Get-PdsSha256 $outSbit
+        bytes = $files[0].Length
+        file = 'mes50hp_board_top.sbit'
+        sbit = $outSbit
+        warning = 'DEVFAST non-signoff bitstream (34 post-PnR audits skipped). Do not use for official acceptance.'
+    }
+    [IO.File]::WriteAllText($devDescPath, ($descriptor | ConvertTo-Json))
+    $totalSw.Stop()
+    Write-Output ("DEVFAST PASS timing_met=$met compressed=$([bool]$Compress) bytes=$($files[0].Length) bit_s={0:F1}s total_s={1:F1}s sbit=$outSbit (NOT FOR OFFICIAL SIGNOFF)" -f $bitSw.Elapsed.TotalSeconds, $totalSw.Elapsed.TotalSeconds)
+    if (!$met) { Write-Output "WARNING: -DevFast timing not met; review $(Join-Path $devOutDir "$designName.rtr")" }
+    exit 0
+}
 if ($Scope -eq 'pins' -or $Scope -eq 'board') {
     $placed = @(Get-ChildItem -LiteralPath (Join-Path $project 'place_route') -Filter '*_prr.prt')
     $mapped = @(Get-ChildItem -LiteralPath (Join-Path $project 'device_map') -Filter '*.pcf')
@@ -305,11 +550,13 @@ if ($Scope -eq 'pins' -or $Scope -eq 'board') {
     Write-Output "Verified $($balls.Count) locked physical pads and electrical settings."
 }
 if ($action -eq 'report_timing') {
+    $postSw = [Diagnostics.Stopwatch]::StartNew()
     $database = @(Get-ChildItem -LiteralPath (Join-Path $project 'place_route') -Filter '*_pnr.adf' -File)
     if ($database.Count -ne 1) { throw 'Expected a unique routed database for STA and SDF' }
     $designName = $database[0].BaseName -replace '_pnr$',''
     $report = @(Get-Item -LiteralPath (Join-Path $project "report_timing/$designName.rtr"))
     $met = Select-String -LiteralPath $report[0].FullName -Pattern 'Design Summary : All Constraints Met' -Quiet
+    $dest = ''
     if ($Scope -in @('core_pnr','board')) {
         $dest = Join-Path $PSScriptRoot "reports/$Scope"
         if ($OemDdrReference) { $dest = Join-Path $dest 'oem_5pll' }
@@ -318,30 +565,6 @@ if ($action -eq 'report_timing') {
         if ($EvidenceDir) { $dest = $EvidenceDir }
         & $Python -B (Join-Path $PSScriptRoot 'diagnostics/archive_pnr.py') $stage $dest
         if ($LASTEXITCODE -ne 0) { throw 'Native PNR evidence extraction failed' }
-        & $Python -B (Join-Path $PSScriptRoot 'diagnostics/audit_gray_paths.py') --database $database[0].FullName $shell $dest
-        if ($LASTEXITCODE -ne 0) { throw 'Routed Gray synchronizer audit failed' }
-        if ($Scope -eq 'board') {
-            & $Python -B (Join-Path $PSScriptRoot 'diagnostics/audit_ddr_endpoints.py') $database[0].FullName (Join-Path $dest 'phy_resets') --pds-bin $PdsBin
-            if ($LASTEXITCODE -ne 0) { throw 'Routed DDC and ISERDES reset coverage failed' }
-            if (!$OemDdrReference) {
-                & $Python -B (Join-Path $PSScriptRoot 'diagnostics/audit_ddr_gate.py') $stage (Join-Path $dest 'phy_resets') $shell
-                if ($LASTEXITCODE -ne 0) { throw 'Routed DDR clock restart audit failed' }
-                & $Python -B (Join-Path $PSScriptRoot 'diagnostics/audit_ddr_routes.py') $stage $dest $shell
-                if ($LASTEXITCODE -ne 0) { throw 'DDR reset routing differs from physical constraints' }
-            }
-        }
-    }
-    if ($Scope -in @('io','core_pnr','board')) {
-        & (Join-Path $PSScriptRoot 'diagnostics/run_io_paths.ps1') -Stage $stage -PdsShell $shell
-        $profile = if ($IoZeroReference) { 'reference' } else { 'board' }
-        if ($Scope -ne 'io') {
-            $EvidenceDir = Join-Path $dest 'highspeed_io'
-        } elseif (!$EvidenceDir) {
-            $folder = if ($IoZeroReference) { 'reference' } else { 'production' }
-            $EvidenceDir = Join-Path $PSScriptRoot "reports/io/$folder"
-        }
-        & $Python -B (Join-Path $PSScriptRoot 'diagnostics/audit_io_timing.py') $stage $EvidenceDir $profile
-        if ($LASTEXITCODE -ne 0) { throw 'I/O evidence checks failed' }
     }
     if ($Scope -in @('strip','dp','pins','clocks')) {
         $dest = Join-Path $PSScriptRoot "reports/$Scope"
@@ -377,38 +600,147 @@ if ($action -eq 'report_timing') {
         }
         Write-Output "Verified $($clocks.Count) declared clocks and the region 2 PLL route."
     }
-    if ($Scope -eq 'board' -and !$OemDdrReference) {
+
+    # Parallel post-PnR DAG: run independent read-only PDS audits and gen_bit_stream concurrently.
+    $doGray = $Scope -in @('core_pnr','board')
+    $doEndpoints = $Scope -eq 'board'
+    $doGateAndRoutes = $Scope -eq 'board' -and !$OemDdrReference
+    $doIo = $Scope -in @('io','core_pnr','board')
+    $doBitstream = $Scope -eq 'board' -and !$OemDdrReference
+    $ioDest = ''
+    $profile = if ($IoZeroReference) { 'reference' } else { 'board' }
+    if ($doIo) {
+        if ($Scope -ne 'io') {
+            $ioDest = Join-Path $dest 'highspeed_io'
+        } elseif ($EvidenceDir) {
+            $ioDest = $EvidenceDir
+        } else {
+            $folder = if ($IoZeroReference) { 'reference' } else { 'production' }
+            $ioDest = Join-Path $PSScriptRoot "reports/io/$folder"
+        }
+    }
+    $bitWork = ''
+    if ($doBitstream) {
         $bitWork = Join-Path $stage 'checked_bitstream'
         [void][IO.Directory]::CreateDirectory($bitWork)
         $dbPath = $database[0].FullName.Replace('\','/')
         $tcl = "set_arch -family Logos -device PGL50H -speedgrade -6 -package FBG484`ngen_bit_stream -force_to_run -input_db_file {$dbPath}`n"
-        [IO.File]::WriteAllText((Join-Path $bitWork 'bitstream.tcl'),$tcl)
-        Push-Location -LiteralPath $bitWork
-        try {
-            & $shell -file bitstream.tcl *> bitstream.log
-            if ($LASTEXITCODE -ne 0 -or !(Select-String -LiteralPath bitstream.log -Quiet -Pattern 'Action gen_bit_stream: Real time elapsed')) {
-                throw 'PDS bitstream generation failed'
-            }
-            $files = @(Get-ChildItem -LiteralPath (Join-Path $bitWork 'generate_bitstream') -Filter '*.sbit' -File)
-            if ($files.Count -ne 1 -or $files[0].Length -eq 0) { throw 'Missing unique generated board bitstream' }
-            $outputDir = if ($met) { $dest } else { Join-Path $dest 'engineering' }
-            [void][IO.Directory]::CreateDirectory($outputDir)
-            $descriptor = [ordered]@{
-                timing_met = [bool]$met
-                routed_sha256 = Get-PdsSha256 $database[0].FullName
-                sbit_sha256 = Get-PdsSha256 $files[0].FullName
-                bytes = $files[0].Length
-                file = 'mes50hp_board_top.sbit'
-            }
-            Copy-Item -LiteralPath $files[0].FullName -Destination (Join-Path $outputDir 'mes50hp_board_top.sbit') -Force
-            Copy-Item -LiteralPath (Join-Path $bitWork 'bitstream.log') -Destination $outputDir -Force
-            [IO.File]::WriteAllText((Join-Path $outputDir 'bitstream.json'),($descriptor | ConvertTo-Json))
-            if ($videoBuild -and $met) {
-                & $Python -B $videoGuard record --repo $sourceRoot --stage $stage --evidence $outputDir
-                if ($LASTEXITCODE -ne 0) { throw 'Video bitstream evidence gate failed' }
-            }
-        } finally { Pop-Location }
+        [IO.File]::WriteAllText((Join-Path $bitWork 'bitstream.tcl'), $tcl)
     }
+
+    if ($doGray -or $doEndpoints -or $doIo -or $doBitstream) {
+        $psExe = (Get-Process -Id $PID).Path
+        $ioConcurrency = if ($IoJobs -gt 0) { $IoJobs } elseif ($Scope -eq 'io') { 12 } else { 10 }
+        $running = [Collections.Generic.List[hashtable]]::new()
+        $allJobs = [Collections.Generic.List[hashtable]]::new()
+        $finished = @{}
+        $started = @{}
+
+        function Add-PostJob([string]$Name, [string]$Exe, [string[]]$ArgList, [string]$Cwd, [string]$LogFile = '') {
+            $j = Start-AsyncJob -Name $Name -FileName $Exe -Arguments $ArgList -WorkingDir $Cwd -LogFile $LogFile
+            $running.Add($j)
+            $allJobs.Add($j)
+            $started[$Name] = $true
+        }
+
+        try {
+            if ($doGray) {
+                Add-PostJob 'gray' $Python @('-B', (Join-Path $PSScriptRoot 'diagnostics/audit_gray_paths.py'), '--database', $database[0].FullName, $shell, $dest) $stage
+            }
+            if ($doEndpoints) {
+                Add-PostJob 'endpoints' $Python @('-B', (Join-Path $PSScriptRoot 'diagnostics/audit_ddr_endpoints.py'), $database[0].FullName, (Join-Path $dest 'phy_resets'), '--pds-bin', $PdsBin) $stage
+            }
+            if ($doIo) {
+                Add-PostJob 'io_paths' $psExe @('-NoProfile','-ExecutionPolicy','Bypass','-File',(Join-Path $PSScriptRoot 'diagnostics/run_io_paths.ps1'),'-Stage',$stage,'-PdsShell',$shell,'-Jobs',"$ioConcurrency") $stage
+            }
+            if ($doBitstream) {
+                Add-PostJob 'bitstream' $shell @('-file','bitstream.tcl') $bitWork (Join-Path $bitWork 'bitstream.log')
+            }
+
+            while ($running.Count -gt 0) {
+                $doneIdx = -1
+                for ($i = 0; $i -lt $running.Count; $i++) {
+                    if ($running[$i].Proc.HasExited) { $doneIdx = $i; break }
+                }
+                if ($doneIdx -lt 0) {
+                    Start-Sleep -Milliseconds 30
+                    continue
+                }
+                $job = $running[$doneIdx]
+                $running.RemoveAt($doneIdx)
+                $res = Complete-AsyncJob $job
+                if ($res.Output -and $job.Name -ne 'bitstream') {
+                    Write-Output $res.Output.TrimEnd()
+                }
+                if ($res.ExitCode -ne 0) {
+                    $errMap = @{
+                        gray = 'Routed Gray synchronizer audit failed'
+                        endpoints = 'Routed DDC and ISERDES reset coverage failed'
+                        gate = 'Routed DDR clock restart audit failed'
+                        routes = 'DDR reset routing differs from physical constraints'
+                        io_paths = 'I/O path queries failed'
+                        io_audit = 'I/O evidence checks failed'
+                        bitstream = 'PDS bitstream generation failed'
+                    }
+                    $msg = if ($errMap.ContainsKey($job.Name)) { $errMap[$job.Name] } else { "Post-PnR job $($job.Name) failed" }
+                    throw "$msg (exit $($res.ExitCode))"
+                }
+                $finished[$job.Name] = $res.Seconds
+                Write-Output ("Post-PnR [{0}] passed in {1:F1}s." -f $job.Name, $res.Seconds)
+
+                # Launch downstream jobs the instant their prerequisites finish.
+                if ($doGateAndRoutes -and $finished.ContainsKey('endpoints') -and !$started.ContainsKey('routes')) {
+                    Add-PostJob 'routes' $Python @('-B', (Join-Path $PSScriptRoot 'diagnostics/audit_ddr_routes.py'), $stage, $dest, $shell) $stage
+                }
+                if ($doGateAndRoutes -and $finished.ContainsKey('endpoints') -and $finished.ContainsKey('gray') -and !$started.ContainsKey('gate')) {
+                    Add-PostJob 'gate' $Python @('-B', (Join-Path $PSScriptRoot 'diagnostics/audit_ddr_gate.py'), $stage, (Join-Path $dest 'phy_resets'), $shell) $stage
+                }
+                if ($doIo -and $finished.ContainsKey('io_paths') -and !$started.ContainsKey('io_audit')) {
+                    Add-PostJob 'io_audit' $Python @('-B', (Join-Path $PSScriptRoot 'diagnostics/audit_io_timing.py'), $stage, $ioDest, $profile) $stage
+                }
+            }
+        } finally {
+            foreach ($j in $allJobs) {
+                if (!$j.Done) {
+                    try {
+                        if (!$j.Proc.HasExited) {
+                            & taskkill.exe /T /F /PID $j.Proc.Id 2>&1 | Out-Null
+                            $j.Proc.WaitForExit(5000) | Out-Null
+                        }
+                        $j.Proc.Dispose()
+                    } catch {}
+                    $j.Done = $true
+                }
+            }
+        }
+    }
+
+    if ($doBitstream) {
+        if (!(Select-String -LiteralPath (Join-Path $bitWork 'bitstream.log') -Quiet -Pattern 'Action gen_bit_stream: Real time elapsed')) {
+            throw 'PDS bitstream generation failed'
+        }
+        $files = @(Get-ChildItem -LiteralPath (Join-Path $bitWork 'generate_bitstream') -Filter '*.sbit' -File)
+        if ($files.Count -ne 1 -or $files[0].Length -eq 0) { throw 'Missing unique generated board bitstream' }
+        $outputDir = if ($met) { $dest } else { Join-Path $dest 'engineering' }
+        [void][IO.Directory]::CreateDirectory($outputDir)
+        $descriptor = [ordered]@{
+            timing_met = [bool]$met
+            routed_sha256 = Get-PdsSha256 $database[0].FullName
+            sbit_sha256 = Get-PdsSha256 $files[0].FullName
+            bytes = $files[0].Length
+            file = 'mes50hp_board_top.sbit'
+        }
+        Copy-Item -LiteralPath $files[0].FullName -Destination (Join-Path $outputDir 'mes50hp_board_top.sbit') -Force
+        Copy-Item -LiteralPath (Join-Path $bitWork 'bitstream.log') -Destination $outputDir -Force
+        [IO.File]::WriteAllText((Join-Path $outputDir 'bitstream.json'),($descriptor | ConvertTo-Json))
+        if ($videoBuild -and $met) {
+            & $Python -B $videoGuard record --repo $sourceRoot --stage $stage --evidence $outputDir
+            if ($LASTEXITCODE -ne 0) { throw 'Video bitstream evidence gate failed' }
+        }
+    }
+    $postSw.Stop()
+    $totalSw.Stop()
+    Write-Output ("Post-PnR parallel audits+bitstream completed in {0:F1}s (total {1:F1}s)." -f $postSw.Elapsed.TotalSeconds, $totalSw.Elapsed.TotalSeconds)
     if (!$met) {
         Write-Output "Review timing violations in $($report[0].FullName)"
         exit 2

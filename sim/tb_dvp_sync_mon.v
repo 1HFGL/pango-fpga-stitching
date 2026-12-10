@@ -21,10 +21,46 @@ module tb_dvp_sync_mon;
     integer n=0,lcount=0,rcount=0,ls=0,rs=0,le=0,re=0;
     integer x,y,k;
     reg [15:0] a,b;
+    function [39:0] camera_patch;
+        input [2:0] patch_id;
+        begin case(patch_id)
+            0: camera_patch={16'hf800,24'hff0000};
+            1: camera_patch={16'h07e0,24'h00ff00};
+            2: camera_patch={16'h001f,24'h0000ff};
+            3: camera_patch={16'hfc14,24'hff82a5};
+            4: camera_patch={16'h8410,24'h848284};
+            5: camera_patch={16'hffff,24'hffffff};
+            6: camera_patch={16'h0020,24'h000400};
+            default: camera_patch={16'h0801,24'h080008};
+        endcase end
+    endfunction
+    integer patch_count=0;
+    wire [39:0] patch_at_rx=camera_patch({yl[0],xl[1:0]}), patch_at_rgb=camera_patch(patch_count[2:0]);
+    wire [23:0] rgb888;
+    wire rgb_valid;
+    bilinear_interp expand_patch(.clk_vout(pc),.rst_vout_n(rst),.nbr_p00(pl),.nbr_p10(16'd0),
+        .nbr_p01(16'd0),.nbr_p11(16'd0),.nbr_u_frac(4'd0),.nbr_v_frac(4'd0),.nbr_valid(valid[0]),
+        .nbr_vsync(1'b0),.nbr_hsync(1'b0),.nbr_de(1'b0),.nbr_x(12'd0),.nbr_y(12'd0),.nbr_in_pano(1'b0),
+        .nbr_pano_x(11'd0),.nbr_pano_y(10'd0),.out_rgb888(rgb888),.out_valid(rgb_valid),.out_vsync(),.out_hsync(),
+        .out_de(),.out_x(),.out_y(),.out_in_pano(),.out_pano_x(),.out_pano_y());
     reg check_pixels=1;
+    reg pin_vs=0,pin_start=0;
+    always @(posedge pc) begin
+        #1;
+        if(rst && check_pixels && n>=8 && n<=10 && {sof[0],left.frame_vsync}!=={pin_start,pin_vs}) begin
+            $display("tb_dvp_sync_mon FAIL registered SOF/VSYNC latency"); $finish;
+        end
+        pin_start=vs[0] && !pin_vs; pin_vs=vs[0];
+    end
     always @(negedge pc) if(rst && check_pixels) begin
+        if(rgb_valid && patch_count<12) begin
+            if(rgb888!==patch_at_rgb[23:0]) begin
+                $display("tb_dvp_sync_mon FAIL color patch=%h rgb=%h expected=%h",patch_at_rgb[39:24],rgb888,patch_at_rgb[23:0]); $finish;
+            end
+            patch_count=patch_count+1;
+        end
         if(valid[0]) begin
-            if(n<8 || pl!=={4'ha,n[3:0],yl[3:0],xl[3:0]} || xl>=4 || yl>=3) begin
+            if(n<8 || pl!==(n==8 ? patch_at_rx[39:24] : {4'ha,n[3:0],yl[3:0],xl[3:0]}) || xl>=4 || yl>=3) begin
                 $display("tb_dvp_sync_mon FAIL left byte pairing/skip n=%d rgb=%h",n,pl); $finish;
             end
             lcount=lcount+1;
@@ -78,6 +114,7 @@ module tb_dvp_sync_mon;
             for(y=0;y<3;y=y+1) begin
                 for(x=0;x<4;x=x+1) begin
                     a={4'ha,n[3:0],y[3:0],x[3:0]}; b={4'h5,n[3:0],y[3:0],x[3:0]};
+                    if(n==8) a=camera_patch({y[0],x[1:0]})>>24;
                     href={(n!=9 || y!=2 || x!=3),(n!=10 || y!=2 || x!=3)};
                     dl=a[15:8]; dr=b[15:8]; tick; dl=a[7:0]; dr=b[7:0]; tick;
                 end
@@ -85,7 +122,7 @@ module tb_dvp_sync_mon;
             end
         end
         event_vs(3); repeat(22) tick;
-        if(lcount!=35 || rcount!=35 || ls!=4 || rs!=4 || le!=2 || re!=2 ||
+        if(patch_count!=12 || lcount!=35 || rcount!=35 || ls!=4 || rs!=4 || le!=2 || re!=2 ||
            latch_err!==3 || fps==0 || (^fps)===1'bx) begin
             $display("tb_dvp_sync_mon FAIL counts %d %d sof %d %d eof %d %d drop=%b fps=%d",lcount,rcount,ls,rs,le,re,latch_err,fps); $finish;
         end
@@ -117,7 +154,7 @@ module tb_dvp_sync_mon;
         event_vs(1); event_vs(1); event_vs(2);
         if(ok!==0) begin $display("tb_dvp_sync_mon FAIL unequal frame counts"); $finish; end
         wait(blank_done && directed_done);
-        $display("tb_dvp_sync_mon PASS skipped=8 each_pixels=35 tested_offsets=0,1,2 both_leads=1 drop_latch_clear=2 zero_line_skew_cycles=5 glitches=0 timeout_recovered=1 stopped_pair_recovered=1 VBLANK_500x480=8");
+        $display("tb_dvp_sync_mon PASS RGB565_patches=12 skipped=8 each_pixels=35 tested_offsets=0,1,2 both_leads=1 drop_latch_clear=2 zero_line_skew_cycles=5 glitches=0 timeout_recovered=1 stopped_pair_recovered=1 VBLANK_500x480=8");
         $finish;
     end
 endmodule
@@ -263,7 +300,11 @@ module check_monitor_recovery(output reg done);
 endmodule
 
 module check_vblank_skew(output reg done);
-    localparam LINE_NS=33333;
+`ifdef FAST_SIM
+    localparam LINE_NS=1000, ACTIVE_NS=800, FRAME_ROWS=16;
+`else
+    localparam LINE_NS=33333, ACTIVE_NS=26667, FRAME_ROWS=480;
+`endif
     reg clk=0,rst=0;
     reg [1:0] vs=0,href=0;
     wire ok;
@@ -284,8 +325,8 @@ module check_vblank_skew(output reg done);
         begin
             #(delay_lines*LINE_NS);
             vs[eye]=1; #(2*LINE_NS); vs[eye]=0; #(8*LINE_NS);
-            for(row=0;row<480;row=row+1) begin
-                href[eye]=1; #26667; href[eye]=0; #(LINE_NS-26667);
+            for(row=0;row<FRAME_ROWS;row=row+1) begin
+                href[eye]=1; #(ACTIVE_NS); href[eye]=0; #(LINE_NS-ACTIVE_NS);
             end
             #(10*LINE_NS);
         end

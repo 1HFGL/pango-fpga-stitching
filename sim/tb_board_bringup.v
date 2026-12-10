@@ -1,7 +1,11 @@
 `timescale 1ns/1ps
 `include "stitch_params.vh"
-module tb_board_bringup;
-    localparam CW=272,CH=40,PW=416,HEIGHT=120,TOP=48,A=PW-CW,B=CW-1;
+module tb_board_bringup #(parameter CW=272, CH=40);
+`ifdef FAST_SIM
+    localparam PW=CW+144,HEIGHT=CH+80,TOP=48,A=PW-CW,B=CW-1,SKIP_F=0,SCCB_FREQ=800000,HDMI_FREQ=400000,WARMUP_F=2,OBS_F=2,PRE_CAP_VS=2;
+`else
+    localparam PW=CW+144,HEIGHT=CH+80,TOP=48,A=PW-CW,B=CW-1,SKIP_F=2,SCCB_FREQ=1600000,HDMI_FREQ=1600000,WARMUP_F=6,OBS_F=4,PRE_CAP_VS=4;
+`endif
     reg clk=0,rst=0,pclk=0,uart=1;
     wire rpclk;
     always #10 clk=~clk;
@@ -25,7 +29,7 @@ module tb_board_bringup;
     wire [31:0] mem_dq;
     tri1 hd_sda;
     wire hd_scl;
-    mes50hp_board_top #(.CAM_W(CW),.CAM_H(CH),.PANO_W(PW),.PANO_H(CH),.SKIP_FRAMES(2),.ONE_SEC_CYC(1000))
+    mes50hp_board_top #(.CAM_W(CW),.CAM_H(CH),.PANO_W(PW),.PANO_H(CH),.SKIP_FRAMES(SKIP_F),.ONE_SEC_CYC(1000))
         dut(.clk_50m(clk),.sys_rst_n(rst),.uart_rx(uart),.uart_tx(tx),
             .key_n(keys),.option_key_n(option_keys),.led(led),.hdmi_rst_n(hd_reset),
             .cam_l_rst_n(cam_reset),.cam_r_rst_n(cam_r_reset),
@@ -53,21 +57,22 @@ module tb_board_bringup;
     assign pwdn=dut.core.cam_pwdn;
     assign {sel,segments}={dut.core.seg_sel,dut.core.seg_data};
     assign {er,ec,ectl,edata}={dut.core.eth_rst_n,dut.core.eth_txc,dut.core.eth_tx_ctl,dut.core.eth_txd};
-    defparam dut.hdmi_init.CLK_FREQ=1600000;
+    defparam dut.hdmi_init.CLK_FREQ=HDMI_FREQ;
     defparam dut.core.u_vout_timing_gen.H_ACT=PW,dut.core.u_vout_timing_gen.H_SYNC=8,
         dut.core.u_vout_timing_gen.H_BP=16,dut.core.u_vout_timing_gen.H_FP=24,
         dut.core.u_vout_timing_gen.V_ACT=HEIGHT,dut.core.u_vout_timing_gen.V_SYNC=2,
         dut.core.u_vout_timing_gen.V_BP=3,dut.core.u_vout_timing_gen.V_FP=2,
-        dut.core.u_sccb_dual.CLK_FREQ=1600000,dut.core.u_calib_param_reg.CLK_FREQ=1152000,
+        dut.core.u_sccb_dual.CLK_FREQ=SCCB_FREQ,dut.core.u_calib_param_reg.CLK_FREQ=1152000,
         dut.core.u_osd_overlay.BOTTOM_Y=TOP+CH,dut.core.u_ddr3_frame_hub.ONE_SEC_CYC=180000,
-        dut.core.u_cam_sync_mon.ONE_SEC_CYC=180000,
+        dut.core.u_cam_sync_mon.ONE_SEC_CYC=(CW==272 && CH==40 ? 180000 : ((2*CW+10)*CH+39)*4),
         dut.core.u_eth_udp_tx.HALF_W=PW/2,dut.core.u_eth_udp_tx.HEIGHT=CH,dut.core.u_eth_udp_tx.RESET_TICKS=8;
 
     // Exercise both OV5640 polarity interpretations independently on each eye.
     wire model_l,model_r,raw_l,raw_r;
     integer test_case;
+    reg run_blind=0;
     wire blind_done;
-    audit_blind_zones blind_zones(test_case==0,blind_done);
+    audit_blind_zones blind_zones(run_blind,blind_done);
     reg extra_l=0,extra_r=0;
     reg [1:0] masked_eye=0,expected_drop;
     wire [1:0] drops={dut.core.cam_drop_err_r,dut.core.cam_drop_err_l};
@@ -109,6 +114,13 @@ module tb_board_bringup;
     wire capture_pins=(test_case>=5 && test_case<=10) || test_case==14;
     reg count_it=0;
     integer lpx=0,rpx=0,lb=0,rb=0,commits=0,clears=0,unhealthy=0;
+    integer fault_commits,key_commits,bank_row,bank_eye,bank_base;
+    localparam LINE_BEATS=(CW+15)/16;
+    reg [4:0] bank_stamp;
+    reg watch_stall=0;
+    integer eof_l=0,eof_r=0;
+    always @(posedge pclk) if(dut.core.rx_l_frame_eof) eof_l=eof_l+1;
+    always @(posedge rpclk) if(dut.core.rx_r_frame_eof) eof_r=eof_r+1;
     always @(posedge pclk) if(count_it) begin
         if(lh) lb=lb+1;
         if(dut.core.rx_l_pix_valid) lpx=lpx+1;
@@ -119,6 +131,19 @@ module tb_board_bringup;
     end
     always @(posedge clk) begin
         if(dut.core.pair_commit) commits=commits+1;
+        if(dut.core.pair_commit && (test_case==2 || test_case==3)) begin
+            bank_stamp=sensor_l.stamp==1 ? 5'd30 : sensor_l.stamp-1'b1;
+            for(bank_eye=0;bank_eye<2;bank_eye=bank_eye+1) for(bank_row=0;bank_row<CH;bank_row=bank_row+1) begin
+                bank_base=((3*bank_eye+dut.core.u_ddr3_frame_hub.latest_bank)*CH+bank_row)*LINE_BEATS;
+                if(dut.phy_model.memory[bank_base][15:11]!==bank_stamp ||
+                   dut.phy_model.memory[bank_base+LINE_BEATS-1][16*((CW-1)%16)+11+:5]!==bank_stamp) begin
+                    $display("tb_board_bringup FAIL exposure stamp commit=%0d eye=%0d row=%0d expected=%0d",commits,bank_eye,bank_row,bank_stamp); $finish;
+                end
+            end
+        end
+        if(watch_stall && {dut.core.rx_l_drop_err,dut.core.rx_r_drop_err,dut.core.cam_sync_ok}!==3'b001) begin
+            $display("tb_board_bringup FAIL invalid DVP during DDR stall"); $finish;
+        end
         if(dut.core.clr_err_pulse_ctrl) clears=clears+1;
     end
     task button;
@@ -126,6 +151,32 @@ module tb_board_bringup;
         begin
             @(negedge clk); keys[which]=0; repeat(30) @(negedge clk);
             keys[which]=1; repeat(30) @(negedge clk);
+        end
+    endtask
+    task skew_boundary;
+        input [1:0] early_eye;
+        input late;
+        integer before_pairs,before_l,before_r;
+        begin
+            @(posedge raw_l); repeat(CH) @(negedge lh); repeat(3) @(negedge clk);
+            before_pairs=commits; before_l=eof_l; before_r=eof_r;
+            masked_eye=early_eye; {extra_r,extra_l}=early_eye;
+            repeat(5) @(negedge pclk); {extra_r,extra_l}=0;
+            if(late) begin
+                @(negedge pclk); force pclk=1'b0;
+                repeat(2*(2*CW+10)) @(negedge clk); release pclk;
+            end
+            @(posedge raw_l); repeat(12) @(negedge clk); masked_eye=0;
+            repeat(52) @(negedge clk);
+            if(eof_l!=before_l+1 || eof_r!=before_r+1 || commits!=before_pairs+!late) begin
+                $display("tb_board_bringup FAIL skew close late=%b eye=%b EOF=%0d/%0d commits=%0d",late,early_eye,eof_l-before_l,eof_r-before_r,commits-before_pairs); $finish;
+            end
+            if(late) begin
+                @(posedge raw_l); repeat(64) @(negedge clk);
+                if(commits!=before_pairs) begin $display("tb_board_bringup FAIL published skewed start"); $finish; end
+                @(posedge raw_l); repeat(64) @(negedge clk);
+                if(commits!=before_pairs+1) begin $display("tb_board_bringup FAIL skew recovery"); $finish; end
+            end
         end
     endtask
     task options;
@@ -176,6 +227,7 @@ module tb_board_bringup;
     endtask
     initial begin
         if(!$value$plusargs("AUDIT=%d",test_case)) test_case=0;
+        run_blind=(test_case==0 && !$test$plusargs("NO_BLIND"));
         hd_enable=(test_case!=4);
         repeat(8) @(negedge clk); rst=1;
         wait(cam_reset && dut.core.rst_ctrl_n);
@@ -190,13 +242,13 @@ module tb_board_bringup;
         end
         wait(dut.core.cam_init_done && left_stream && right_stream);
         $display("SCCB both 4740=%h 3035=%h 3036=%h 3037=%h",pol_l,sys_l,mul_l,div_l);
-        repeat(6) @(posedge raw_l); repeat(4) @(negedge clk);
+        repeat(WARMUP_F) @(posedge raw_l); repeat(4) @(negedge clk);
         count_it=1;
-        repeat(4) @(posedge raw_l); repeat(4) @(negedge clk);
+        repeat(OBS_F) @(posedge raw_l); repeat(4) @(negedge clk);
         count_it=0;
         $display("DVP case=%0d href_bytes=%0d,%0d pixels=%0d,%0d commits=%0d sync=%b delta=%0d",
             test_case,lb,rb,lpx,rpx,commits,dut.core.cam_sync_ok,dut.core.cam_sync_line_err);
-        if(lb!=8*CW*CH || rb!=lb || lpx!=(4*CW*CH) || rpx!=lpx) begin
+        if(lb!=2*OBS_F*CW*CH || rb!=lb || lpx!=(OBS_F*CW*CH) || rpx!=lpx) begin
             $display("tb_board_bringup FAIL DVP observation"); $finish;
         end
         if(test_case==0 || test_case==1 || test_case==12 || test_case==13) begin
@@ -209,11 +261,13 @@ module tb_board_bringup;
             // Remove one physical VSYNC. The other eye produces a genuine
             // unmatched frame boundary before regular stereo input resumes.
             @(posedge raw_l);
+            if(CW*CH<=512) begin @(posedge lh); force dut.phy_model.ui_awready=1'b0; end
             repeat(CH) @(negedge lh);
             repeat(3) @(negedge clk);
             if(lh || rh || raw_l || raw_r) begin $display("tb_board_bringup FAIL injection outside vertical blank"); $finish; end
             if(drops!==0 || clears!=0) begin $display("tb_board_bringup FAIL unexpected pre-fault alarm"); $finish; end
             expected_drop=test_case==2 ? 2'b10 : 2'b01;
+            fault_commits=commits;
             masked_eye=expected_drop;
             @(posedge raw_l); repeat(12) @(negedge clk);
             if(raw_l || raw_r || dut.core.u_cam_sync_mon.waiting!==expected_drop) begin
@@ -223,19 +277,39 @@ module tb_board_bringup;
             repeat(dut.core.u_cam_sync_mon.TIMEOUT+4) @(negedge clk);
             $display("UNMATCHED case=%0d sync=%b drops[RL]=%b diagnostic=%b LEDs=%h",test_case,dut.core.cam_sync_ok,drops,diagnostic_page,led);
             if(dut.core.cam_sync_ok!==0 || drops!==expected_drop || panel_alarm_matches!==1) begin $display("tb_board_bringup FAIL live unmatched frame or alarm"); $finish; end
-            repeat(2) @(posedge raw_l); repeat(10) @(negedge clk);
-            $display("AUTO_RECOVER case=%0d sync=%b drops[RL]=%b clears=%0d",test_case,dut.core.cam_sync_ok,drops,clears);
-            if(dut.core.cam_sync_ok!==1 || dut.core.cam_sync_line_err!==0 || drops!==expected_drop || panel_alarm_matches!==1 || clears!=0) begin
+            if(commits!=fault_commits) begin $display("tb_board_bringup FAIL published unmatched boundary"); $finish; end
+            @(posedge raw_l); repeat(64) @(negedge clk);
+            if(commits!=fault_commits) begin $display("tb_board_bringup FAIL published damaged exposure"); $finish; end
+            if(CW*CH<=512) release dut.phy_model.ui_awready;
+            repeat(2) @(posedge raw_l); repeat(64) @(negedge clk);
+            $display("AUTO_RECOVER case=%0d sync=%b drops[RL]=%b clears=%0d new_stamped_pairs=%0d",test_case,dut.core.cam_sync_ok,drops,clears,commits-fault_commits);
+            if(commits<fault_commits+2 || dut.core.cam_sync_ok!==1 || dut.core.cam_sync_line_err!==0 || drops!==expected_drop || panel_alarm_matches!==1 || clears!=0) begin
                 $display("tb_board_bringup FAIL automatic recovery or sticky alarm"); $finish;
             end
-            button(2);
+            key_commits=commits; button(2);
             if(drops!==0 || panel_alarm_matches!==1 || clears!=1) begin $display("tb_board_bringup FAIL KEY3 sticky alarm clear"); $finish; end
             for(idx=0;idx<8;idx=idx+1) begin
                 @(posedge raw_l); repeat(12) @(negedge clk);
                 if(dut.core.cam_sync_ok!==1 || dut.core.cam_sync_line_err!==0 || drops!==0 || panel_alarm_matches!==1) unhealthy=unhealthy+1;
             end
             $display("AFTER_KEY3 case=%0d clears=%0d bad_zero_line_pairs=%0d commits=%0d",test_case,clears,unhealthy,commits);
-            if(clears!=1 || unhealthy!=0 || commits==0) begin $display("tb_board_bringup FAIL KEY3 resync"); $finish; end
+            if(clears!=1 || unhealthy!=0 || commits<key_commits+7) begin $display("tb_board_bringup FAIL KEY3 resync"); $finish; end
+            skew_boundary(expected_drop,0); skew_boundary(expected_drop,1);
+        end
+        if(test_case==0) begin
+            @(posedge raw_l); @(negedge clk);
+            if(drops!==0) begin $display("tb_board_bringup FAIL pre-stall alarm"); $finish; end
+            watch_stall=1;
+            force dut.phy_model.ui_awready=1'b0;
+            wait(dut.core.u_ddr3_frame_hub.capture_l.overflow && dut.core.u_ddr3_frame_hub.capture_r.overflow);
+            repeat(10) @(negedge clk);
+            if(drops!==3 || panel_alarm_matches!==1) begin $display("tb_board_bringup FAIL FIFO overflow not on panel"); $finish; end
+            release dut.phy_model.ui_awready;
+            repeat(3) @(posedge raw_l); repeat(32) @(negedge clk);
+            if({dut.core.u_ddr3_frame_hub.capture_l.overflow,dut.core.u_ddr3_frame_hub.capture_r.overflow}!==0 ||
+               drops!==3 || panel_alarm_matches!==1) begin $display("tb_board_bringup FAIL overflow alarm not sticky"); $finish; end
+            watch_stall=0; button(2);
+            if(drops!==0 || panel_alarm_matches!==1 || clears!=1) begin $display("tb_board_bringup FAIL overflow KEY3 clear"); $finish; end
         end
         if(test_case==4) begin
             wait(hd_bad>=2 && dut.core.cam_sync_ok);
@@ -258,10 +332,10 @@ module tb_board_bringup;
                     $display("tb_board_bringup FAIL wide-overlap calibration"); $finish;
                 end
             end
-            repeat(4) @(posedge vs);
+            repeat(PRE_CAP_VS) @(posedge vs);
             wf=$fopen("bringup_wire.hex","w"); hf=$fopen("bringup_screen.hex","w");
             if(!wf || !hf) begin $display("tb_board_bringup FAIL output file"); $finish; end
-            dump_wire=1; capture_hdmi; repeat(3) @(posedge vs); dump_wire=0;
+            dump_wire=1; capture_hdmi; repeat(4) @(posedge vs); dump_wire=0;
             $fclose(hf); $fclose(wf);
             $display("RAW case=%0d view=%0d key7=%b blend=%0d key6_samples=%0d seam_ready_samples=%0d narrow_samples=%0d active=%0d",
                 test_case,view,dut.core.en_osd_vout,dut.core.blend_mode_vout,requested,ready_count,used_dp,coverage);
@@ -272,16 +346,24 @@ module tb_board_bringup;
                 $display("tb_board_bringup FAIL DP request, readiness or use"); $finish;
             end
         end
-        if({pol_l,pol_r,mul_l,mul_r,div_l,div_r,sys_l,sys_r}!==64'h22225a5a03033131) begin
+        if({pol_l,pol_r,mul_l,mul_r,div_l,div_r,sys_l,sys_r}!==64'h20205a5a03033131) begin
             $display("tb_board_bringup FAIL unexpected SCCB registers %h %h %h %h %h %h",pol_l,pol_r,mul_l,mul_r,div_l,div_r); $finish;
         end
-        if(test_case==0) wait(blind_done);
+        if(run_blind) wait(blind_done);
         $display("tb_board_bringup PASS case=%0d",test_case); $finish;
     end
-    initial begin #45000000; $display("tb_board_bringup FAIL watchdog"); $finish; end
+    initial begin #(CW==640 ? 400000000 : 45000000); $display("tb_board_bringup FAIL watchdog"); $finish; end
 endmodule
 
 module audit_blind_zones(input wire start,output reg done=0);
+`ifdef FAST_SIM
+    localparam integer PW_B=256, PH_B=120;
+`else
+    localparam integer PW_B=1024, PH_B=480;
+`endif
+    localparam integer BL=24*PW_B/1024, BR=160*PW_B/1024, BT=156*PH_B/480, BB=300*PH_B/480;
+    localparam integer IW=BR-BL-1, IH=BB-BT-1;
+    localparam integer MID_X=(BL+BR)/2;
     reg clk=0,rst_n=0,vs=0,de=0,pano=0,en_osd=0;
     reg [1:0] view_mode=`VIEW_PANO;
     reg [11:0] x=0,y=0;
@@ -293,7 +375,7 @@ module audit_blind_zones(input wire start,output reg done=0);
         wait(start && !done);
         #0.5 clk=~clk;
     end
-    osd_overlay dut(.clk_ctrl(clk),.rst_ctrl_n(rst_n),.clk_vout(clk),.rst_vout_n(rst_n),
+    osd_overlay #(.PANO_W(PW_B),.PANO_H(PH_B)) dut(.clk_ctrl(clk),.rst_ctrl_n(rst_n),.clk_vout(clk),.rst_vout_n(rst_n),
         .en_osd(en_osd),.view_mode(view_mode),.blend_mode(2'd0),.en_color_comp(1'b0),
         .eth_link_up(1'b0),.cam_fps_val(8'd0),.pair_fps_val(8'd0),.out_fps_val(8'd0),
         .cam_sync_line_err(8'd0),.cam_sync_ok(1'b0),.stat_luma_diff(8'd0),
@@ -370,16 +452,16 @@ module audit_blind_zones(input wire start,output reg done=0);
             end
             alert_color=blanks[2] ? 24'hffce38 : 24'hff3838;
             de=1; pano=1;
-            for(row=0;row<480;row=row+1) begin
+            for(row=0;row<PH_B;row=row+1) begin
                 py=row; y=48+row;
-                for(col=0;col<1024;col=col+1) begin
-                    x=col; side=col>=512; near_x=side ? 1023-col : col;
-                    luma=(motion[side] && near_x>=25 && near_x<=92 && row>=157 && row<=228) ? base+8'd40 : base;
+                for(col=0;col<PW_B;col=col+1) begin
+                    x=col; side=col>=(PW_B/2); near_x=side ? (PW_B-1)-col : col;
+                    luma=(motion[side] && near_x>=BL+1 && near_x<=BL+1+IW/2 && row>=BT+1 && row<=BT+1+IH/2) ? base+8'd40 : base;
                     check_pixel=1;
                     if(view_mode==`VIEW_LEFT) expected=LEFT_RGB;
                     else if(view_mode==`VIEW_RIGHT) expected=RIGHT_RGB;
-                    else if((near_x==64 && row>=156 && row<=159) || (row==160 && near_x>=24 && near_x<=27)) begin
-                        edge_distance=row==160 ? near_x-24 : row-156;
+                    else if((near_x==MID_X && row>=BT && row<=BT+3) || (row==BT+4 && near_x>=BL && near_x<=BL+3)) begin
+                        edge_distance=row==BT+4 ? near_x-BL : row-BT;
                         if(alerts[side] && edge_distance<3) expected=alert_color;
                         else if(edge_distance==0) expected=24'h38ed88;
                         else expected={luma,luma,luma};
@@ -444,18 +526,36 @@ module audit_snoop(input wire scl,sda,reset_n,output reg [7:0] polarity,multipli
 endmodule
 
 `timescale 1ns/1ps
+module tb_blind_zones;
+    wire done;
+    audit_blind_zones dut(1'b1,done);
+    initial begin
+        wait(done);
+        $display("tb_blind_zones PASS");
+        $finish;
+    end
+endmodule
+
+`timescale 1ns/1ps
 module tb_vga_polarity;
+`ifdef FAST_SIM
+    localparam [3:0] SKIP_F=4'd1;
+    localparam integer TOTAL_F=3, OBS_F=2;
+`else
+    localparam [3:0] SKIP_F=4'd8;
+    localparam integer TOTAL_F=10, OBS_F=9;
+`endif
     reg pc=0,rst_n=0,init_done=0,blank_sync=0,href=0;
     reg [7:0] data=0;
     always #10.417 pc=~pc;
     wire good_v,bad_v,good_eof,bad_eof,gd,bd;
     wire [15:0] good_rgb,bad_rgb;
     wire [9:0] good_x,good_y,bad_x,bad_y;
-    dvp_rx_channel good(.cam_pclk(pc),.rst_cam_n(rst_n),.cam_init_done(init_done),
+    dvp_rx_channel #(.SKIP_FRAMES(SKIP_F)) good(.cam_pclk(pc),.rst_cam_n(rst_n),.cam_init_done(init_done),
         .cam_vsync(blank_sync),.cam_href(href),.cam_data(data),.rx_pix_valid(good_v),
         .rx_pix_rgb565(good_rgb),.rx_pix_col(good_x),.rx_pix_row(good_y),
         .rx_frame_sof(),.rx_frame_eof(good_eof),.rx_drop_err(gd),.frame_vsync());
-    dvp_rx_channel inverted(.cam_pclk(pc),.rst_cam_n(rst_n),.cam_init_done(init_done),
+    dvp_rx_channel #(.SKIP_FRAMES(SKIP_F)) inverted(.cam_pclk(pc),.rst_cam_n(rst_n),.cam_init_done(init_done),
         .cam_vsync(!blank_sync),.cam_href(href),.cam_data(data),.rx_pix_valid(bad_v),
         .rx_pix_rgb565(bad_rgb),.rx_pix_col(bad_x),.rx_pix_row(bad_y),
         .rx_frame_sof(),.rx_frame_eof(bad_eof),.rx_drop_err(bd),.frame_vsync());
@@ -481,9 +581,9 @@ module tb_vga_polarity;
     initial begin
         repeat(5) @(negedge pc); rst_n=1; init_done=1; repeat(5) @(negedge pc);
         // 500 physical lines of 1,600 byte clocks. VSYNC lies in vertical blank.
-        for(frame=0;frame<10;frame=frame+1) begin
+        for(frame=0;frame<TOTAL_F;frame=frame+1) begin
             blank_sync=1; repeat(1600) @(negedge pc); blank_sync=0;
-            if(frame==9) observing=1;
+            if(frame==OBS_F) observing=1;
             repeat(19*1600) @(negedge pc);
             for(row=0;row<480;row=row+1) begin
                 for(col=0;col<640;col=col+1) begin

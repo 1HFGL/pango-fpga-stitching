@@ -13,14 +13,18 @@ import tempfile
 from zipfile import ZipFile, BadZipFile
 
 from audit_io_timing import contracts
+from audit_gray_paths import summarize as summarize_cdc
+from audit_ddr_routes import read_branches
 from pds_timing_paths import read_pds_text, timing_paths
 
 TOP = "mes50hp_board_top"
+DEVICE = "PGL50H"
 BIT = TOP + ".sbit"
-TOOL = "2021.4-SP1.2"
+TOOL = "2022.2-SP6.7.1"
 PRODUCTION = Path("pds_prj/reports/board/ddr_routed/production")
 REPORTS = ("summary.json", "pds_reports.zip", "highspeed_io/summary.json",
-           "highspeed_io/io_paths.csv", "highspeed_io/pds_reports.zip", "bitstream.log")
+           "highspeed_io/io_paths.csv", "highspeed_io/pds_reports.zip", "bitstream.log",
+           "gray_summary.json", "gray_slow.csv", "gray_fast.csv", "phy_resets/summary.json", "ddr_routes.zip")
 TIMING_REPORT = "pds_prj/report_timing/" + TOP + ".rtr"
 
 
@@ -94,14 +98,43 @@ def native_io_slacks(archive, native_report):
     return slacks
 
 
+def check_physical(folder, routed):
+    gray = load(folder / "gray_summary.json")
+    resets = load(folder / "phy_resets/summary.json")
+    with ZipFile(folder / "ddr_routes.zip") as archive:
+        routes = json.loads(archive.read("branches.json"))
+        native = decode_native(archive.read("native.log"))
+        require(not re.search(r"^E:", native, re.M) and
+                routes["branches"] == {str(lane): path for lane, path in read_branches(native).items()},
+                "DDR reset branch map differs from native routing")
+    for report in (gray, resets, routes):
+        require(report["routed_sha256"].lower() == routed.lower() and report.get("passed") is True,
+                "Failed physical audit or different routed database")
+    topology = {}
+    for corner in ("slow", "fast"):
+        with (folder / f"gray_{corner}.csv").open(encoding="utf-8", newline="") as stream:
+            rows = list(csv.DictReader(stream))
+        require(all(row["routed_sha256"].lower() == routed.lower() for row in rows) and
+                gray["corners"][corner] == summarize_cdc(rows, corner), f"Unbound or incomplete {corner} CDC audit")
+        topology[corner] = {tuple(row[key] for key in ("source", "target", "launch_site", "via", "first_sync_site", "pin"))
+                            for row in rows}
+    require(topology["slow"] == topology["fast"], "Slow/Fast CDC paths differ on the same routed database")
+    for name, checks, sites in (("ddc", 160, 8), ("iserdes", 128, 32)):
+        group = resets["groups"][name]
+        require(group["checks"] == checks and group["sites"] == sites and all(
+            type(value) is int and value >= 0 for value in (group["corners"][f"{corner}_{check}"]
+            for corner in ("Slow", "Fast") for check in ("Recovery", "Removal"))), f"Failed {name} reset coverage")
+
+
 def check_reports(folder, routed):
     pn = load(folder / "summary.json")
     io = load(folder / "highspeed_io/summary.json")
     require(re.fullmatch("[a-fA-F0-9]{64}", routed), "Missing routed database SHA-256")
+    check_physical(folder, routed)
     require(pn["routed_sha256"].lower() == io["routed_db_sha256"].lower() == routed.lower(),
             "Post-route summaries identify different databases")
     require(io["target"] == pn["top"] == TOP and io["profile"] == "board", "Wrong board or profile")
-    version = r"\b2021\.4-SP1\.2(?![\w.])"
+    version = r"\b2022\.2-SP6\.7\.1(?![\w.])"
     require(re.search(version, io["tool_version"]), "Wrong PDS version")
     require(io["post_route_status"].rstrip(".") == pn["design_status"].rstrip(".") == "All Constraints Met",
             "Post-route STA did not meet all constraints")
@@ -111,6 +144,9 @@ def check_reports(folder, routed):
     timing = decode_native(raw)
     require(re.search(r"^\| Tool Version\s*:\s*.*" + version, timing, re.M) and
             re.search(r"^\| Design\s*:\s*mes50hp_board_top\s*$", timing, re.M) and
+            re.search(r"^\| Device\s*:\s*PGL50H\s*$", timing, re.M) and
+            re.search(r"^\| Package\s*:\s*FBG484\s*$", timing, re.M) and
+            re.search(r"^\| Speed Grade\s*:\s*-6\s*$", timing, re.M) and
             re.search(r"Design Summary : All Constraints Met\b", timing), "Wrong native timing report")
     for corner, check in itertools.product(("Slow", "Fast"), ("Setup", "Hold", "Recovery", "Removal")):
         rx = rf"{check} Summary\({corner} Corner\):(.*?)={{10}}"
@@ -150,18 +186,45 @@ def check_reports(folder, routed):
             "Missing PDS bitstream completion")
 
 
+def verify_image(folder, rec, current):
+    require(rec.get("top") == TOP and rec.get("device") == DEVICE and rec.get("file") == BIT,
+            "Wrong bitstream board target")
+    require(all(rec.get(k) == v for k, v in current.items()), "STALE: current RTL or build inputs changed")
+    image = folder / BIT
+    require(image.is_file() and image.resolve().parent == folder.resolve(), "STALE: missing or external SBIT")
+    require(sha(image) == rec["sbit_sha256"].lower() and image.stat().st_size == rec["bytes"] > 0,
+            "HASH_MISMATCH: SBIT bytes or size differ")
+
+
+def verify_devfast(folder, rec, current):
+    require(rec.get("dev_fast") is True and rec.get("official_signoff") is False and
+            Path(rec["sbit"]).resolve() == (folder / BIT).resolve(), "Invalid DevFast descriptor/path")
+    verify_image(folder, rec, current)
+
+
 def verify(folder, repo, rec):
     require(rec.get("bitstream_stale") is False, "Unbound or explicitly stale bitstream descriptor")
     require(rec.get("pds_version") == TOOL, f"Bitstream descriptor must identify PDS {TOOL}")
-    current = fingerprint(repo)
-    require(all(rec.get(k) == v for k, v in current.items()), "Current RTL or other implementation inputs changed")
-    require(rec["timing_met"] is True and rec["file"] == BIT and rec["bytes"] > 0, "Invalid bitstream descriptor")
-    image = folder / BIT
-    require(image.stat().st_size == rec["bytes"] and sha(image) == rec["sbit_sha256"].lower(),
-            "Bitstream size/hash differs")
+    verify_image(folder, rec, fingerprint(repo))
+    require(rec["timing_met"] is True, "Invalid bitstream timing status")
     require(rec.get("report_sha256") == {name: sha(folder / name) for name in REPORTS},
             "Native evidence changed or omitted")
     check_reports(folder, rec["routed_sha256"])
+
+
+def verify_receipt(folder, rec, receipt):
+    conf = load(receipt)
+    require(conf.get("status") == "READY_FOR_PROGRAMMING" and conf.get("bitstream_stale") is False and
+            Path(conf["descriptor"]).resolve(strict=True) == (folder / "bitstream.json").resolve() and
+            Path(conf["sbit"]).resolve(strict=True) == (folder / rec["file"]).resolve() and
+            conf["sbit_sha256"].lower() == rec["sbit_sha256"].lower() and
+            conf["build_inputs_sha256"] == rec["build_inputs_sha256"], "Receipt disagrees with guarded descriptor")
+    hdl = conf["hdl_regression"]
+    log = receipt.parent / "hdl-regression.log"
+    require(hdl["passed"] is True and hdl["no_cache"] is True and hdl["benches"] == 10 and
+            hdl["build_inputs_sha256"] == rec["build_inputs_sha256"] and hdl["log_sha256"] == sha(log) and
+            re.fullmatch(r"PASS 10 testbench\(es\) \[FAST\(cold\), jobs=\d+\] in [\d.,]+s\. Temporary library and transcript removed\.", hdl["summary"]) and
+            hdl["summary"] in read_pds_text(log).splitlines(), "Missing or stale HDL regression in receipt")
 
 
 def record(folder, repo, stage):
@@ -179,7 +242,7 @@ def record(folder, repo, stage):
     with ZipFile(folder / "pds_reports.zip") as z:
         require(hashlib.sha256(z.read(TIMING_REPORT)).hexdigest() == sha(stage / TIMING_REPORT),
                 "Routed native report differs from archived evidence")
-    rec.update(inputs, bitstream_stale=False, pds_version=TOOL,
+    rec.update(inputs, bitstream_stale=False, pds_version=TOOL, top=TOP, device=DEVICE,
                report_sha256={name: sha(folder / name) for name in REPORTS})
     verify(folder, repo, rec)
     save(folder / "bitstream.json", rec)
@@ -187,14 +250,19 @@ def record(folder, repo, stage):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("action", choices=("capture", "record", "status"))
+    p.add_argument("action", choices=("capture", "record", "status", "fingerprint", "devfast-status"))
     p.add_argument("--repo", type=Path, default=Path(__file__).resolve().parents[2])
     p.add_argument("--stage", type=Path)
     p.add_argument("--evidence", type=Path)
+    p.add_argument("--confirmation", type=Path)
+    p.add_argument("--json", action="store_true")
     args = p.parse_args()
     repo = args.repo.resolve()
     folder = args.evidence.resolve() if args.evidence else repo / PRODUCTION
     try:
+        if args.action == "fingerprint":
+            print(json.dumps(fingerprint(repo)))
+            return 0
         if args.action == "capture":
             require(args.stage, "capture requires --stage")
             capture(repo, args.stage.resolve())
@@ -202,12 +270,22 @@ def main():
         if args.action == "record":
             require(args.stage and args.evidence, "record requires --stage and --evidence")
             record(folder, repo, args.stage.resolve())
-        rec = load(folder / "bitstream.json")
-        verify(folder, repo, rec)
+        if args.action == "devfast-status":
+            rec = load(folder / "devfast_bitstream.json")
+            verify_devfast(folder, rec, fingerprint(repo))
+        else:
+            rec = load(folder / "bitstream.json")
+            verify(folder, repo, rec)
+            if args.confirmation:
+                verify_receipt(folder, rec, args.confirmation)
     except (ValueError, OSError, KeyError, TypeError, BadZipFile) as exc:
         print(f"bitstream_stale=true (needs PDS {TOOL} rebuild): {exc}", file=sys.stderr)
         return 1
-    print(f"bitstream_stale=false; STA PASS; image={folder / BIT}; sha256={rec['sbit_sha256']}")
+    if args.json:
+        print(json.dumps(rec))
+    else:
+        kind = "DEVFAST (not signoff)" if args.action == "devfast-status" else "bitstream_stale=false; STA PASS"
+        print(f"{kind}; image={folder / BIT}; sha256={rec['sbit_sha256']}")
     return 0
 
 

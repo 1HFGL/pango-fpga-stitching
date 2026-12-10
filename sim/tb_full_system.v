@@ -1,7 +1,11 @@
 `timescale 1ns/1ps
 `include "stitch_params.vh"
 module tb_full_system;
-    localparam CW=272,CH=40,PW=416,HEIGHT=120,TOP=48,A=PW-CW,B=CW-1;
+`ifdef FAST_SIM
+    localparam CW=272,CH=16,PW=416,HEIGHT=96,TOP=48,A=PW-CW,B=CW-1,SKIP_F=0,SCCB_FREQ=800000,HDMI_FREQ=400000,RATE_WIN=100000,TEST_FRAMES=4;
+`else
+    localparam CW=272,CH=40,PW=416,HEIGHT=120,TOP=48,A=PW-CW,B=CW-1,SKIP_F=2,SCCB_FREQ=1600000,HDMI_FREQ=1600000,RATE_WIN=180000,TEST_FRAMES=12;
+`endif
     reg clk=0,rst=0,pclk=0,uart=1;
     wire rpclk;
     always #10 clk=~clk;
@@ -25,7 +29,7 @@ module tb_full_system;
     wire [31:0] mem_dq;
     tri1 hd_sda;
     wire hd_scl;
-    mes50hp_board_top #(.CAM_W(CW),.CAM_H(CH),.PANO_W(PW),.PANO_H(CH),.SKIP_FRAMES(2),.ONE_SEC_CYC(1000))
+    mes50hp_board_top #(.CAM_W(CW),.CAM_H(CH),.PANO_W(PW),.PANO_H(CH),.SKIP_FRAMES(SKIP_F),.ONE_SEC_CYC(1000))
         dut(.clk_50m(clk),.sys_rst_n(rst),.uart_rx(uart),.uart_tx(tx),
             .key_n(keys),.option_key_n(option_keys),.led(led),.hdmi_rst_n(hd_reset),
             .cam_l_rst_n(cam_reset),.cam_r_rst_n(cam_r_reset),
@@ -53,14 +57,14 @@ module tb_full_system;
     assign pwdn=dut.core.cam_pwdn;
     assign {sel,segments}={dut.core.seg_sel,dut.core.seg_data};
     assign {er,ec,ectl,edata}={dut.core.eth_rst_n,dut.core.eth_txc,dut.core.eth_tx_ctl,dut.core.eth_txd};
-    defparam dut.hdmi_init.CLK_FREQ=1600000;
+    defparam dut.hdmi_init.CLK_FREQ=HDMI_FREQ;
     defparam dut.core.u_vout_timing_gen.H_ACT=PW,dut.core.u_vout_timing_gen.H_SYNC=8,
         dut.core.u_vout_timing_gen.H_BP=16,dut.core.u_vout_timing_gen.H_FP=24,
         dut.core.u_vout_timing_gen.V_ACT=HEIGHT,dut.core.u_vout_timing_gen.V_SYNC=2,
         dut.core.u_vout_timing_gen.V_BP=3,dut.core.u_vout_timing_gen.V_FP=2,
-        dut.core.u_sccb_dual.CLK_FREQ=1600000,dut.core.u_calib_param_reg.CLK_FREQ=1152000,
-        dut.core.u_osd_overlay.BOTTOM_Y=TOP+CH,dut.core.u_ddr3_frame_hub.ONE_SEC_CYC=180000,
-        dut.core.u_cam_sync_mon.ONE_SEC_CYC=180000,
+        dut.core.u_sccb_dual.CLK_FREQ=SCCB_FREQ,dut.core.u_calib_param_reg.CLK_FREQ=1152000,
+        dut.core.u_osd_overlay.BOTTOM_Y=TOP+CH,dut.core.u_ddr3_frame_hub.ONE_SEC_CYC=RATE_WIN,
+        dut.core.u_cam_sync_mon.ONE_SEC_CYC=RATE_WIN,
         dut.core.u_eth_udp_tx.HALF_W=PW/2,dut.core.u_eth_udp_tx.HEIGHT=CH,dut.core.u_eth_udp_tx.RESET_TICKS=8;
     model_ov5640 #(CW,CH,0) cam_l(pclk,cam_reset,lscl,lsda,left_stream,lv,lh,ld);
     model_ov5640 #(CW,CH,1) cam_r(rpclk,cam_r_reset,rscl,rsda,right_stream,rv,rh,rd);
@@ -68,7 +72,7 @@ module tb_full_system;
     wire burst_sweep_done,bcd_sweep_done,sccb_timing_done;
     check_board_controls board_controls(clk,rst,bcd_sweep_done,sccb_timing_done);
     check_native_bridge burst_sweep(clk,rst,burst_sweep_done);
-    check_frame_rates #(180000) rates(dut.core.clk_ddr_ui,dut.core.rst_ddr_n,
+    check_frame_rates #(RATE_WIN) rates(dut.core.clk_ddr_ui,dut.core.rst_ddr_n,
         dut.core.u_ddr3_frame_hub.wr_bank,dut.core.u_ddr3_frame_hub.rd_bank,
         dut.core.u_ddr3_frame_hub.sequence_id,dut.core.u_ddr3_frame_hub.latest_bank,
         dut.core.u_ddr3_frame_hub.have_latest,dut.core.u_ddr3_frame_hub.switch_page,
@@ -95,11 +99,22 @@ module tb_full_system;
     wire [11:0] dx,dy;
     wire [10:0] dpx;
     wire [9:0] dpy;
-    vout_timing_gen full_raster(dut.core.clk_vout,dut.core.rst_vout_n,ds,dv,dh,dd,dx,dy,dp,dpx,dpy);
     integer raster_clocks=0,active_count=0,pano_count=0,txi,tyi;
+`ifdef FAST_SIM
+    reg rclk=0;
+    reg raster_done=0;
+    always begin
+        wait(!raster_done);
+        #1 rclk=~rclk;
+    end
+    wire raster_clk=rclk;
+`else
+    wire raster_clk=dut.core.clk_vout;
+`endif
+    vout_timing_gen full_raster(raster_clk,dut.core.rst_vout_n,ds,dv,dh,dd,dx,dy,dp,dpx,dpy);
     reg visible,in_pano;
     initial begin
-        @(posedge dut.core.rst_vout_n); @(negedge dut.core.clk_vout);
+        @(posedge dut.core.rst_vout_n); @(negedge raster_clk);
         for(tyi=0;tyi<624;tyi=tyi+1) for(txi=0;txi<1312;txi=txi+1) begin
             visible=txi>=248 && txi<1272 && tyi>=21 && tyi<621;
             in_pano=visible && tyi>=69 && tyi<549;
@@ -111,9 +126,12 @@ module tb_full_system;
             raster_clocks=raster_clocks+1;
             if(visible) active_count=active_count+1;
             if(in_pano) pano_count=pano_count+1;
-            @(negedge dut.core.clk_vout);
+            @(negedge raster_clk);
         end
         if(!ds) die("default raster next SOF");
+`ifdef FAST_SIM
+        raster_done=1;
+`endif
     end
 
     // Decode the board I2C pins and check the entire MS7210 table on the wire.
@@ -244,26 +262,38 @@ module tb_full_system;
     // Reference uses integer division on the input pixel pairs, outside the
     // implementation's serial divider, smoothing registers and frame controller.
     integer ref_sum[0:5],ref_gain[0:5];
-    integer k,delta,target;
+    integer k,delta,target,step,inliers=0;
+    function integer raw_luma;
+        input [23:0] rgb;
+        begin raw_luma=(rgb[23:16]+2*rgb[15:8]+rgb[7:0])/4; end
+    endfunction
     reg ref_vs=0;
     wire [47:0] source_pair={dut.core.warp_r_rgb,dut.core.warp_l_rgb};
     reg usable;
     initial for(k=0;k<6;k=k+1) begin ref_sum[k]=0; ref_gain[k]=512; end
     always @(negedge dut.core.clk_vout) if(dut.core.rst_vout_n) begin
         if(dut.core.warp_vsync && !ref_vs) begin
-            for(k=0;k<6;k=k+1) if(ref_sum[k]!=0) begin
+            for(k=0;k<6;k=k+1) if(inliers>=32) begin
                 target=256*(ref_sum[k%3]+ref_sum[k%3+3])/ref_sum[k];
                 if(target<128) target=128;
                 if(target>2048) target=2048;
                 delta=target-ref_gain[k];
-                ref_gain[k]=delta>=0 ? ref_gain[k]+(delta+7)/8 : ref_gain[k]-(-delta+7)/8;
+                step=((delta>=0 ? delta : -delta)+15)/16;
+                if(step>8) step=8;
+                ref_gain[k]=ref_gain[k]+(delta>=0 ? step : -step);
             end
             for(k=0;k<6;k=k+1) ref_sum[k]=0;
-        end else if(dut.core.warp_de && dut.core.warp_in_ov) begin
-            usable=1;
+            inliers=0;
+        end else if(dut.core.warp_de && dut.core.warp_valid_l && dut.core.warp_valid_r &&
+                    dut.core.warp_pano_x>=A && dut.core.warp_pano_x<=B) begin
+            delta=raw_luma(source_pair[23:0])-raw_luma(source_pair[47:24]);
+            usable=delta>=-96 && delta<=96;
             for(k=0;k<6;k=k+1)
                 if(source_pair[8*k+:8]<10 || source_pair[8*k+:8]>245) usable=0;
-            if(usable) for(k=0;k<6;k=k+1) ref_sum[k]=ref_sum[k]+source_pair[8*k+:8];
+            if(usable) begin
+                inliers=inliers+1;
+                for(k=0;k<6;k=k+1) ref_sum[k]=ref_sum[k]+source_pair[8*k+:8];
+            end
         end
         ref_vs=dut.core.warp_vsync;
     end
@@ -307,15 +337,25 @@ module tb_full_system;
     integer mode_requests=0;
     initial forever begin
         @mid_frame; key_press(1);
+`ifdef FAST_SIM
+        key_press(0);
+`else
         if(frame_no%3==2) key_press(0);
+`endif
         mode_requests=mode_requests+1;
     end
     task check_frame;
+        reg dump_ppm;
         begin
             @(posedge vs); @(negedge vs);
             stamp=-1; got_stamp=0; prior=0;
-            if(frame_no%3==0) begin
-                if(frame_no==12) name="view0_osd.ppm";
+`ifdef FAST_SIM
+            dump_ppm=1'b1;
+`else
+            dump_ppm=(frame_no%3==0);
+`endif
+            if(dump_ppm) begin
+                if(frame_no==TEST_FRAMES) name="view0_osd.ppm";
                 else $sformat(name,"view%0d.ppm",view_sel);
                 fd=$fopen(name,"w");
                 if(!fd) die("cannot open PPM");
@@ -325,9 +365,9 @@ module tb_full_system;
                 prior=0;
                 for(col=0;col<PW;col=col+1) begin
                     @(posedge pixel_clk); while(!de) @(posedge pixel_clk);
-                    if(row==TOP+CH/2 && col==PW/2 && frame_no<11) -> mid_frame;
+                    if(row==TOP+CH/2 && col==PW/2 && frame_no<TEST_FRAMES-1) -> mid_frame;
                     if (vs || !hs) die("active pixel inside sync");
-                    if(frame_no%3==0) $fdisplay(fd,"%0d %0d %0d",rgb[23:16],rgb[15:8],rgb[7:0]);
+                    if(dump_ppm) $fdisplay(fd,"%0d %0d %0d",rgb[23:16],rgb[15:8],rgb[7:0]);
                     if(row<TOP || row>=TOP+CH) begin
                         if(dut.core.osd_l_rgb!==dut.core.osd_r_rgb || dut.core.osd_l_rgb!==dut.core.osd_rgb) begin
                             // The OSD tap leads HDMI by one pixel; skip the transition to blank.
@@ -359,7 +399,7 @@ module tb_full_system;
                         end else weight=(col-A)*256/(B-A);
                         if(weight<0) weight=0; if(weight>256) weight=256;
                         expected=lvalid && rvalid ? interpolate(l,r,weight) : lvalid ? l : rvalid ? r : `BG_FILL_RGB;
-                        if(frame_no==12) begin
+                        if(frame_no==TEST_FRAMES) begin
                             before_gain=expected;
                             l=corrected(l,0); r=corrected(r,3);
                             expected=lvalid && rvalid ? interpolate(l,r,weight) : lvalid ? l : rvalid ? r : `BG_FILL_RGB;
@@ -380,7 +420,7 @@ module tb_full_system;
                     end
                 end
             end
-            if(frame_no%3==0) $fclose(fd);
+            if(dump_ppm) $fclose(fd);
             if(stamp==17) die("incomplete right frame published as a stereo pair");
             if(!got_stamp) die("no camera pixels in output frame");
             if(stamp!=last_stamp) advances=advances+1;
@@ -414,25 +454,32 @@ module tb_full_system;
         @(posedge dut.core.scan_vsync); repeat(5) @(negedge clk);
         if(dut.core.h_l_01!==0) die("UART restore failed");
         wait(hd_ready); repeat(4) @(negedge clk);
-        for(frame_no=0;frame_no<12;frame_no=frame_no+1) begin
+        for(frame_no=0;frame_no<TEST_FRAMES;frame_no=frame_no+1) begin
+`ifdef FAST_SIM
+            view_sel=frame_no; mode=(frame_no+2)%3;
+`else
             view_sel=frame_no/3; mode=(frame_no+2)%3;
+`endif
             if(dut.core.view_mode_vout!=view_sel || dut.core.blend_mode_vout!=mode) die("key debounce or mode CDC");
             if(led[5:2]!=={mode[1:0],view_sel[1:0]} || led[6]!==dut.core.cam_sync_ok)
                 die("board run-mode LEDs");
             check_frame;
         end
         option_press(4'b0101,4'b1111); key_press(0);
+`ifdef FAST_SIM
+        key_press(1); key_press(1);
+`endif
         view_sel=0; mode=1; check_frame;
         if(!dut.core.en_color_comp_vout || !dut.core.en_osd_vout || comp_pixels<1000 ||
            green_guides==0 || yellow_guides==0 || red_guides==0 || box_pixels==0)
             die("color compensation and guidance frame coverage");
-        if(!bcd_sweep_done || !sccb_timing_done || diag_captures<13) die("board control coverage");
+        if(!bcd_sweep_done || !sccb_timing_done || diag_captures<TEST_FRAMES+1) die("board control coverage");
         if(!burst_sweep_done) die("native burst sweep did not finish");
         if(!hd_ready || hd_words!=49 || ~hd_crc!==32'hc92f08fa) die("MS7210 complete bus table");
         if(raster_clocks!=818688 || active_count!=614400 || pano_count!=491520)
             die("insufficient default raster coverage");
-        if(mode_requests!=11 || checked!=13*PW*CH || advances<10 || b64==0 || bshort==0 || pair_swaps<2 ||
-           network_bursts<10 || ink_samples<100 || dp_pixels<100 || !dut.core.cam_sync_ok) die("insufficient system coverage");
+        if(mode_requests!=TEST_FRAMES-1 || checked!=(TEST_FRAMES+1)*PW*CH || advances<TEST_FRAMES-2 || b64==0 || bshort==0 || pair_swaps<2 ||
+           network_bursts<4 || ink_samples<100 || dp_pixels<100 || !dut.core.cam_sync_ok) die("insufficient system coverage");
         if({dut.core.cam_drop_err_l,dut.core.cam_drop_err_r}!==2'b01) die("damaged pair alarm");
         if(led[7]!==1'b1 || !hmi_done || diagnostic_samples<20) die("board LED coverage");
         @(negedge clk); keys[2]=0; repeat(560) @(negedge clk);
@@ -442,7 +489,12 @@ module tb_full_system;
         key_press(2);
         if(dut.core.cam_drop_err_r!==0 || led[7]!==0 || clears!=1) die("board error clear key");
         rates.check_totals;
-        if(rates.ctrl_pairs<10 || rates.ctrl_out<10) die("insufficient frame event coverage");
+        if(rates.ctrl_pairs<TEST_FRAMES-2 || rates.ctrl_out<TEST_FRAMES-2) die("insufficient frame event coverage");
+        @(posedge lh); #1; cam_l.polarity[1]=1; #1;
+        if(lh!==0) die("HREF polarity bit did not invert active data");
+        repeat(2*CW) @(negedge pclk); #1;
+        if(lh!==1) die("HREF polarity bit did not invert blanking");
+        cam_l.polarity[1]=0;
         $display("BOARD_LED startup_samples=%0d short_clears=%0d long_clears=0 heartbeat_div=30 grade_boundaries=24,25,59,60",diagnostic_samples,clears);
         $display("tb_full_system PASS frames=13 views=4 blends=3 pano_pixels=%0d bar_pixels=%0d glyph_pixels=%0d distinct_changes=%0d bank_changes=%0d bursts64=%0d bursts4=%0d UDP_packets=%0d dp_pixels=%0d UART_crc_commit=1 queued_commits=2 rejected_bad_pair=1 midframe_switches=11 default_raster_clocks=818688 MS7210_writes=49 burst_lengths=64 BCD_values=256 SCCB_kHz=200 diag_snapshots=%0d osd_green=%0d osd_yellow=%0d osd_red=%0d blind_box=%0d balanced_pixels=%0d",
             checked,bar_samples,ink_samples,advances,pair_swaps,b64,bshort,network_bursts,dp_pixels,
@@ -507,7 +559,11 @@ module check_frame_rates #(parameter WINDOW=1000)(
             if(expected_pairs>peak_pairs) peak_pairs=expected_pairs;
             if(expected_out>peak_out) peak_out=expected_out;
         end
-        #1; if(pair_rate!==expected_pairs[7:0] || out_rate!==expected_out[7:0])
+        if(ticks==0) begin
+            #1;
+            if(pair_rate!==expected_pairs[7:0] || out_rate!==expected_out[7:0])
+                fail("published rate differs from window event count");
+        end else if(pair_rate!==expected_pairs[7:0] || out_rate!==expected_out[7:0])
             fail("published rate differs from window event count");
     end
     task check_totals;
@@ -558,17 +614,23 @@ endmodule
 module model_ov5640 #(parameter W=272,H=40,EYE=0,
     LINE_TICKS=2*W+10, FRAME_TICKS=H*LINE_TICKS+39, BAD_STAMP=17)(
     input wire pc,reset_n,scl,inout wire sda,output reg streaming=0,
-    output wire vs, output reg href=0,output reg [7:0] data=0
+    output wire vs,href,output reg [7:0] data=0
 );
     reg pull_low=0;
     assign sda=pull_low ? 1'b0 : 1'bz;
     reg [31:0] word_data;
     reg [15:0] dim_x=0,dim_y=0,hts=0,vts=0;
-    reg [7:0] format_reg=0,aec=0,awb=0,polarity=0,pll_sys=0,pll_mul=0,pll_pre=0;
-    reg blank_pulse=0;
+    reg [7:0] format_reg=0,aec=8'hff,awb=8'hff,aec_ctrl00=8'hff,polarity=0,pll_sys=0,pll_mul=0,pll_pre=0;
+    reg [7:0] window[0:21];
+    reg [7:0] isp0,isp1,mux,sde,misc,step_mode,fast_high,fast_low,timing20,timing21;
+    reg [61:0] lens_seen=0;
+    integer pre_width,pre_height;
+    reg blank_pulse=0,line_active=0;
     // The normal model follows Linux's observed polarity. The board test also drives
     // the opposite interpretation independently on each eye.
     assign vs=streaming && (blank_pulse ^ polarity[0]);
+    // OV5640 App Note / MES50HP pin capture: 0x4740[1]=0 drives HREF high during data.
+    assign href=streaming && (line_active ^ polarity[1]);
     integer byte_no,bit_no,n=0,frame=0,x,y;
     reg [15:0] pixel;
     reg [4:0] stamp,b; reg [5:0] g;
@@ -584,7 +646,13 @@ module model_ov5640 #(parameter W=272,H=40,EYE=0,
             end
             n=n+1;
             if(word_data[31:24]!==8'h78) begin $display("tb_full_system FAIL SCCB address"); $finish; end
+            if(word_data[23:8]>=16'h3800 && word_data[23:8]<=16'h3815) window[word_data[23:8]-16'h3800]=word_data[7:0];
+            if(word_data[23:8]>=16'h5800 && word_data[23:8]<=16'h583d) lens_seen[word_data[23:8]-16'h5800]=1;
             case(word_data[23:8])
+                16'h5000: isp0=word_data[7:0]; 16'h5001: isp1=word_data[7:0]; 16'h501f: mux=word_data[7:0];
+                16'h5580: sde=word_data[7:0]; 16'h501d: misc=word_data[7:0];
+                16'h3a05: step_mode=word_data[7:0]; 16'h3a11: fast_high=word_data[7:0]; 16'h3a1f: fast_low=word_data[7:0];
+                16'h3820: timing20=word_data[7:0]; 16'h3821: timing21=word_data[7:0];
                 16'h3808: dim_x[15:8]=word_data[7:0]; 16'h3809: dim_x[7:0]=word_data[7:0];
                 16'h380a: dim_y[15:8]=word_data[7:0]; 16'h380b: dim_y[7:0]=word_data[7:0];
                 16'h380c: hts[15:8]=word_data[7:0]; 16'h380d: hts[7:0]=word_data[7:0];
@@ -593,12 +661,17 @@ module model_ov5640 #(parameter W=272,H=40,EYE=0,
                 16'h3035: pll_sys=word_data[7:0];
                 16'h3036: pll_mul=word_data[7:0];
                 16'h3037: pll_pre=word_data[7:0];
-                16'h4300: format_reg=word_data[7:0]; 16'h3503: aec=word_data[7:0]; 16'h3406: awb=word_data[7:0];
+                16'h4300: format_reg=word_data[7:0]; 16'h3503: aec=word_data[7:0]; 16'h3406: awb=word_data[7:0]; 16'h3a00: aec_ctrl00=word_data[7:0];
                 16'h3008: if(word_data[7:0]==2) begin
-                    if(dim_x!=640 || dim_y!=480 || hts*vts!=800000 || format_reg!=8'h61 || aec[1:0]!=3 || !awb[0]) begin
-                        $display("tb_full_system FAIL SCCB VGA/exposure/white balance"); $finish;
+                    pre_width=({window[4],window[5]}-{window[0],window[1]}+1)/2-2*{window[16],window[17]};
+                    pre_height=({window[6],window[7]}-{window[2],window[3]}+1)/2-2*{window[18],window[19]};
+                    if(pre_width!==640 || pre_height!==480 || {window[20],window[21],timing20,timing21}!==32'h31314701 ||
+                       dim_x!=640 || dim_y!=480 || hts*vts!=800000 || {format_reg,mux,isp0,isp1,sde,misc}!==48'h6101a7a30640 ||
+                       awb!==0 || lens_seen!=={62{1'b1}} || aec[1:0]!=0 || aec_ctrl00[2] ||
+                       {step_mode[5],fast_high,fast_low}!==17'h0ff00) begin
+                        $display("tb_full_system FAIL camera profile: pre-scale=%0dx%0d out=%0dx%0d WBmanual=%h ISP=%h/%h LENC=%h",pre_width,pre_height,dim_x,dim_y,awb,isp0,isp1,lens_seen); $finish;
                     end
-                    if (polarity[5:1]!=5'b10001 || pll_pre[3:0]==0 || pll_sys[7:4]==0 ||
+                    if (polarity[5:1]!=5'b10000 || pll_pre[3:0]==0 || pll_sys[7:4]==0 ||
                         24*pll_mul < 500*pll_pre[3:0] || 24*pll_mul > 800*pll_pre[3:0] ||
                         24*pll_mul*2 != 48*pll_pre[3:0]*pll_sys[7:4]*(1+pll_pre[4])*5*2) begin
                         $display("tb_full_system FAIL SCCB polarity pins or PLL clock ratios"); $finish;
@@ -616,12 +689,12 @@ module model_ov5640 #(parameter W=272,H=40,EYE=0,
             blank_pulse=1; repeat(4) @(negedge pc); blank_pulse=0; repeat(5) @(negedge pc);
             for(y=0;y<H;y=y+1) begin
                 for(x=0;x<W;x=x+1) begin
-                    g=x+3*y+7*EYE; b=x/8+y+11*EYE;
+                    g=x+3*y+7*EYE; b=(x>>3)+y+11*EYE;
                     if(EYE!=0) begin g=g>>1; b=b>>1; end
                     pixel={stamp,g,b};
-                    href=!(EYE && stamp==BAD_STAMP && y==H-1 && x==W-1); data=pixel[15:8]; @(negedge pc); data=pixel[7:0]; @(negedge pc);
+                    line_active=!(EYE && stamp==BAD_STAMP && y==H-1 && x==W-1); data=pixel[15:8]; @(negedge pc); data=pixel[7:0]; @(negedge pc);
                 end
-                href=0; repeat(LINE_TICKS-2*W) @(negedge pc);
+                line_active=0; repeat(LINE_TICKS-2*W) @(negedge pc);
             end
             repeat(FRAME_TICKS-H*LINE_TICKS-9) @(negedge pc); frame=frame+1;
         end

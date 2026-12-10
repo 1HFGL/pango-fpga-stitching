@@ -68,8 +68,17 @@ module mes50hp_board_top #(
     generate for(k=0;k<4;k=k+1) begin : option_buttons
         stitch_key_press #(ONE_SEC_CYC) filter(clk_ctrl,rst_ctrl_n,option_key_n[k],option_press[k]);
     end endgenerate
+`ifdef SIM
+    localparam [3:0] SW_DEFAULT = 4'b0000;
+    localparam integer FLAT_PRESET = 0;
+`else
+    // Video board boots with color equalization (KEY4) and DP seam (KEY5) active,
+    // and flat-module preset alignment (KEY7 cycles 45cm / 75cm / 1.5m / 30cm).
+    localparam [3:0] SW_DEFAULT = 4'b0011;
+    localparam integer FLAT_PRESET = 1;
+`endif
     always @(posedge clk_ctrl or negedge rst_ctrl_n)
-        if (!rst_ctrl_n) sw<=0; else sw<=sw^option_press;
+        if (!rst_ctrl_n) sw<=SW_DEFAULT; else sw<=sw^option_press;
     assign cam_r_rst_n=cam_l_rst_n;
     // The board example holds the common MS7200/MS7210 reset for 1 ms.
     localparam HDMI_RESET_TICKS=ONE_SEC_CYC>=1000 ? ONE_SEC_CYC/1000 : 1;
@@ -97,7 +106,7 @@ module mes50hp_board_top #(
     wire ui_rvalid;
     wire ui_rlast;
     top_dual_stitch #(.CAM_W(CAM_W),.CAM_H(CAM_H),.PANO_W(PANO_W),.PANO_H(PANO_H),
-        .SKIP_FRAMES(SKIP_FRAMES),.ONE_SEC_CYC(ONE_SEC_CYC)) core(
+        .SKIP_FRAMES(SKIP_FRAMES),.ONE_SEC_CYC(ONE_SEC_CYC),.FLAT_PRESET(FLAT_PRESET)) core(
         .clk_50m(ref50_global),.hdmi_configured(hdmi_configured),
         .phy_pll_reset(phy_pll_reset),.phy_ioclk_gate(phy_ioclk_gate),
         .shared_ioclk(shared_ioclk),.shared_locked(shared_locked),

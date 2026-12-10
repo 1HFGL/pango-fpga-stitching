@@ -25,13 +25,14 @@ module dvp_rx_channel #(
     output reg         frame_vsync
 );
 
-    reg [1:0] init_sync;
-    reg vs_d, href_d, accepting, half_byte, malformed;
+    reg [2:0] init_sync;
+    reg vs_r, href_r, vs_d, href_d, accepting, half_byte, malformed;
+    reg [7:0] data_r;
     // During HREF the VSYNC pin is at its inactive level on either sensor revision.
     // Before the first active line both edges of a single blanking pulse count once.
     reg have_active, active_vsync, first_boundary;
-    wire frame_start = !cam_href && (cam_vsync != vs_d) &&
-                       (have_active ? cam_vsync != active_vsync : !first_boundary);
+    wire frame_start = !href_r && (vs_r != vs_d) &&
+                       (have_active ? vs_r != active_vsync : !first_boundary);
     reg [7:0] high_byte;
     reg [3:0] skipped, drop_hold;
     reg [10:0] col, row_idx;
@@ -41,6 +42,7 @@ module dvp_rx_channel #(
     always @(posedge cam_pclk or negedge rst_cam_n) begin
         if (!rst_cam_n) begin
             init_sync <= 0;
+            {vs_r,href_r,data_r} <= 0;
             {have_active,active_vsync,first_boundary,frame_vsync} <= 0;
             vs_d <= 0;
             href_d <= 0;
@@ -50,20 +52,21 @@ module dvp_rx_channel #(
             {rx_pix_valid,rx_frame_sof,rx_frame_eof,rx_pix_rgb565,rx_pix_col,rx_pix_row} <= 0;
             {high_byte,half_byte,col,row_idx,count,malformed} <= 0;
         end else begin
-            init_sync <= {init_sync[0],cam_init_done};
-            vs_d <= cam_vsync;
-            href_d <= cam_href;
+            init_sync <= {init_sync[1:0],cam_init_done};
+            {vs_r,href_r,data_r} <= {cam_vsync,cam_href,cam_data};
+            vs_d <= vs_r;
+            href_d <= href_r;
             rx_pix_valid <= 0;
             rx_frame_sof <= 0;
             rx_frame_eof <= 0;
             if (drop_hold != 0) drop_hold <= drop_hold-1'b1;
             // Register the normalized level before the control-domain synchronizer.
-            frame_vsync <= init_sync[1] && have_active && !cam_href && cam_vsync != active_vsync;
-            if (cam_href) begin
-                active_vsync <= cam_vsync;
+            frame_vsync <= init_sync[2] && have_active && !href_r && vs_r != active_vsync;
+            if (href_r) begin
+                active_vsync <= vs_r;
                 have_active <= 1;
             end
-            if (!init_sync[1]) begin
+            if (!init_sync[2]) begin
                 {have_active,first_boundary,accepting,skipped,drop_hold} <= 0;
                 {col,row_idx,count,half_byte,malformed} <= 0;
             end else if (frame_start) begin
@@ -79,12 +82,12 @@ module dvp_rx_channel #(
                 rx_frame_sof <= skipped == SKIP_FRAMES;
                 if (skipped != SKIP_FRAMES) skipped <= skipped+1'b1;
                 {col,row_idx,count,half_byte,malformed} <= 0;
-            end else if (accepting && cam_href) begin
+            end else if (accepting && href_r) begin
                 half_byte <= !half_byte;
-                if (!half_byte) high_byte <= cam_data;
+                if (!half_byte) high_byte <= data_r;
                 else begin
                     if (row_idx < CAM_H && col < CAM_W) begin
-                        rx_pix_rgb565 <= {high_byte,cam_data};
+                        rx_pix_rgb565 <= {high_byte,data_r};
                         rx_pix_col <= col[9:0];
                         rx_pix_row <= row_idx[9:0];
                         rx_pix_valid <= 1;
@@ -92,7 +95,7 @@ module dvp_rx_channel #(
                     if (!(&col)) col <= col+1'b1;
                     if (!(&count)) count <= count+1'b1;
                 end
-            end else if (accepting && href_d && !cam_href) begin
+            end else if (accepting && href_d && !href_r) begin
                 if (col != CAM_W || half_byte) malformed <= 1;
                 half_byte <= 0;
                 col <= 0;

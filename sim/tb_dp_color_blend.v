@@ -42,6 +42,66 @@ module tb_dp_color_blend;
     task blank;
         begin de=0; x=0; y=0; repeat(460) tick; vs=1; repeat(4) tick; vs=0; repeat(300) tick; end
     endtask
+    task valley_frame;
+        input integer location;
+        integer column,row_number;
+        begin
+            for(row_number=0;row_number<H;row_number=row_number+1) begin
+                for(column=0;column<W;column=column+1) begin
+                    x=column; y=row_number; de=1; left=24'h404040;
+                    right=absval(column-location-row_number)<=22 ? left : 24'hc0c0c0; tick;
+                end
+                de=0; repeat(20) tick;
+            end
+            blank;
+        end
+    endtask
+    integer last_path[0:H-1];
+    integer slew_failures=0,peak_step=0;
+    task read_path;
+        input integer direction;
+        integer row_number,movement;
+        begin
+            for(row_number=0;row_number<H;row_number=row_number+1) begin
+                y=row_number; repeat(3) tick;
+                movement=$signed({1'b0,sx})-last_path[row_number];
+                if(ready!==1 || (^sx)===1'bx || sx<A+16 || sx>B-16) slew_failures=slew_failures+1;
+                if(direction!=99) begin
+                    if(absval(movement)>peak_step) peak_step=absval(movement);
+                    if(movement!==direction) slew_failures=slew_failures+1;
+                end
+                last_path[row_number]=sx;
+            end
+        end
+    endtask
+    integer gain_failures=0;
+    task hand_cases;
+        integer sample,channel_id,frame_id;
+        begin
+            rst=0; dp_enable=0; comp=1; de=0; repeat(4) tick; rst=1; blank;
+            for(frame_id=0;frame_id<2;frame_id=frame_id+1) begin
+                for(sample=0;sample<160;sample=sample+1) begin
+                    x=A+sample; y=0; de=1; left=24'h202020;
+                    right=sample<(frame_id==0 ? 1 : 48) ? 24'h707070 : 24'he0e0e0; tick;
+                end
+                blank;
+                for(channel_id=0;channel_id<6;channel_id=channel_id+1)
+                    if(equalizer.gain[channel_id] !== (frame_id==0 ? 512 : channel_id<3 ? 520 : 504)) gain_failures=gain_failures+1;
+                if(diff!==(frame_id==0 ? 191 : 158)) gain_failures=gain_failures+1;
+            end
+            comp=0; dp_enable=1; blank;
+            valley_frame(A+44); read_path(99);
+            repeat(4) begin valley_frame(B-56); read_path(2); end
+            blank; read_path(0);
+            valley_frame(A+44); read_path(-2);
+            end_x=A+31; valley_frame(A+16);
+            if(ready!==0) begin $display("tb_dp_color_blend FAIL narrow feather overhang"); $finish; end
+            end_x=A+32; valley_frame(A+16);
+            if(ready!==1 || sx!==A+16) begin $display("tb_dp_color_blend FAIL stale history on resize"); $finish; end
+            $display("HAND peak_seam_step=%0d gain_failures=%0d path_failures=%0d",peak_step,gain_failures,slew_failures);
+            if(gain_failures!=0 || slew_failures!=0) begin $display("tb_dp_color_blend FAIL hand cases"); $finish; end
+        end
+    endtask
     task stimulus;
         input integer column,row_number,travel;
         reg ml,mr;
@@ -126,7 +186,7 @@ module tb_dp_color_blend;
         repeat(5) tick; rst=1;
         for(polarity=0;polarity<2;polarity=polarity+1) begin
             phase=0; measure=0; dp_enable=0; blank;
-            for(frames=0;frames<48;frames=frames+1) begin
+            for(frames=0;frames<176;frames=frames+1) begin
                 for(i=0;i<48;i=i+1) begin stimulus(A+i,0,0); tick; end
                 blank;
             end
@@ -146,6 +206,7 @@ module tb_dp_color_blend;
                 de=0; repeat(8) tick; measure=0; blank;
             end
         end
+        hand_cases;
         comp=0; dp_enable=1; end_x=A+260; blank;
         check_wide=1;
         for(i=A;i<=end_x;i=i+1) begin x=i; y=0; left=0; right=24'hffffff; de=1; tick; end

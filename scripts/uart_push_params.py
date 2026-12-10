@@ -84,8 +84,12 @@ def push(path, port=None):
     if port:
         metrics = mapping_safety(params)
         if metrics["required_source_rows"] > 32 or not metrics["cache_safe"]:
-            raise ValueError(f"UART blocked: {metrics['required_source_rows']} source rows, "
-                             f"{metrics['cache_miss_pixels']} cache-miss pixels")
+            deadlines = [f"{eye}: output row {late['output_row']} needs {late['required_row']}, "
+                         f"delivered through {late['delivered_through']}" for eye, window in metrics["row_window"].items()
+                         if (late := window["worst_delivery"])]
+            message = (f"UART blocked: {metrics['required_source_rows']} source rows, "
+                       f"{metrics['cache_miss_pixels']} cache-miss pixels")
+            raise ValueError("; ".join([message, *deadlines]))
         if not metrics["coverage_safe"]:
             raise ValueError(f"UART blocked: check both camera views, midline coverage "
                              f"{metrics['covered_mid_columns']}/{metrics['panorama_width']}")

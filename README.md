@@ -2,13 +2,15 @@
 
 ## MES-HDMI-BASE V1.1 视频底板联调
 
-本工作树基于 `board/mes50hp@3671a51`，包含 A/B/C 联调后的新 RTL。随基线归档的 `36117089…` 位流状态为 **`bitstream_stale=true (needs PDS 2021.4-SP1.2 rebuild)`**。在本机运行 `scripts/verify_and_rebuild_video_base.ps1`。重建通过后，以本次输出的 `flash_confirmation.json` 中的位流路径与 SHA-256 为准。下列历史版本保留各自的测试和时序记录。
+本工作树基于 `board/mes50hp@3671a51`，包含 A/B/C 联调后的新 RTL。随基线归档的 `36117089…` 位流状态为 **`bitstream_stale=true (needs PDS 2022.2-SP6.7.1 rebuild)`**。在本机运行 `scripts/verify_and_rebuild_video_base.ps1`。确认单 `flash_confirmation.json` 绑定本次 HDL 回归、布线审计和位流 SHA-256，不代表实板已验收。下列历史版本保留各自的测试和时序记录。
 
 [视频底板复测与采集说明](docs/video_base_verification.md)
 
+先用 `scripts/flash_board.ps1 -DryRun -Confirmation <确认单路径>` 检查位流和 Tcl，不连接 JTAG。PDS 2022.2-SP6.7.1 的 `cfg_set_cable_property` 要求同时给出 `-index` 和 `-freq`；未指定 `-CableFreq` 时脚本用 1 MHz。写 SPI Flash 须按芯片丝印指定 `-FlashDevice GD25Q128E` 或 `W25Q256JV`，并匹配所选器件的扫描结果。`-AllowDevFast` 只接受带当前描述文件的 SRAM 位流；无描述文件的 SRAM 恢复须单独指定 `-AllowRawSbit -Sbit <路径>`，不能用于签核。
+
 ## v0.1.3 车载动态盲区告警与座舱上位机
 
-7 寸 HDMI 屏现内置纯 FPGA `clk_vout` 域左右 4×4 粗网格亮度变化检测（`osd_overlay.v` 零额外 BRAM/DSP，零运行期除模）：开启 KEY7 车载 OSD 后，左右盲区平时显示青绿警戒框，检测到持续运动入侵时自动切为 3 px 粗红/琥珀闪烁框并维持 16 帧防抖，顶栏同步弹出 `BLIND L` / `BLIND R` / `BLIND LR` 徽章；切至 `VIEW 1/2` 单眼原图时像素仍 100% 干净无叠加。PC 上位机新增 `--cockpit` / `H` 键车载座舱 HUD 模式、`1`/`2`/`C` 10 秒现场一键标定闭环（棋盘格优先，无棋盘格时自动回退 4 层金字塔 ORB，超 32 行滑窗自动拦截串口下发）、接缝窗口 `,`/`.` 实时平移与 `PASS <=5` 判定，以及 `T` 键毫秒级光学延时秒表窗口（零新增第三方依赖）。[板载按键与联调手册](docs/实板联调与验收测试手册.md) · [上位机用法](scripts/README.md)
+7 寸 HDMI 屏现内置纯 FPGA `clk_vout` 域左右 4×4 粗网格亮度变化检测（`osd_overlay.v` 零额外 BRAM/DSP，零运行期除模）：KEY7 在帧边界循环切换 `FLAT_PRESET`（0 → 1 → 2 → 3 → 0）；开启 KEY6 车载 OSD 后，左右盲区平时显示青绿警戒框，检测到持续运动入侵时自动切为 3 px 粗红/琥珀闪烁框并维持 16 帧防抖，顶栏同步弹出 `BLIND L` / `BLIND R` / `BLIND LR` 徽章；切至 `VIEW 1/2` 单眼原图时像素仍 100% 干净无叠加。PC 上位机新增 `--cockpit` / `H` 键车载座舱 HUD 模式、`1`/`2`/`C` 10 秒现场一键标定闭环（棋盘格优先，无棋盘格时自动回退 4 层金字塔 ORB，超 32 行滑窗自动拦截串口下发）、接缝窗口 `,`/`.` 实时平移与 `PASS <=5` 判定，以及 `T` 键毫秒级光学延时秒表窗口（零新增第三方依赖）。[板载按键与联调手册](docs/实板联调与验收测试手册.md) · [上位机用法](scripts/README.md)
 
 9 个 ModelSim 测试台（含 1024×480 生产尺寸 `audit_blind_zones` 闭环审计）、裸 Python `-S` UDP 回环与 Win32 HighGUI 真窗复测全部通过。PDS 2021.4-SP1.2（种子 58）完成整板综合、布局布线与位流生成，位流 SHA-256 为 `4FAB40C35911FCC5F923CF197F26FE5E3A7D74A75AACED1CB3BF9D3837DE5FCB`。双角片内及 DVP/HDMI 违例均为 **0**（`clk_vout` 慢角 Fmax 59.729 MHz，LUT 17,890 / FF 16,526 / DRM18K 60.5 / APM 43.5），正式 RGMII 源端模型在 5 根输出上仍维持原 40 项负裕量。板上冷启、实屏、实景盲区告警与千兆收流待实板验收。[工程位流](pds_prj/reports/board/ddr_routed/production/engineering/mes50hp_board_top.sbit) · [双角时序与实测明细](docs/验证报告.md)
 

@@ -74,21 +74,41 @@ module ddr3_frame_hub #(
     output wire        ddr_init_done,
     input wire clk_ctrl,rst_ctrl_n,
     output wire pair_commit,disp_new_frame,
-    output reg [7:0] pair_fps_val,out_fps_val
+    output reg [7:0] pair_fps_val,out_fps_val,
+    output wire capture_overflow_l,capture_overflow_r
 );
 
     localparam WORDS=(CAM_W+3)/4;
-    wire [81:0] token_l,token_r;
+    wire [65:0] token_l,token_r;
     wire empty_l,empty_r,pop_l,pop_r;
     wire [9:0] level_l,level_r;
+    wire [1:0] boundary;
+    wire newest_l,newest_r,older_l,older_r;
     stitch_capture_fifo #(CAM_W) capture_l(cam_l_pclk,rst_caml_n,
         rx_l_pix_valid,rx_l_pix_rgb565,rx_l_pix_col,rx_l_frame_sof,rx_l_frame_eof,
-        clk_ddr_ui,rst_ddr_n,pop_l,token_l,empty_l,level_l);
+        clk_ddr_ui,rst_ddr_n,pop_l,token_l,empty_l,level_l,boundary[0],newest_l,older_l,capture_overflow_l);
     stitch_capture_fifo #(CAM_W) capture_r(cam_r_pclk,rst_camr_n,
         rx_r_pix_valid,rx_r_pix_rgb565,rx_r_pix_col,rx_r_frame_sof,rx_r_frame_eof,
-        clk_ddr_ui,rst_ddr_n,pop_r,token_r,empty_r,level_r);
-    wire mark_l=!empty_l && token_l[81],mark_r=!empty_r && token_r[81];
-    wire [15:0] skew=token_l[79:64]-token_r[79:64];
+        clk_ddr_ui,rst_ddr_n,pop_r,token_r,empty_r,level_r,boundary[1],newest_r,older_r,capture_overflow_r);
+    wire mark_l=!empty_l && token_l[65],mark_r=!empty_r && token_r[65];
+    localparam VGA_HTS=1600, VGA_WIDTH=640, UI_MHZ=100, PCLK_MHZ=48;
+    localparam [12:0] SOF_WINDOW=(CAM_W*VGA_HTS*UI_MHZ+VGA_WIDTH*PCLK_MHZ-1)/(VGA_WIDTH*PCLK_MHZ)+4;
+    reg [12:0] skew_ticks;
+    reg [1:0] leading;
+    reg qualified;
+    wire matched_boundary=(&boundary) || (|(boundary & {leading[0],leading[1]}));
+    always @(posedge clk_ddr_ui or negedge rst_ddr_n) begin
+        if(!rst_ddr_n) begin {leading,qualified,skew_ticks}<=0; end
+        else if(|boundary) begin
+            qualified<=matched_boundary; leading<=matched_boundary ? 2'b00 : boundary; skew_ticks<=SOF_WINDOW;
+        end else if(|leading) begin
+            skew_ticks<=skew_ticks-1'b1;
+            if(skew_ticks==1) leading<=0;
+        end
+    end
+    wire common_mark=mark_l && mark_r && newest_l && newest_r && qualified;
+    wire stale_l=mark_l && (older_l || (newest_l && !qualified && !leading[0]));
+    wire stale_r=mark_r && (older_r || (newest_r && !qualified && !leading[1]));
     reg [1:0] wr_bank,rd_bank,latest_bank;
     reg have_latest,have_read,epoch,epoch_ack;
     reg [1:0] epoch_ui,ack_video,valid_video;
@@ -171,21 +191,21 @@ module ddr3_frame_hub #(
     reg [9:0] write_row [0:1];
     reg [8:0] write_word [0:1];
     reg [6:0] sent,burst_size;
-    wire paired=ws==ALIGN && mark_l && mark_r && skew==0;
-    wire [81:0] selected=write_eye ? token_r : token_l;
+    wire paired=ws==ALIGN && common_mark;
+    wire [65:0] selected=write_eye ? token_r : token_l;
     wire available=write_eye ? !empty_r : !empty_l;
     wire wvalid=ws==WDATA && available;
     wire wlast=sent+1'b1==burst_size;
-    wire consume=wvalid && wready && !selected[81];
+    wire consume=wvalid && wready && !selected[65];
     wire excess_l=ws==SELECT_WRITE && !empty_l && !mark_l && write_row[0]>=CAM_H;
     wire excess_r=ws==SELECT_WRITE && !empty_r && !mark_r && write_row[1]>=CAM_H;
-    assign pop_l=(ws==ALIGN && !empty_l && (!mark_l || (mark_r && (paired || skew[15])))) ||
+    assign pop_l=(ws==ALIGN && !empty_l && (!mark_l || paired || stale_l)) ||
                  (consume && !write_eye) || excess_l;
-    assign pop_r=(ws==ALIGN && !empty_r && (!mark_r || (mark_l && (paired || !skew[15])))) ||
+    assign pop_r=(ws==ALIGN && !empty_r && (!mark_r || paired || stale_r)) ||
                  (consume && write_eye) || excess_r;
     assign wdata=selected[63:0];
     localparam [7:0] TAIL_MASK=CAM_W%4==0 ? 8'hff : (1<<(2*(CAM_W%4)))-1;
-    assign wstrb=selected[81] ? 8'd0 : write_word[write_eye]+sent==WORDS-1 ? TAIL_MASK : 8'hff;
+    assign wstrb=selected[65] ? 8'd0 : write_word[write_eye]+sent==WORDS-1 ? TAIL_MASK : 8'hff;
     wire can_l=!empty_l && !mark_l && write_row[0]<CAM_H;
     wire can_r=!empty_r && !mark_r && write_row[1]<CAM_H;
     // Wait for an entire burst where possible. The other eye may progress
@@ -209,15 +229,15 @@ module ddr3_frame_hub #(
             if (switch_page) begin rd_bank<=pinned; have_read<=have_latest; epoch_ack<=epoch_ui[1]; end
             case(ws)
                 ALIGN: if (paired) begin
-                    sequence_id<=token_l[79:64]; bad_pair<=0;
+                    sequence_id<=sequence_id+1'b1; bad_pair<=0;
                     {write_row[0],write_row[1],write_word[0],write_word[1]}<=0;
                     ws<=SELECT_WRITE;
                 end
                 SELECT_WRITE: begin
                     if (excess_l || excess_r) bad_pair<=1;
-                    if (mark_l && mark_r) begin
-                        if (!bad_pair && token_l[80] && token_r[80] && skew==0 &&
-                            token_l[79:64]==sequence_id+1'b1 && write_row[0]==CAM_H && write_row[1]==CAM_H) begin
+                    if (stale_l || stale_r) ws<=ALIGN;
+                    else if (common_mark) begin
+                        if (!bad_pair && token_l[64] && token_r[64] && write_row[0]==CAM_H && write_row[1]==CAM_H) begin
                             latest_bank<=wr_bank; have_latest<=1; wr_bank<=next_bank;
                         end
                         ws<=ALIGN;
@@ -233,7 +253,7 @@ module ddr3_frame_hub #(
                 end
                 AW: if (awready) ws<=WDATA;
                 WDATA: if (wvalid && wready) begin
-                    if (selected[81]) bad_pair<=1;
+                    if (selected[65]) bad_pair<=1;
                     if (wlast) ws<=BRESP; else sent<=sent+1'b1;
                 end
                 BRESP: if (bvalid) begin
@@ -319,28 +339,45 @@ endmodule
 
 module stitch_capture_fifo #(parameter CAM_W=640)(
     input wire pclk,prst,valid,input wire [15:0] pixel,input wire [9:0] col,
-    input wire sof,eof,input wire uclk,urst,pop,output wire [81:0] token,
-    output wire empty,output wire [9:0] level
+    input wire sof,eof,input wire uclk,urst,pop,output wire [65:0] token,
+    output wire empty,output wire [9:0] level,output wire boundary,newest,older,
+    output reg overflow
 );
     reg [47:0] partial;
-    reg [15:0] seqno;
-    reg overflow,closed_ok;
-    wire full;
+    reg closed_ok,mark_toggle;
+    wire full,cam_reset_n,ui_reset_n;
+    stitch_reset cam_reset(pclk,prst && urst,cam_reset_n);
+    stitch_reset ui_reset(uclk,prst && urst,ui_reset_n);
     wire pack=valid && (col[1:0]==3 || col==CAM_W-1);
     wire [63:0] packed_word=({48'd0,pixel}<<(16*col[1:0])) | {16'd0,partial};
-    wire [81:0] entry=sof ? {1'b1,(eof||closed_ok)&&!overflow,seqno,64'd0} :
-                            {18'd0,packed_word};
-    always @(posedge pclk or negedge prst) begin
-        if (!prst) begin {partial,seqno,overflow,closed_ok}<=0; end
+    wire [65:0] entry=sof ? {1'b1,(eof||closed_ok)&&!overflow,64'd0} : {2'd0,packed_word};
+    always @(posedge pclk or negedge cam_reset_n) begin
+        if (!cam_reset_n) begin {partial,mark_toggle,overflow,closed_ok}<=0; end
         else begin
-            if (sof) begin seqno<=seqno+1'b1; overflow<=full; closed_ok<=0; end
+            if (sof && !full) mark_toggle<=!mark_toggle;
+            if (sof) begin overflow<=full; closed_ok<=0; end
             else if (eof) closed_ok<=1;
             if (pack && full) overflow<=1;
             if (sof || pack) partial<=0;
             else if (valid) partial[col[1:0]*16+:16]<=pixel;
         end
     end
-    stitch_afifo #(82,9) buffer_mem(pclk,prst,sof||pack,entry,full,uclk,urst,pop,token,empty,level);
+    stitch_afifo #(66,9) buffer_mem(pclk,cam_reset_n,sof||pack,entry,full,uclk,ui_reset_n,pop,token,empty,level);
+    (* ASYNC_REG="TRUE" *) reg [1:0] mark_sync;
+    reg mark_seen;
+    reg [9:0] pending_marks;
+    wire retire=pop && !empty && token[65];
+    assign boundary=mark_sync[1]^mark_seen;
+    assign newest=pending_marks==1;
+    assign older=|pending_marks[9:1];
+    always @(posedge uclk or negedge ui_reset_n) begin
+        if(!ui_reset_n) begin {mark_sync,mark_seen,pending_marks}<=0; end
+        else begin
+            mark_sync<={mark_sync[0],mark_toggle}; mark_seen<=mark_sync[1];
+            if(boundary && !retire) pending_marks<=pending_marks+1'b1;
+            else if(retire && !boundary) pending_marks<=pending_marks-1'b1;
+        end
+    end
 endmodule
 
 module stitch_line_reader #(parameter CAM_W=640)(
@@ -565,7 +602,8 @@ module stitch_ddr3_sim #(parameter CAM_W=640,CAM_H=480)(
                 cursor<=phys_index(ui_awaddr); remaining<=ui_awlen; native_write<=1;
             end
             if(ui_wready) begin
-                for(lane=0;lane<32;lane=lane+1)
+                if(&ui_wstrb) memory[cursor]<=ui_wdata;
+                else for(lane=0;lane<32;lane=lane+1)
                     if(ui_wstrb[lane]) memory[cursor][lane*8+:8]<=ui_wdata[lane*8+:8];
                 cursor<=cursor+1; remaining<=remaining-1'b1; if(ui_wlast) native_write<=0;
             end

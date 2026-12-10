@@ -36,7 +36,7 @@ def main():
         evidence.write_text(json.dumps(payload))
         cmd = [sys.executable, "-B", str(ROOT / "scripts/pc_host_terminal.py"),
                "--frame", str(image), "--params", str(params), "--evidence", str(evidence),
-               "--export-acceptance", str(out / "cli")]
+               "--capture-viewport", "active", "--export-acceptance", str(out / "cli")]
         subprocess.run(cmd, check=True, timeout=45)
         cli = json.loads((out / "cli.json").read_text("utf8"))
         assert cli["seam"]["band"]["max"] == 16 and cli["capture_fps"]["value"] is None
@@ -62,6 +62,7 @@ def main():
         assert sampled["sampled_height"] == 384 and sampled["raster_status"] == "fail"
         original = image.read_bytes()
         retry = [item for item in cmd if item not in ("--evidence", str(evidence))]
+        retry[retry.index("--capture-viewport") + 1] = "auto"
         retry[-1] = str(image.with_suffix(""))
         subprocess.run(retry, check=True, timeout=45)
         assert image.read_bytes() == original

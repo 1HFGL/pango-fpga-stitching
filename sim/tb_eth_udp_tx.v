@@ -13,7 +13,12 @@ module tb_eth_udp_tx;
     eth_udp_tx #(.RESET_TICKS(8)) dut(mac,phase90,vc,rst,en,vs,hs,de,rgb,phy,txc,ctl,txd,link);
     wire default_phy,default_txc,default_ctl,default_link;
     wire [3:0] default_data;
-    eth_udp_tx defaults(mac,phase90,vc,rst,1'b0,1'b0,1'b0,1'b0,24'd0,
+`ifdef FAST_SIM
+    localparam integer DEF_RESET_TICKS=15000;
+`else
+    localparam integer DEF_RESET_TICKS=1500000;
+`endif
+    eth_udp_tx #(.RESET_TICKS(DEF_RESET_TICKS)) defaults(mac,phase90,vc,rst,1'b0,1'b0,1'b0,1'b0,24'd0,
         default_phy,default_txc,default_ctl,default_data,default_link);
     wire phy_sample_clock;
     assign #2 phy_sample_clock=txc;
@@ -34,8 +39,8 @@ module tb_eth_udp_tx;
     initial begin
         @(posedge defaults.trst); start_reset=$realtime;
         @(posedge default_phy);
-        if($realtime-start_reset!=12000000.0) begin $display("tb_eth_udp_tx FAIL PHY reset duration"); $finish; end
-        reset_clocks=1500000;
+        if($realtime-start_reset!=(DEF_RESET_TICKS*8.0)) begin $display("tb_eth_udp_tx FAIL PHY reset duration"); $finish; end
+        reset_clocks=DEF_RESET_TICKS;
     end
     reg [7:0] bytes [0:1099];
     reg [3:0] low;

@@ -1,6 +1,11 @@
 `timescale 1ns/1ps
 module tb_uart_calibration;
     localparam W=1024, H=480, N=W*H;
+`ifdef FAST_SIM
+    localparam CHECK_ROWS=64, CHECK_N=W*CHECK_ROWS, SIM_BAUD=2500000, BIT_NS=400;
+`else
+    localparam CHECK_ROWS=H, CHECK_N=N, SIM_BAUD=115200, BIT_NS=8681;
+`endif
     reg ctrl=0, video=0, reset_n=0, serial_rx=1, sof=0, active=0;
     always #10 ctrl=~ctrl;
     always #10.163 video=~video;
@@ -9,8 +14,8 @@ module tb_uart_calibration;
     wire [27:0] h[0:17];
     wire [10:0] first_x,last_x;
     wire updated;
-    calib_param_reg calibration(.clk_ctrl(ctrl),.rst_ctrl_n(reset_n),.clk_vout(video),.rst_vout_n(reset_n),
-        .uart_rx(serial_rx),.scan_frame_sof(sof),.param_updated_led(updated),.ov_x_start(first_x),.ov_x_end(last_x),
+    calib_param_reg #(.BAUD_RATE(SIM_BAUD)) calibration(.clk_ctrl(ctrl),.rst_ctrl_n(reset_n),.clk_vout(video),.rst_vout_n(reset_n),
+        .uart_rx(serial_rx),.scan_frame_sof(sof),.preset_toggle(1'b0),.param_updated_led(updated),.ov_x_start(first_x),.ov_x_end(last_x),
         .h_l_00(h[0]),.h_l_01(h[1]),.h_l_02(h[2]),.h_l_10(h[3]),.h_l_11(h[4]),.h_l_12(h[5]),
         .h_l_20(h[6]),.h_l_21(h[7]),.h_l_22(h[8]),.h_r_00(h[9]),.h_r_01(h[10]),.h_r_02(h[11]),
         .h_r_10(h[12]),.h_r_11(h[13]),.h_r_12(h[14]),.h_r_20(h[15]),.h_r_21(h[16]),.h_r_22(h[17]));
@@ -48,11 +53,21 @@ module tb_uart_calibration;
         input [7:0] value;
         integer bit_index;
         begin
-            serial_rx=0; #8681;
+            serial_rx=0; #(BIT_NS);
             for(bit_index=0;bit_index<8;bit_index=bit_index+1) begin
-                serial_rx=value[bit_index]; #8681;
+                serial_rx=value[bit_index]; #(BIT_NS);
             end
-            serial_rx=1; #8681;
+            serial_rx=1; #(BIT_NS);
+        end
+    endtask
+    task packet;
+        input [7:0] addr;
+        input [31:0] value;
+        input corrupt;
+        begin
+            byte_8n1(8'haa); byte_8n1(8'h55); byte_8n1(addr); byte_8n1(value[31:24]);
+            byte_8n1(value[23:16]); byte_8n1(value[15:8]); byte_8n1(value[7:0]);
+            byte_8n1(8'hff^addr^value[31:24]^value[23:16]^value[15:8]^value[7:0]^corrupt);
         end
     endtask
     task frame_boundary;
@@ -70,7 +85,7 @@ module tb_uart_calibration;
                 else if(k==19) observed=last_x;
                 else observed=h[k];
                 wanted=new_values ? refs[k] : defaults[k];
-                if(observed!==wanted) begin
+                if(observed!==wanted || (new_values && calibration.staging[k]!==wanted)) begin
                     $display("tb_uart_calibration FAIL register=%0d committed=%b expected=%h got=%h",k,new_values,wanted,observed);
                     $finish;
                 end
@@ -102,16 +117,32 @@ module tb_uart_calibration;
         repeat(30) @(negedge video); check_registers(0);
         frame_boundary; check_registers(1);
         if(updated!==1 || commits!=1) begin $display("tb_uart_calibration FAIL commit count=%0d",commits); $finish; end
-        for(row=0;row<H;row=row+1) begin
+        for(row=0;row<CHECK_ROWS;row=row+1) begin
             for(col=0;col<W;col=col+1) begin
                 @(negedge video); active=1; x=col; y=row;
             end
             @(negedge video); active=0;
         end
         repeat(24) @(negedge video);
-        if(n!=N || left_hits==0 || right_hits==0) begin $display("tb_uart_calibration FAIL raster coverage"); $finish; end
-        $display("tb_uart_calibration PASS bytes=168 registers=20 bad_crc_rejected=1 commits=%0d pixels=%0d valid_l=%0d valid_r=%0d",commits,n,left_hits,right_hits);
+        if(n!=CHECK_N || left_hits==0 || right_hits==0) begin $display("tb_uart_calibration FAIL raster coverage"); $finish; end
+        packet(1,32'h321,0); packet(2,32'hbad,1);
+        #1100000;
+        check_registers(1);
+        packet(3,32'h987,0); check_registers(1); packet(255,0,0);
+        frame_boundary; check_registers(1);
+        packet(3,32'h456,0); packet(255,0,0);
+        frame_boundary; refs[3]=28'h456; check_registers(1);
+        packet(5,32'habcd,0); packet(16,32'hcdef,0); packet(255,0,0);
+        frame_boundary; refs[5]=28'habcd; refs[9]=28'hcdef; check_registers(1);
+        packet(255,0,0);
+        for(i=0;i<63;i=i+1) packet(1,i,0);
+        if(calibration.full!==1) begin $display("tb_uart_calibration FAIL FIFO full stimulus"); $finish; end
+        packet(2,32'hf00,0); packet(255,0,0);
+        frame_boundary; repeat(100) @(negedge video); check_registers(1);
+        packet(2,32'h789,0); packet(255,0,0);
+        frame_boundary; refs[2]=28'h789; check_registers(1);
+        $display("tb_uart_calibration PASS bytes=168 registers=20 bad_crc_rejected=1 idle_and_full_rollback=1 clean_partial=1 pixels=%0d valid_l=%0d valid_r=%0d",n,left_hits,right_hits);
         $finish;
     end
-    initial begin #40000000; $display("tb_uart_calibration FAIL timeout count=%0d",n); $finish; end
+    initial begin #100000000; $display("tb_uart_calibration FAIL timeout count=%0d",n); $finish; end
 endmodule

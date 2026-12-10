@@ -3,10 +3,11 @@
 `include "stitch_params.vh"
 
 module calib_param_reg #(
-    parameter [9:0]   CAM_W     = `DEF_CAM_W,
-    parameter [10:0]  PANO_W    = `DEF_PANO_W,
-    parameter integer CLK_FREQ  = 50_000_000,
-    parameter integer BAUD_RATE = 115200
+    parameter [9:0]   CAM_W       = `DEF_CAM_W,
+    parameter [10:0]  PANO_W      = `DEF_PANO_W,
+    parameter integer CLK_FREQ    = 50_000_000,
+    parameter integer BAUD_RATE   = 115200,
+    parameter integer FLAT_PRESET = 0
 ) (
     input  wire        clk_ctrl,
     input  wire        rst_ctrl_n,
@@ -15,6 +16,7 @@ module calib_param_reg #(
 
     input  wire        uart_rx,
     input  wire        scan_frame_sof,
+    input  wire        preset_toggle,
 
     // 左目单应逆矩阵 H_L^-1 (signed 28-bit Q12.16, clk_vout 域)
     output wire signed [`H_COEFF_W-1:0] h_l_00,
@@ -58,6 +60,47 @@ module calib_param_reg #(
             endcase
         end
     endfunction
+    reg [27:0] preset_sc, preset_dx;
+    reg [1:0] preset_idx;
+    always @* begin
+        case (preset_idx)
+            2'd1: begin preset_sc = 28'h000a8c0; preset_dx = 28'hfdc0000; end
+            2'd2: begin preset_sc = 28'h000a4c0; preset_dx = 28'hfec0000; end
+            2'd3: begin preset_sc = 28'h000b2c0; preset_dx = 28'hfb40000; end
+            default: begin preset_sc = 28'h000adc0; preset_dx = 28'hfc80000; end
+        endcase
+    end
+    function [27:0] boot_word;
+        input integer id;
+        begin
+            if (FLAT_PRESET == 0) begin
+                boot_word = initial_word(id);
+            end else begin
+                // Boot preset 0 for flat parallel DOUBLE-DVP-OV5640: ~45cm (dx=56, dy=8, s=0.6787).
+                case (id)
+                    0,4,9,13: boot_word = 28'h000adc0;
+                    5:        boot_word = 28'h0180000; // +24.0
+                    8,17:     boot_word = 28'h0010000; // +1.0
+                    11:       boot_word = 28'hfc80000; // -56.0
+                    14:       boot_word = 28'h0100000; // +16.0 (vR = vL - 8)
+                    18:       boot_word = 28'd384;
+                    19:       boot_word = 28'd639;
+                    default:  boot_word = 28'd0;
+                endcase
+            end
+        end
+    endfunction
+    function [27:0] preset_word;
+        input integer id;
+        input [27:0] scale,dx;
+        begin
+            case(id)
+                0,4,9,13: preset_word=scale;
+                11: preset_word=dx;
+                default: preset_word=boot_word(id);
+            endcase
+        end
+    endfunction
     reg [1:0] rx_sync;
     reg [15:0] ticks;
     reg [3:0] bit_no;
@@ -87,37 +130,42 @@ module calib_param_reg #(
     // which staging is copied to live. Partial edits survive normal commits.
     localparam [4:0] COMMIT=20,ABORT=21;
     localparam LED_TICKS=CLK_FREQ/4;
-    localparam integer IDLE_LIMIT=40*TICKS;
     reg [27:0] staging [0:19],live [0:19];
-    reg ack,previous_ack,dropping;
+    reg ack,previous_ack,dropping,rollback_pending;
+    reg prev_preset_toggle,preset_pending;
     reg [1:0] ack_sync;
     reg [23:0] indicator;
-    reg [21:0] idle_ticks;
     assign param_updated_led=|indicator;
     wire recognized=addr<=8 || (addr>=16 && addr<=24) || addr==32 || addr==33 || addr==255;
     wire decoded=byte_done && posn==7 && received==check_byte && recognized;
     wire bad_data_pkt=byte_done && posn==7 && (received!=check_byte || !recognized) && addr!=8'hff;
     wire [4:0] index=addr<=8 ? addr[4:0] : addr<=24 ? addr-7 :
                      addr==255 ? COMMIT : addr-14;
-    wire auto_abort=dropping && !decoded && bit_no==0 && rx_sync[1] && idle_ticks==IDLE_LIMIT;
-    wire [32:0] incoming={(dropping || auto_abort) ? ABORT : index,word_data[27:0]};
     wire full,empty;
     wire [32:0] head;
-    wire push=auto_abort || (decoded && (!dropping || index==COMMIT));
-    wire pop=!empty && (head[32:28]!=COMMIT || scan_frame_sof);
+    wire commit_pkt=decoded && index==COMMIT;
+    wire send_abort=rollback_pending || (dropping && commit_pkt);
+    wire [32:0] incoming={send_abort ? ABORT : index,word_data[27:0]};
+    wire push=send_abort || (decoded && !dropping);
+    wire bank_cmd=!empty && (head[32:28]==COMMIT || head[32:28]==ABORT);
+    wire apply_preset=FLAT_PRESET!=0 && preset_pending && scan_frame_sof && !bank_cmd;
+    wire pop=!empty && !apply_preset && (head[32:28]!=COMMIT || scan_frame_sof);
     stitch_afifo #(33,6) commands(clk_ctrl,rst_ctrl_n,push,incoming,full,
         clk_vout,rst_vout_n,pop,head,empty,);
     always @(posedge clk_ctrl or negedge rst_ctrl_n) begin
         if(!rst_ctrl_n) begin
-            {posn,addr,word_data,check_byte,ack_sync,previous_ack,indicator,dropping,idle_ticks}<=0;
+            {posn,addr,word_data,check_byte,ack_sync,previous_ack,indicator,dropping,rollback_pending}<=0;
         end else begin
             ack_sync<={ack_sync[0],ack}; previous_ack<=ack_sync[1];
             if(previous_ack!=ack_sync[1]) indicator<=LED_TICKS;
             else if(indicator!=0) indicator<=indicator-1'b1;
-            if(bit_no!=0 || !rx_sync[1] || byte_done) idle_ticks<=0;
-            else if(idle_ticks<IDLE_LIMIT) idle_ticks<=idle_ticks+1'b1;
-            if((decoded && full) || bad_data_pkt) dropping<=1;
-            else if(push && !full && dropping) dropping<=0;
+            if(rollback_pending && !full) rollback_pending<=0;
+            if(commit_pkt) begin
+                dropping<=0;
+                if(full) rollback_pending<=1;
+            end else if(bad_data_pkt || (decoded && !dropping && (full || rollback_pending))) begin
+                dropping<=1; rollback_pending<=1;
+            end
             if(byte_done) case(posn)
                 0: if(received==8'haa) begin posn<=1; check_byte<=8'haa; end
                 1: if(received==8'h55) begin posn<=2; check_byte<=8'hff; end
@@ -134,15 +182,29 @@ module calib_param_reg #(
     integer j;
     always @(posedge clk_vout or negedge rst_vout_n) begin
         if(!rst_vout_n) begin
-            ack<=0;
-            for(j=0;j<20;j=j+1) begin staging[j]<=initial_word(j); live[j]<=initial_word(j); end
-        end else if(pop) begin
-            if(head[32:28]==COMMIT) begin
-                for(j=0;j<20;j=j+1) live[j]<=staging[j];
-                ack<=!ack;
-            end else if(head[32:28]==ABORT) begin
-                for(j=0;j<20;j=j+1) staging[j]<=live[j];
-            end else staging[head[32:28]]<=head[27:0];
+            ack<=0; prev_preset_toggle<=0; preset_pending<=0; preset_idx<=0;
+            for(j=0;j<20;j=j+1) begin
+                staging[j]<=boot_word(j); live[j]<=boot_word(j);
+            end
+        end else begin
+            prev_preset_toggle<=preset_toggle;
+            if (apply_preset) begin
+                for(j=0;j<20;j=j+1) begin
+                    staging[j]<=preset_word(j,preset_sc,preset_dx);
+                    live[j]<=preset_word(j,preset_sc,preset_dx);
+                end
+                preset_pending<=1'b0; ack<=!ack;
+            end else if(pop) begin
+                if(head[32:28]==COMMIT) begin
+                    for(j=0;j<20;j=j+1) live[j]<=staging[j];
+                    ack<=!ack;
+                end else if(head[32:28]==ABORT) begin
+                    for(j=0;j<20;j=j+1) staging[j]<=live[j];
+                end else staging[head[32:28]]<=head[27:0];
+            end
+            if (FLAT_PRESET!=0 && preset_toggle!=prev_preset_toggle) begin
+                preset_idx<=preset_idx+2'd1; preset_pending<=1;
+            end
         end
     end
     assign {h_l_00,h_l_01,h_l_02} = {live[0],live[1],live[2]};

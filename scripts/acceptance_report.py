@@ -33,7 +33,8 @@ def _resolution(w, h, source, in_view):
     # hdmi_capture.py returns 1024×480 even when the capture had fewer samples.
     sampled_w, sampled_h = w, h
     evidence = "supplied_active_pixels"
-    known = in_view
+    known = in_view and not (isinstance(source, dict) and (source.get("geometry_verified") is False or
+                             source.get("viewport_mode") in ("unconfirmed", "direct-resize")))
     if isinstance(source, dict) and "viewport_xywh" in source:
         viewport = source["viewport_xywh"]
         if not isinstance(viewport, (list, tuple)) or len(viewport) != 4:
@@ -41,11 +42,14 @@ def _resolution(w, h, source, in_view):
         bw, bh = viewport[2:]
         if any(type(n) is not int or n <= 0 for n in (bw, bh)):
             raise ValueError("invalid viewport dimensions")
-        if (w, h) == (1024, 480) and source.get("viewport_mode") != "active-band":
+        if source.get("viewport_mode") == "active-band":
+            known = known and tuple(viewport) == (0, 0, 1024, 480)
+            sampled_w, sampled_h = min(w, bw), min(h, bh)
+        elif (w, h) == (1024, 480):
             sampled_w = min(w, bw)
             sampled_h = min(h, bh*480//600)
         evidence = "capture_viewport_sampling"
-        known = in_view and source.get("geometry_verified") is True
+        known = known and source.get("geometry_verified") is True
     raster_status = ("pass" if sampled_w >= 1024 and sampled_h >= 480 else "fail") if known else "unavailable"
     return {"active_width": w, "active_height": h, "sampled_width": sampled_w, "sampled_height": sampled_h,
             "evidence": evidence, "raster_status": raster_status, "projection_support": None,

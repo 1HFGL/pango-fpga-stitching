@@ -112,13 +112,13 @@
         ))
     )
     (_task tsk_compile (_command cmd_compile (_gci_state (_integer 0))))
-    (_task tsk_synthesis (_command cmd_synthesize (_gci_state (_integer 0)) (_option selected_syn_tool_opt (_integer 2))))
-    (_task tsk_devmap (_command cmd_devmap (_gci_state (_integer 0))))
+    (_task tsk_synthesis (_command cmd_synthesize (_gci_state (_integer 0)) (_option selected_syn_tool_opt (_integer 2)) (_option resource_sharing (_switch OFF)) (_option fanout_guide (_integer 64))))
+    (_task tsk_devmap (_command cmd_devmap (_gci_state (_integer 0)) (_option devmap_remove_dups (_switch OFF))))
     (_task tsk_pnr
         (_widget wgt_edit_route_cons (_input
             (_file "constraints/mes50hp_ddc.rcf" (_format rcf) (_timespec "2026-11-22T16:00:00"))
         ))
-        (_command cmd_pnr (_gci_state (_integer 0)) (_option gplace_seed (_integer 58)))
+        (_command cmd_pnr (_gci_state (_integer 0)) (_option mode (_string "performance")) (_option optimize_multi_corner_timing (_switch ON)) (_option fix_hold_violation (_switch ON)) (_option fix_hold_violation_in_route (_switch ON)) (_option fix_hold_violation_threshold_for_clk_tree (_integer 150)) (_option optimize_gp_recovery (_switch ON)) (_option optimize_dp_recovery (_switch ON)) (_option optimize_rp_recovery (_switch ON)) (_option dc_duplication (_switch ON)) (_option refineplacement_iteration (_integer 40)) (_option slack_prior_in_global_router (_switch ON)) (_option slack_weight (_integer 99)) (_option gplace_seed (_integer 61)))
         (_command cmd_report_post_pnr_timing (_gci_state (_integer 0)))
     )
 )

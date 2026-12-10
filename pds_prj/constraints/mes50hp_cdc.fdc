@@ -34,7 +34,7 @@ set_max_skew -from [get_cells {core.u_board_hmi_ctrl.sw2[*] core.u_board_hmi_ctr
 # 2. osd_overlay: 33-bit held mailbox + ack (clk_ctrl -> clk_vout, T_vout = 20.325 ns).
 set_max_delay -datapath_only -from [get_cells {core.u_osd_overlay.mailbox[*]}] -to [get_cells {core.u_osd_overlay.fps[*] core.u_osd_overlay.pair_fps[*] core.u_osd_overlay.cap_fps[*] core.u_osd_overlay.lines[*] core.u_osd_overlay.healthy}] 16.000
 set_max_skew -from [get_cells {core.u_osd_overlay.mailbox[*]}] -to [get_cells {core.u_osd_overlay.fps[*] core.u_osd_overlay.pair_fps[*] core.u_osd_overlay.cap_fps[*] core.u_osd_overlay.lines[*] core.u_osd_overlay.healthy}] 8.000
-set_max_delay -datapath_only -from [get_cells {core.u_osd_overlay.ack}] -to [get_cells {core.u_osd_overlay.ack_video[0]}] 16.000
+set_max_delay -datapath_only -from [get_cells {core.u_osd_overlay.ack}] -to [get_cells {core.u_osd_overlay.ack_video[*]}] 16.000
 
 # 3. ddr3_frame_hub line readers: 10-bit held active_row + toggle (clk_vout -> clk_ddr_ui, T_ddr = 10.000 ns).
 set_max_delay -datapath_only -from [get_cells {core.u_ddr3_frame_hub.fetch_l.active_row[*] core.u_ddr3_frame_hub.fetch_r.active_row[*]}] -to [get_cells {core.u_ddr3_frame_hub.read_row[*] core.u_ddr3_frame_hub.araddr[*]}] 8.000

@@ -174,8 +174,6 @@ class CaptureViewport:
                     self._locked = None  # New bright content contradicts the previous lock.
             elif status != "unconfirmed":
                 self._locked = (box, status)
-            if status == "unconfirmed" and (w, h) == (1024, 480):
-                status = "active-band"
         self.metadata = dict(raw_size=[w, h], viewport_xywh=list(box), viewport_mode=status,
                              geometry_verified=status not in ("unconfirmed", "direct-resize"))
         return box

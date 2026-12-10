@@ -8,10 +8,12 @@ import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+import cv2
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 from acceptance_report import analyze_frame, export_report
+from hdmi_capture import CaptureViewport, normalize_hdmi_capture_frame
 
 
 def check(out):
@@ -84,6 +86,16 @@ def check(out):
     print("PASS debug-only fallback, no trace, wrong view, nonfinite FPS")
 
     native = np.zeros((480, 1024, 3), dtype=np.uint8)
+    lock = CaptureViewport()
+    resized = cv2.resize(np.zeros((600, 1024, 3), np.uint8), (1024, 480))
+    frame = normalize_hdmi_capture_frame(resized, viewport=lock)
+    ambiguous = analyze_frame(frame, source=lock.metadata)["resolution"]
+    assert ambiguous["raster_status"] == "unavailable" and ambiguous["sampled_height"] == 384, ambiguous
+    incomplete = {"viewport_mode": "unconfirmed", "geometry_verified": False}
+    assert analyze_frame(frame, source=incomplete)["resolution"]["raster_status"] == "unavailable"
+    active = CaptureViewport("active")
+    frame = normalize_hdmi_capture_frame(native, viewport=active)
+    assert analyze_frame(frame, source=active.metadata)["resolution"]["raster_status"] == "pass"
     low = analyze_frame(native, seam_x_by_row=[512]*480, osd_enabled=False,
                         source={"viewport_xywh": [0, 0, 640, 480], "geometry_verified": True})
     assert low["resolution"]["sampled_width"] == 640 and low["resolution"]["sampled_height"] == 384

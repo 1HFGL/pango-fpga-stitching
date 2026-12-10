@@ -16,7 +16,8 @@ module top_dual_stitch #(
     parameter [10:0]  PANO_W      = `DEF_PANO_W,
     parameter [9:0]   PANO_H      = `DEF_PANO_H,
     parameter [3:0]   SKIP_FRAMES = 4'd8,
-    parameter integer ONE_SEC_CYC = 50_000_000
+    parameter integer ONE_SEC_CYC = 50_000_000,
+    parameter integer FLAT_PRESET = 0
 ) (
     // 板载系统时钟、复位与串口
     input  wire        clk_50m,
@@ -217,7 +218,8 @@ module top_dual_stitch #(
     wire [9:0]  warp_pano_y;
     wire [23:0] warp_l_rgb, warp_r_rgb;
     wire        warp_valid_l, warp_valid_r;
-    wire        warp_in_ov = warp_in_pano & warp_valid_l & warp_valid_r;
+    wire        warp_in_ov = warp_in_pano && warp_valid_l && warp_valid_r &&
+                             warp_pano_x>=ov_x_start && warp_pano_x<=ov_x_end;
 
     //--------------------------------------------------------------------------
     // 5. 成员 C: 亮色均衡 -> DP 缝合线 & Alpha 融合 -> OSD -> HDMI TX / UDP上传
@@ -328,6 +330,15 @@ module top_dual_stitch #(
         .rx_drop_err    (rx_r_drop_err)
     );
 
+    wire capture_overflow_l,capture_overflow_r;
+    reg [1:0] drop_l,drop_r;
+    always @(posedge cam_l_pclk or negedge rst_caml_n)
+        if(!rst_caml_n) drop_l<=0;
+        else drop_l<={rx_l_drop_err || capture_overflow_l || drop_l[0],capture_overflow_l};
+    always @(posedge cam_r_pclk or negedge rst_camr_n)
+        if(!rst_camr_n) drop_r<=0;
+        else drop_r<={rx_r_drop_err || capture_overflow_r || drop_r[0],capture_overflow_r};
+
     cam_sync_mon #(
         .ONE_SEC_CYC    (ONE_SEC_CYC)
     ) u_cam_sync_mon (
@@ -339,8 +350,8 @@ module top_dual_stitch #(
         .cam_l_href        (cam_l_href),
         .cam_r_vsync       (frame_vsync_r),
         .cam_r_href        (cam_r_href),
-        .rx_drop_err_l     (rx_l_drop_err),
-        .rx_drop_err_r     (rx_r_drop_err),
+        .rx_drop_err_l     (drop_l[1]),
+        .rx_drop_err_r     (drop_r[1]),
         .cam_sync_ok       (cam_sync_ok),
         .cam_sync_line_err (cam_sync_line_err),
         .cam_fps_val       (cam_fps_val),
@@ -355,6 +366,7 @@ module top_dual_stitch #(
     ) u_ddr3_frame_hub (
         .clk_ctrl(clk_ctrl),.rst_ctrl_n(rst_ctrl_n),
         .pair_commit(pair_commit),.disp_new_frame(disp_new_frame),
+        .capture_overflow_l(capture_overflow_l),.capture_overflow_r(capture_overflow_r),
         .pair_fps_val(pair_fps_val),.out_fps_val(out_fps_val),
         .ddr_calibrated(ddr_calibrated),
         .ui_awaddr(ui_awaddr),
@@ -433,7 +445,8 @@ module top_dual_stitch #(
     //==========================================================================
     calib_param_reg #(
         .CAM_W             (CAM_W),
-        .PANO_W            (PANO_W)
+        .PANO_W            (PANO_W),
+        .FLAT_PRESET       (FLAT_PRESET)
     ) u_calib_param_reg (
         .clk_ctrl          (clk_ctrl),
         .rst_ctrl_n        (rst_ctrl_n),
@@ -441,6 +454,7 @@ module top_dual_stitch #(
         .rst_vout_n        (rst_vout_n),
         .uart_rx           (uart_rx),
         .scan_frame_sof    (scan_frame_sof),
+        .preset_toggle     (FLAT_PRESET != 0 ? en_eth_tx_vout : 1'b0),
         .h_l_00 (h_l_00), .h_l_01 (h_l_01), .h_l_02 (h_l_02),
         .h_l_10 (h_l_10), .h_l_11 (h_l_11), .h_l_12 (h_l_12),
         .h_l_20 (h_l_20), .h_l_21 (h_l_21), .h_l_22 (h_l_22),
