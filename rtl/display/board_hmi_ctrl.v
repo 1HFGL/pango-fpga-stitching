@@ -37,6 +37,7 @@ module board_hmi_ctrl #(
     output wire       en_osd_vout,
     output wire       en_eth_tx_vout,
     output wire       clr_err_pulse_ctrl,
+    output wire       hdmi_reinit_pulse_ctrl,
 
     output wire [7:0] led,
     output wire [5:0] seg_sel,
@@ -59,33 +60,42 @@ module board_hmi_ctrl #(
         end else begin
             sw1<=sw; sw2<=sw1;
             if (press[0]) view_sel<=view_sel+1'b1;
-            if (press[1]) blend_sel<=blend_sel==2 ? 0 : blend_sel+1'b1;
+            if (press[1]) blend_sel<=blend_sel+2'd1;
             if (scan_ticks==SCAN_DIV-1) begin
                 scan_ticks<=0; digit<=digit==5 ? 0 : digit+1'b1;
             end else scan_ticks<=scan_ticks+1'b1;
         end
     end
-    // KEY3 short release clears once; holding for half a second preserves
-    // the original fault latches long enough to read the diagnostic page.
+    // KEY2 short release clears once; holding >= 0.5 s shows diagnostic LEDs;
+    // holding >= 2.5 s and releasing triggers an unconditional MS7210 hard reset.
     wire key3_down,key3_press;
     stitch_key_state #(CLK_FREQ) diagnostic_key(clk_ctrl,rst_ctrl_n,key_n[2],key3_press,key3_down);
     localparam HOLD_STEPS=CLK_FREQ>=2 ? CLK_FREQ/SCAN_DIV/2 : 1;
+    localparam HDMI_REINIT_STEPS=HOLD_STEPS*4;
     reg [12:0] hold_steps;
-    reg was_down,diagnostic_hold,clear_short;
+    reg [13:0] reinit_steps;
+    reg was_down,diagnostic_hold,clear_short,reinit_armed,reinit_pulse;
     reg [4:0] heartbeat_count;
     reg heartbeat;
     reg [1:0] ready_pipe;
     always @(posedge clk_ctrl or negedge rst_ctrl_n) begin
         if(!rst_ctrl_n) begin
-            {hold_steps,was_down,diagnostic_hold,clear_short,heartbeat_count,heartbeat,ready_pipe}<=0;
+            {hold_steps,reinit_steps,was_down,diagnostic_hold,clear_short,reinit_armed,reinit_pulse,heartbeat_count,heartbeat,ready_pipe}<=0;
         end else begin
             ready_pipe<={ready_pipe[0],pll_locked && ddr_init_done && cam_init_done && hdmi_configured};
             was_down<=key3_down;
             clear_short<=was_down && !key3_down && !diagnostic_hold;
-            if(!key3_down) begin hold_steps<=0; diagnostic_hold<=0; end
-            else if(!diagnostic_hold && scan_ticks==SCAN_DIV-1) begin
-                if(hold_steps==HOLD_STEPS-1) diagnostic_hold<=1;
-                else hold_steps<=hold_steps+1'b1;
+            reinit_pulse<=was_down && !key3_down && reinit_armed;
+            if(!key3_down) begin
+                hold_steps<=0; reinit_steps<=0; diagnostic_hold<=0; reinit_armed<=0;
+            end else if(scan_ticks==SCAN_DIV-1) begin
+                if(!diagnostic_hold) begin
+                    if(hold_steps==HOLD_STEPS-1) diagnostic_hold<=1;
+                    else hold_steps<=hold_steps+1'b1;
+                end else if(!reinit_armed) begin
+                    if(reinit_steps==HDMI_REINIT_STEPS-1) reinit_armed<=1'b1;
+                    else reinit_steps<=reinit_steps+1'b1;
+                end
             end
             if(disp_new_frame) begin
                 if(heartbeat_count==29) begin heartbeat<=!heartbeat; heartbeat_count<=0; end
@@ -94,6 +104,7 @@ module board_hmi_ctrl #(
         end
     end
     assign clr_err_pulse_ctrl=clear_short;
+    assign hdmi_reinit_pulse_ctrl=reinit_pulse;
     reg [7:0] controls1,controls2,controls3,controls;
     always @(posedge clk_vout or negedge rst_vout_n) begin
         if (!rst_vout_n) begin controls1<=8'h08; controls2<=8'h08; controls3<=8'h08; controls<=8'h08; end

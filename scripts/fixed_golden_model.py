@@ -376,16 +376,31 @@ def apply_gain(rgb, gain):
     return np.clip((rgb * gain + 256) >> 9, 0, 255)
 
 
+def _low5_row(rgb, valid):
+    """Bit-exact RTL 5-tap [1,2,2,2,1]/8 horizontal low-pass with validity clamping."""
+    w = rgb.shape[-2]
+    idx = np.arange(w)
+    m1_ok = np.where(idx >= 1, np.take(valid, np.maximum(idx - 1, 0), axis=-1), False)
+    m2_ok = m1_ok & np.where(idx >= 2, np.take(valid, np.maximum(idx - 2, 0), axis=-1), False)
+    p1_ok = np.where(idx + 1 < w, np.take(valid, np.minimum(idx + 1, w - 1), axis=-1), False)
+    p2_ok = p1_ok & np.where(idx + 2 < w, np.take(valid, np.minimum(idx + 2, w - 1), axis=-1), False)
+    lm1 = np.where(m1_ok[..., None], np.take(rgb, np.maximum(idx - 1, 0), axis=-2), rgb)
+    lm2 = np.where(m2_ok[..., None], np.take(rgb, np.maximum(idx - 2, 0), axis=-2), lm1)
+    lp1 = np.where(p1_ok[..., None], np.take(rgb, np.minimum(idx + 1, w - 1), axis=-2), rgb)
+    lp2 = np.where(p2_ok[..., None], np.take(rgb, np.minimum(idx + 2, w - 1), axis=-2), lp1)
+    return (lm2 + 2 * lm1 + 2 * rgb + 2 * lp1 + lp2 + 4) >> 3
+
+
 def combine(pair, x, start, end, gains, mode=1, seam=None, previous_seam=None):
     """Blend one seam position per output row; history is for the same enabled window."""
     (lv,_,_,l), (rv,_,_,r) = pair
     l = apply_gain(l, gains[0])
     r = apply_gain(r, gains[1])
-    if mode == 0:
-        alpha = np.where(x<(start+end)//2,0,256)
-    elif mode == 2 and (seam is not None or previous_seam is not None) and 33 <= end-start+1 <= 256:
-        def row_positions(path):
-            positions = np.asarray(path,dtype=np.int64)
+    ready = (seam is not None or previous_seam is not None) and 33 <= end-start+1 <= 256
+    path = None
+    if ready:
+        def row_positions(p):
+            positions = np.asarray(p,dtype=np.int64)
             return positions[:,None] if positions.ndim == 1 and np.ndim(x) == 2 else positions
 
         path = row_positions(previous_seam if seam is None else seam)
@@ -393,10 +408,22 @@ def combine(pair, x, start, end, gains, mode=1, seam=None, previous_seam=None):
             previous = row_positions(previous_seam)
             drift = path-previous
             path = previous+np.where(np.abs(drift)>2,2*np.sign(drift),0)
+    if mode == 0:
+        alpha = np.where(x<(start+end)//2,0,256)
+    elif mode in (2, 3) and ready:
         alpha = np.clip((x-path+16)*8,0,256)
     else:
         alpha = np.clip((x-start)*256//max(1,end-start),0,256)
-    mixed = (l*(256-alpha[...,None])+r*alpha[...,None]+128)>>8
+    if mode == 3:
+        low_l = _low5_row(l, lv)
+        low_r = _low5_row(r, rv)
+        base_mix = (low_l*(256-alpha[...,None])+low_r*alpha[...,None]+128)>>8
+        sharp_sel = x >= (path if ready else (start+end)//2)
+        high_orig = np.where(sharp_sel[...,None], r, l)
+        high_low = np.where(sharp_sel[...,None], low_r, low_l)
+        mixed = np.clip(base_mix + (high_orig - high_low), np.minimum(l, r), np.maximum(l, r))
+    else:
+        mixed = (l*(256-alpha[...,None])+r*alpha[...,None]+128)>>8
     return np.where((lv&rv)[...,None],mixed,np.where(lv[...,None],l,np.where(rv[...,None],r,[24,32,40]))).astype(np.uint8)
 
 

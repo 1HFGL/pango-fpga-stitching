@@ -40,3 +40,8 @@ set_max_delay -datapath_only -from [get_cells {core.u_osd_overlay.ack}] -to [get
 set_max_delay -datapath_only -from [get_cells {core.u_ddr3_frame_hub.fetch_l.active_row[*] core.u_ddr3_frame_hub.fetch_r.active_row[*]}] -to [get_cells {core.u_ddr3_frame_hub.read_row[*] core.u_ddr3_frame_hub.araddr[*]}] 8.000
 set_max_skew -from [get_cells {core.u_ddr3_frame_hub.fetch_l.active_row[*] core.u_ddr3_frame_hub.fetch_r.active_row[*]}] -to [get_cells {core.u_ddr3_frame_hub.read_row[*] core.u_ddr3_frame_hub.araddr[*]}] 4.000
 set_max_delay -datapath_only -from [get_cells {core.u_ddr3_frame_hub.fetch_l.toggle core.u_ddr3_frame_hub.fetch_r.toggle}] -to [get_cells {core.u_ddr3_frame_hub.fetch_l.synced[*] core.u_ddr3_frame_hub.fetch_r.synced[*]}] 8.000
+
+# 4. color_equalizer -> sccb_dual_master: 23-bit held WB gains + staggered toggle (clk_vout -> clk_ctrl, T_ctrl = 20.000 ns).
+set_max_delay -datapath_only -from [get_cells {core.u_color_equalizer.wb_r_gain[*] core.u_color_equalizer.wb_b_gain[*]}] -to [get_cells {core.u_sccb_dual.wb_r_lat[*] core.u_sccb_dual.wb_b_lat[*]}] 16.000
+set_max_skew -from [get_cells {core.u_color_equalizer.wb_r_gain[*] core.u_color_equalizer.wb_b_gain[*]}] -to [get_cells {core.u_sccb_dual.wb_r_lat[*] core.u_sccb_dual.wb_b_lat[*]}] 8.000
+set_max_delay -datapath_only -from [get_cells {core.u_color_equalizer.wb_req_toggle}] -to [get_cells {core.u_sccb_dual.wb_sync[*]}] 16.000

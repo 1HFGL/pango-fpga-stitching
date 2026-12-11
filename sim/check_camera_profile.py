@@ -147,9 +147,9 @@ def main():
     board = registers((line, word) for _, line, word in rows)
     # The rest of the ISP is vendor-qualified. These intentional deviations
     # implement the common WB gains and bypass SDE's chroma processing.
-    fixed_profile = {0x3406: 0x01, 0x3400: 0x06, 0x3401: 0x60,
+    fixed_profile = {0x3406: 0x01, 0x3400: 0x05, 0x3401: 0x60,
                      0x3402: 0x04, 0x3403: 0x00, 0x3404: 0x04,
-                     0x3405: 0x30, 0x5580: 0x04}
+                     0x3405: 0x10, 0x5580: 0x04}
     for address, expected in fixed_profile.items():
         writes = board.get(address, [])
         if [value for value, _ in writes] != [expected]:
@@ -178,7 +178,7 @@ def main():
                 continue
             if values[0] != reference or (address != 0x5001 and values[0] != values[2]):
                 raise ValueError(f'ISP table mismatch at {address:04x}')
-    print(f'CAMERA PASS writes={len(rows)} addresses={len(board)} MES={len(mes)} dual-VGA={len(vga)} LENC=62 AWB_TABLE=31 MANUAL_RGB=0660/0400/0430 SDE=04 CMX=11 source={ref_source}')
+    print(f'CAMERA PASS writes={len(rows)} addresses={len(board)} MES={len(mes)} dual-VGA={len(vga)} LENC=62 AWB_TABLE=31 MANUAL_RGB=0560/0400/0410 SDE=04 CMX=11 source={ref_source}')
 
 
 if __name__ == '__main__':

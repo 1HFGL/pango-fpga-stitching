@@ -59,7 +59,7 @@ module mes50hp_board_top #(
 );
     wire ref50_global,phy_pll_reset,phy_ioclk_gate,shared_ioclk,shared_locked;
     // Diagnostic LED8 reports completion of the MS7210 acknowledged write sequence.
-    wire clk_ddr_ui_in,ddr_calibrated,clk_ctrl,rst_ctrl_n,hdmi_configured;
+    wire clk_ddr_ui_in,ddr_calibrated,clk_ctrl,rst_ctrl_n,hdmi_configured,hdmi_reinit_pulse;
     wire [2:0] option_press;
     reg [2:0] latched_options;
     wire key7_down;
@@ -87,6 +87,7 @@ module mes50hp_board_top #(
     reg [15:0] hdmi_reset_count;
     always @(posedge clk_ctrl or negedge rst_ctrl_n) begin
         if (!rst_ctrl_n) begin hdmi_reset_count<=0; hdmi_rst_n<=0; end
+        else if (hdmi_reinit_pulse) begin hdmi_reset_count<=0; hdmi_rst_n<=0; end
         else if (!hdmi_rst_n) begin
             if (hdmi_reset_count==HDMI_RESET_TICKS-1) hdmi_rst_n<=1;
             else hdmi_reset_count<=hdmi_reset_count+1'b1;
@@ -109,7 +110,7 @@ module mes50hp_board_top #(
     wire ui_rlast;
     top_dual_stitch #(.CAM_W(CAM_W),.CAM_H(CAM_H),.PANO_W(PANO_W),.PANO_H(PANO_H),
         .SKIP_FRAMES(SKIP_FRAMES),.ONE_SEC_CYC(ONE_SEC_CYC),.FLAT_PRESET(FLAT_PRESET)) core(
-        .clk_50m(ref50_global),.hdmi_configured(hdmi_configured),
+        .clk_50m(ref50_global),.hdmi_configured(hdmi_configured),.hdmi_reinit_pulse(hdmi_reinit_pulse),
         .phy_pll_reset(phy_pll_reset),.phy_ioclk_gate(phy_ioclk_gate),
         .shared_ioclk(shared_ioclk),.shared_locked(shared_locked),
         .sys_rst_n(sys_rst_n),
@@ -162,8 +163,8 @@ module mes50hp_board_top #(
         .ui_rdata(ui_rdata),
         .ui_rvalid(ui_rvalid),
         .ui_rlast(ui_rlast));
-    mes50hp_ms7210_init hdmi_init(.clk(clk_ctrl),.rst_n(hdmi_rst_n),.scl(hdmi_i2c_scl),
-        .sda(hdmi_i2c_sda),.configured(hdmi_configured));
+    mes50hp_ms7210_init hdmi_init(.clk(clk_ctrl),.rst_n(hdmi_rst_n),
+        .scl(hdmi_i2c_scl),.sda(hdmi_i2c_sda),.configured(hdmi_configured));
 `ifdef SIM
     assign ref50_global=clk_50m;
     assign phy_pll_reset=!sys_rst_n;

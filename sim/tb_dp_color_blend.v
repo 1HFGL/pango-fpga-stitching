@@ -17,21 +17,28 @@ module tb_dp_color_blend;
     wire [9:0] sy;
     wire [10:0] sx;
     wire ready;
+    reg wb_trig=0,wb_rst=0;
+    wire wb_tog;
+    wire [11:0] wb_r;
+    wire [10:0] wb_b;
     color_equalizer equalizer(clk,rst,comp,vs,1'b0,de,{1'b0,x},{2'b0,y},de,x,y,
-        left,right,de && x<=end_x,de && x>=A,ov,ev,eh,ed,ex,ey,ep,px,py,l,r,el,er,eo,diff);
+        left,right,de && x<=end_x,de && x>=A,ov,ev,eh,ed,ex,ey,ep,px,py,l,r,el,er,eo,diff,
+        wb_trig,wb_rst,wb_tog,wb_r,wb_b);
     dp_seam_finder #(H) finder(clk,rst,dp_enable,11'd32,end_x,ev,ed,eo,px,py,l,r,sy,sx,ready);
     wire bd,bmask,on_seam;
     wire [10:0] bx;
     wire [9:0] by;
-    wire [23:0] blend,baseline,bl,br;
+    wire [23:0] blend,baseline,twoband,bl,br;
     alpha_blender dp_mix(clk,rst,2'd2,11'd32,end_x,sx,ready,ev,eh,ed,ex,ey,ep,px,py,l,r,el,er,eo,
         sy,,,bd,,,,bx,by,blend,bl,br,bmask,on_seam,);
     alpha_blender wide_mix(clk,rst,2'd1,11'd32,end_x,sx,ready,ev,eh,ed,ex,ey,ep,px,py,l,r,el,er,eo,
         ,,,,,,,,,baseline,,,,,);
+    alpha_blender tb_mix(clk,rst,2'd3,11'd32,end_x,sx,ready,ev,eh,ed,ex,ey,ep,px,py,l,r,el,er,eo,
+        ,,,,,,,,,twoband,,,,,);
     integer polarity=0,phase=0,measure=0,frames,i,j,k,offset;
-    integer max_jump,max_diff,max_raw,dp_ghost,wide_ghost,contaminated,rows_tested,mask_samples;
+    integer max_jump,max_diff,max_raw,dp_ghost,wide_ghost,tb_ghost,contaminated,rows_tested,mask_samples;
     integer seam_min,seam_max,fallback_count,dp_runs,wide_runs,object_width,step_y;
-    integer prev_gray,gray,d1,d2,d3,d4;
+    integer prev_gray,gray,tb_gray,d1,d2,d3,d4,d5,d6;
     reg prev_obj,obj;
     function integer lum;
         input [23:0] c;
@@ -120,9 +127,29 @@ module tb_dp_color_blend;
             x=column; y=row_number; de=1;
         end
     endtask
+    integer tb_overshoot=0,tb_mid_hits=0,tb_diff_dp=0;
+    reg [11:0] prev_wb_r=12'h560;
+    reg [10:0] prev_wb_b=11'h410;
+    reg prev_wb_tog=0;
+    integer wb_same_edge_err=0;
+    function [7:0] min8; input [7:0] a,b; begin min8=a<b ? a : b; end endfunction
+    function [7:0] max8; input [7:0] a,b; begin max8=a>b ? a : b; end endfunction
+    always @(posedge clk) if(rst) begin
+        // P0-1 CDC invariant: wb_r/wb_b must NEVER change on the same clk edge as wb_tog.
+        if((wb_tog!==prev_wb_tog) && (wb_r!==prev_wb_r || wb_b!==prev_wb_b))
+            wb_same_edge_err=wb_same_edge_err+1;
+        prev_wb_r<=wb_r; prev_wb_b<=wb_b; prev_wb_tog<=wb_tog;
+    end
     always @(negedge clk) if(rst && bd) begin
-        if ((^ {blend,baseline,bl,br,bmask})===1'bx || !bmask) begin
+        if ((^ {blend,baseline,twoband,bl,br,bmask})===1'bx || !bmask) begin
             $display("tb_dp_color_blend FAIL invalid active output x=%d",bx); $finish;
+        end
+        // P2-1 anti-ringing invariant: twoband must always lie within [min(bl,br), max(bl,br)] per channel.
+        if (bx>=A && bx<=end_x) begin
+            if (twoband[23:16]<min8(bl[23:16],br[23:16]) || twoband[23:16]>max8(bl[23:16],br[23:16]) ||
+                twoband[15:8]<min8(bl[15:8],br[15:8]) || twoband[15:8]>max8(bl[15:8],br[15:8]) ||
+                twoband[7:0]<min8(bl[7:0],br[7:0]) || twoband[7:0]>max8(bl[7:0],br[7:0]))
+                tb_overshoot=tb_overshoot+1;
         end
         if(!dp_enable || !ready) begin
             if(blend!==baseline) begin $display("tb_dp_color_blend FAIL pre-ready fallback"); $finish; end
@@ -141,10 +168,13 @@ module tb_dp_color_blend;
                 end
                 if (bx>=A && bx<=B && absval(lum(bl)-lum(br))>12) begin
                     contaminated=contaminated+1;
+                    tb_gray=lum(twoband);
                     d1=absval(gray-lum(bl)); d2=absval(gray-lum(br));
                     d3=absval(lum(baseline)-lum(bl)); d4=absval(lum(baseline)-lum(br));
+                    d5=absval(tb_gray-lum(bl)); d6=absval(tb_gray-lum(br));
                     if(d1>2 && d2>2) dp_ghost=dp_ghost+1;
                     if(d3>2 && d4>2) wide_ghost=wide_ghost+1;
+                    if(d5>4 && d6>4) tb_ghost=tb_ghost+1;
                 end
                 if(bx==0) begin prev_obj=0; dp_runs=0; object_width=0; end
                 obj=gray>87;
@@ -181,7 +211,7 @@ module tb_dp_color_blend;
     end
     initial begin
         max_raw=absval(lum(24'ha07048)-lum(24'h282018));
-        fallback_count=0; max_jump=0; max_diff=0; dp_ghost=0; wide_ghost=0; contaminated=0;
+        fallback_count=0; max_jump=0; max_diff=0; dp_ghost=0; wide_ghost=0; tb_ghost=0; contaminated=0;
         rows_tested=0; mask_samples=0; seam_min=2047; seam_max=0;
         repeat(5) tick; rst=1;
         for(polarity=0;polarity<2;polarity=polarity+1) begin
@@ -214,9 +244,63 @@ module tb_dp_color_blend;
         if(wide_pixels!=261 || weight_checks!=261 || holds!=4 || last_q8!=256) begin
             $display("tb_dp_color_blend FAIL wide coverage pixels=%d weights=%d holds=%d",wide_pixels,weight_checks,holds); $finish;
         end
-        if(max_jump>5 || dp_ghost!=0 || wide_ghost<100 || contaminated==0 || rows_tested!=4*H ||
-           mask_samples!=4*W*H || fallback_count<1000) $display("tb_dp_color_blend FAIL counts ghost=%0d wide=%0d rows=%0d contaminated=%0d",dp_ghost,wide_ghost,rows_tested,contaminated);
-        else $display("tb_dp_color_blend PASS signs=2 raw_luma_delta=%0d residual=%0d max_gray_jump=%0d DP_ghost=%0d alpha_ghost=%0d disparity_samples=%0d rows=%0d seam_range=%0d..%0d fallback=%0d wide_span=260 exact_pixels=261 q8_holds=4",max_raw,max_diff,max_jump,dp_ghost,wide_ghost,contaminated,rows_tested,seam_min,seam_max,fallback_count);
+        // Verify P2-1 Two-Band mid-feather (0 < weight < 256) zero-halo step-edge clamping and texture sharpness.
+        end_x=B; comp=0; dp_enable=1; blank;
+        for(j=0;j<H;j=j+1) begin
+            for(i=0;i<W;i=i+1) begin
+                x=i; y=j; de=1;
+                left=(i>=162) ? 24'hdcdcdc : 24'h141414;
+                right=(i>=160) ? 24'hdcdcdc : 24'h141414;
+                tick;
+                if(bd && bx>=148 && bx<=172 && tb_mix.weight>0 && tb_mix.weight<256) begin
+                    tb_mid_hits=tb_mid_hits+1;
+                    if(twoband!==blend) tb_diff_dp=tb_diff_dp+1;
+                end
+            end
+            de=0; repeat(20) tick;
+        end
+        de=0; repeat(12) tick;
+        if(tb_overshoot!=0 || tb_mid_hits==0 || tb_diff_dp==0) begin
+            $display("tb_dp_color_blend FAIL Two-Band mid-feather overshoot=%0d hits=%0d diff=%0d",tb_overshoot,tb_mid_hits,tb_diff_dp); $finish;
+        end
+        // Verify P2-2 1-frame delayed post-commit AWB + P0-1 1-cycle staggered CDC + gamma=2.0 single-press convergence, cone guard & preset reset.
+        // Note: comp=0 verifies One-Push AWB works even when KEY4 COLOR equalization is OFF!
+        end_x=B; comp=0; wb_rst=0; blank;
+        // Stale PENDING frame (warm yellow): must be skipped when wb_trig fires before its VSYNC!
+        for(j=0;j<H;j=j+1) for(i=0;i<W;i=i+1) begin
+            de=1; x=i; y=j; left=24'hc09040; right=24'hc09040; tick;
+        end
+        wb_trig=1; tick; wb_trig=0;
+        blank; repeat(180) tick;
+        if(wb_tog!==1'b0 || wb_r!==12'h560 || wb_b!==11'h410) begin
+            $display("tb_dp_color_blend FAIL stale PENDING frame not skipped tog=%b wb=%h/%h",wb_tog,wb_r,wb_b); $finish;
+        end
+        // Post-commit live frame (moderate cool blue paper: R=116, G=128, B=150 -> passes 2:1 cone; gentle single-pass G/C update).
+        for(j=0;j<H;j=j+1) for(i=0;i<W;i=i+1) begin
+            de=1; x=i; y=j; left=24'h748096; right=24'h748096; tick;
+        end
+        blank; repeat(180) tick;
+        if(wb_tog!==1'b1 || wb_r!==12'h5ee || wb_b!==11'h377) begin
+            $display("tb_dp_color_blend FAIL gentle AWB servo tog=%b wb=%h/%h",wb_tog,wb_r,wb_b); $finish;
+        end
+        // Saturated red wall (R=200, G=110, B=60 -> R/B > 2.0): must be rejected by illuminant-cone guard.
+        wb_trig=1; tick; wb_trig=0;
+        blank;
+        for(j=0;j<H;j=j+1) for(i=0;i<W;i=i+1) begin
+            de=1; x=i; y=j; left=24'hc86e3c; right=24'hc86e3c; tick;
+        end
+        blank; repeat(180) tick;
+        if(wb_tog!==1'b1 || wb_r!==12'h5ee || wb_b!==11'h377) begin
+            $display("tb_dp_color_blend FAIL colored scene poisoned AWB tog=%b wb=%h/%h",wb_tog,wb_r,wb_b); $finish;
+        end
+        // Independent WB reset via KEY7 preset switch (wb_rst toggle): restores factory 0x560/0x410 with 1-cycle CDC stagger.
+        wb_rst=1; repeat(6) tick;
+        if(wb_tog!==1'b0 || wb_r!==12'h560 || wb_b!==11'h410 || wb_same_edge_err!=0) begin
+            $display("tb_dp_color_blend FAIL WB reset/stagger tog=%b wb=%h/%h err=%0d",wb_tog,wb_r,wb_b,wb_same_edge_err); $finish;
+        end
+        if(max_jump>5 || dp_ghost!=0 || tb_ghost!=0 || wide_ghost<100 || contaminated==0 || rows_tested!=4*H ||
+           mask_samples!=4*W*H || fallback_count<1000) $display("tb_dp_color_blend FAIL counts ghost=%0d wide=%0d tb_ghost=%0d rows=%0d contaminated=%0d",dp_ghost,wide_ghost,tb_ghost,rows_tested,contaminated);
+        else $display("tb_dp_color_blend PASS signs=2 raw_luma_delta=%0d residual=%0d max_gray_jump=%0d DP_ghost=%0d alpha_ghost=%0d twoband_ghost=%0d tb_mid=%0d tb_overshoot=0 disparity_samples=%0d rows=%0d seam_range=%0d..%0d fallback=%0d wide_span=260 exact_pixels=261 q8_holds=4 wb_cdc_stagger=1 wb_cone_guard=1 wb_reset=1",max_raw,max_diff,max_jump,dp_ghost,wide_ghost,tb_ghost,tb_mid_hits,contaminated,rows_tested,seam_min,seam_max,fallback_count);
         $finish;
     end
 endmodule

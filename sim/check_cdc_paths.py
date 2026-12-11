@@ -58,6 +58,15 @@ def fixture(root, corner, row_bits=9):
         cell("BUF", "buf", dict(I=f"mux{bit}", Z=f"row{bit}"), "( PORT I (5) (6) ) ( IOPATH I Z (7) (8) )")
         flop(f"{hub}read_row[{bit}]", f"row{bit}")
         flop(f"{hub}araddr[{11+bit}]", f"row{bit}")
+    eq, sccb = "core/u_color_equalizer/", "core/u_sccb_dual/"
+    for bit in range(12):
+        flop(f"{eq}wb_r_gain[{bit}]")
+        flop(f"{sccb}wb_r_lat[{bit}]", f"{eq}wb_r_gain[{bit}]")
+    for bit in range(11):
+        flop(f"{eq}wb_b_gain[{bit}]")
+        flop(f"{sccb}wb_b_lat[{bit}]", f"{eq}wb_b_gain[{bit}]")
+    flop(f"{eq}wb_req_toggle")
+    flop(f"{sccb}wb_sync[0]", f"{eq}wb_req_toggle")
     netlist, sdf = root / "sim.v", root / f"{corner}.sdf"
     netlist.write_text("\n".join(verilog))
     sdf.write_text(f"// {corner.title()} Corner\n( DELAYFILE (TIMESCALE    1 ps)\n" + "\n".join(cells) + ")")
@@ -81,6 +90,8 @@ def test():
             rows = audit.check(net, sdf)
             stats = audit.summarize(rows, corner)
             assert stats["bits"] == 94 and stats["bundles"] == 10
+            assert stats["cdc_paths"]["wb_gains"]["paths"] == 23
+            assert stats["cdc_paths"]["wb_toggle"]["paths"] == 1
             group = stats["cdc_paths"]["ddr_rows"]
             assert group["paths"] == 36 and group["worst_delay_ps"] == 204, group
             original = sdf.read_text()

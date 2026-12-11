@@ -326,6 +326,54 @@ module tb_full_system;
                (y==y0 || y==y1 || nearest==x0 || nearest==x1)) marking=2;
         end
     endfunction
+    function [7:0] tb_low5;
+        input [7:0] a,b,c,d,e;
+        reg [10:0] s;
+        begin s={3'b0,a}+{2'b0,b,1'b0}+{2'b0,c,1'b0}+{2'b0,d,1'b0}+{3'b0,e}+11'd4; tb_low5=s[10:3]; end
+    endfunction
+    function [7:0] tb_recon;
+        input [7:0] lm,orig,lo,lc,rc;
+        reg signed [9:0] tot,lo_lim,hi_lim;
+        reg [7:0] lo_u8,hi_u8;
+        begin
+            tot=$signed({2'b0,lm})+$signed({2'b0,orig})-$signed({2'b0,lo});
+            lo_u8=lc<=rc ? lc : rc;
+            hi_u8=lc>=rc ? lc : rc;
+            lo_lim=$signed({2'b0,lo_u8});
+            hi_lim=$signed({2'b0,hi_u8});
+            tb_recon=tot<lo_lim ? lo_u8 : tot>hi_lim ? hi_u8 : tot[7:0];
+        end
+    endfunction
+    function [23:0] sensor_clamped;
+        input integer st,c,y,eye,lo_c,hi_c;
+        integer cc;
+        begin
+            cc=c<lo_c ? lo_c : c>hi_c ? hi_c : c;
+            sensor_clamped=sensor_rgb(st,cc-lo_c,y,eye);
+        end
+    endfunction
+    function [23:0] two_band_rgb;
+        input integer st,c,y,w,s_x;
+        reg [23:0] lm2,lm1,l0,lp1,lp2,rm2,rm1,r0,rp1,rp2,low_l,low_r,bm,ho,hl;
+        begin
+            lm2=sensor_clamped(st,c-2,y,0,0,CW-2); lm1=sensor_clamped(st,c-1,y,0,0,CW-2);
+            l0=sensor_clamped(st,c,y,0,0,CW-2); lp1=sensor_clamped(st,c+1,y,0,0,CW-2); lp2=sensor_clamped(st,c+2,y,0,0,CW-2);
+            rm2=sensor_clamped(st,c-2,y,1,A,A+CW-2); rm1=sensor_clamped(st,c-1,y,1,A,A+CW-2);
+            r0=sensor_clamped(st,c,y,1,A,A+CW-2); rp1=sensor_clamped(st,c+1,y,1,A,A+CW-2); rp2=sensor_clamped(st,c+2,y,1,A,A+CW-2);
+            low_l={tb_low5(lm2[23:16],lm1[23:16],l0[23:16],lp1[23:16],lp2[23:16]),
+                   tb_low5(lm2[15:8],lm1[15:8],l0[15:8],lp1[15:8],lp2[15:8]),
+                   tb_low5(lm2[7:0],lm1[7:0],l0[7:0],lp1[7:0],lp2[7:0])};
+            low_r={tb_low5(rm2[23:16],rm1[23:16],r0[23:16],rp1[23:16],rp2[23:16]),
+                   tb_low5(rm2[15:8],rm1[15:8],r0[15:8],rp1[15:8],rp2[15:8]),
+                   tb_low5(rm2[7:0],rm1[7:0],r0[7:0],rp1[7:0],rp2[7:0])};
+            bm=interpolate(low_l,low_r,w);
+            ho=(c>=s_x) ? r0 : l0;
+            hl=(c>=s_x) ? low_r : low_l;
+            two_band_rgb={tb_recon(bm[23:16],ho[23:16],hl[23:16],l0[23:16],r0[23:16]),
+                          tb_recon(bm[15:8],ho[15:8],hl[15:8],l0[15:8],r0[15:8]),
+                          tb_recon(bm[7:0],ho[7:0],hl[7:0],l0[7:0],r0[7:0])};
+        end
+    endfunction
     integer green_guides=0,yellow_guides=0,red_guides=0,box_pixels=0,comp_pixels=0;
     reg [23:0] before_gain;
     reg [1:0] mark;
@@ -387,19 +435,20 @@ module tb_full_system;
                             valid=lvalid || rvalid;
                         end
                         seam=(A+B)/2;
-                        if(mode==2 && dut.core.seam_ready) seam=dut.core.u_dp_seam_finder.seam[py/2];
+                        if((mode==2 || mode==3) && dut.core.seam_ready) seam=dut.core.u_dp_seam_finder.seam[py/2];
                         debug_line=view_sel==3 && ((prior!=valid) || (lvalid && rvalid && col==seam));
                         if(valid && !debug_line && !got_stamp) begin stamp=rgb[23:19]; got_stamp=1; end
                         if(view_sel==1 || view_sel==2) begin
                             l=sensor_rgb(stamp,col-A/2,py,0); r=sensor_rgb(stamp,col-A/2,py,1);
                         end else begin l=sensor_rgb(stamp,col,py,0); r=sensor_rgb(stamp,col-A,py,1); end
                         if(mode==0) weight=col<seam ? 0 : 256;
-                        else if(mode==2 && dut.core.seam_ready) begin
+                        else if((mode==2 || mode==3) && dut.core.seam_ready) begin
                             weight=(col-seam+16)*8;
                             if(lvalid && rvalid) dp_pixels=dp_pixels+1;
                         end else weight=(col-A)*256/(B-A);
                         if(weight<0) weight=0; if(weight>256) weight=256;
-                        expected=lvalid && rvalid ? interpolate(l,r,weight) : lvalid ? l : rvalid ? r : `BG_FILL_RGB;
+                        expected=lvalid && rvalid ? (mode==3 ? two_band_rgb(stamp,col,py,weight,seam) : interpolate(l,r,weight))
+                                                  : lvalid ? l : rvalid ? r : `BG_FILL_RGB;
                         if(frame_no==TEST_FRAMES) begin
                             before_gain=expected;
                             l=corrected(l,0); r=corrected(r,3);
@@ -455,21 +504,24 @@ module tb_full_system;
         @(posedge dut.core.scan_vsync); repeat(5) @(negedge clk);
         if(dut.core.h_l_01!==0) die("UART restore failed");
         wait(hd_ready); repeat(4) @(negedge clk);
+`ifdef FAST_SIM
+        key_press(1);
+`endif
         for(frame_no=0;frame_no<TEST_FRAMES;frame_no=frame_no+1) begin
 `ifdef FAST_SIM
-            view_sel=frame_no; mode=(frame_no+2)%3;
+            view_sel=frame_no; mode=(frame_no+3)%4;
 `else
-            view_sel=frame_no/3; mode=(frame_no+2)%3;
+            view_sel=frame_no/3; mode=(frame_no+2)%4;
 `endif
             if(dut.core.view_mode_vout!=view_sel || dut.core.blend_mode_vout!=mode) die("key debounce or mode CDC");
             if(led[5:2]!=={mode[1:0],view_sel[1:0]} || led[6]!==dut.core.cam_sync_ok)
                 die("board run-mode LEDs");
             check_frame;
         end
-        option_press(4'b0101,4'b1111); key_press(0);
 `ifdef FAST_SIM
-        key_press(1); key_press(1);
+        key_press(1); key_press(1); key_press(1);
 `endif
+        option_press(4'b0101,4'b1111); key_press(0);
         view_sel=0; mode=1; check_frame;
         if(!dut.core.en_color_comp_vout || !dut.core.en_osd_vout || comp_pixels<1000 ||
            green_guides==0 || yellow_guides==0 || red_guides==0 || box_pixels==0)
@@ -497,7 +549,7 @@ module tb_full_system;
         if(lh!==1) die("HREF polarity bit did not invert blanking");
         cam_l.polarity[1]=0;
         $display("BOARD_LED startup_samples=%0d short_clears=%0d long_clears=0 heartbeat_div=30 grade_boundaries=24,25,59,60",diagnostic_samples,clears);
-        $display("tb_full_system PASS frames=13 views=4 blends=3 pano_pixels=%0d bar_pixels=%0d glyph_pixels=%0d distinct_changes=%0d bank_changes=%0d bursts64=%0d bursts4=%0d UDP_packets=%0d dp_pixels=%0d UART_crc_commit=1 queued_commits=2 rejected_bad_pair=1 midframe_switches=11 default_raster_clocks=818688 MS7210_writes=49 burst_lengths=64 BCD_values=256 SCCB_kHz=200 diag_snapshots=%0d osd_green=%0d osd_yellow=%0d osd_red=%0d blind_box=%0d balanced_pixels=%0d",
+        $display("tb_full_system PASS frames=13 views=4 blends=4 pano_pixels=%0d bar_pixels=%0d glyph_pixels=%0d distinct_changes=%0d bank_changes=%0d bursts64=%0d bursts4=%0d UDP_packets=%0d dp_pixels=%0d UART_crc_commit=1 queued_commits=2 rejected_bad_pair=1 midframe_switches=11 default_raster_clocks=818688 MS7210_writes=49 burst_lengths=64 BCD_values=256 SCCB_kHz=200 diag_snapshots=%0d osd_green=%0d osd_yellow=%0d osd_red=%0d blind_box=%0d balanced_pixels=%0d",
             checked,bar_samples,ink_samples,advances,pair_swaps,b64,bshort,network_bursts,dp_pixels,
             diag_captures,green_guides,yellow_guides,red_guides,box_pixels,comp_pixels);
         $finish;
@@ -579,23 +631,25 @@ endmodule
 
 module check_run_leds(input wire clk,reset_n,output reg done=0);
     reg pulse=0,ready=0;
-    reg key7=0,cal_busy=0;
-    wire cal_start,cal_cancel,key7_toggle;
-    integer starts=0,cancels=0;
+    reg key7=0,cal_busy=0,key2_n=1;
+    wire cal_start,cal_cancel,key7_toggle,hdmi_reinit;
+    integer starts=0,cancels=0,hdmi_reinits=0;
     always @(negedge clk) begin
         if(cal_start) starts=starts+1;
         if(cal_cancel) cancels=cancels+1;
+        if(hdmi_reinit) hdmi_reinits=hdmi_reinits+1;
     end
     reg [7:0] fps=0;
     wire [7:0] lamps;
     board_hmi_ctrl #(.CLK_FREQ(1000)) panel(.clk_ctrl(clk),.rst_ctrl_n(reset_n),
-        .clk_vout(clk),.rst_vout_n(reset_n),.key_n(4'hf),.sw({key7,3'b0}),
+        .clk_vout(clk),.rst_vout_n(reset_n),.key_n({1'b1,key2_n,2'b11}),.sw({key7,3'b0}),
         .pll_locked(1'b1),.ddr_init_done(ready),.cam_init_done(1'b1),.cam_sync_ok(1'b1),
         .cam_drop_err_l(1'b1),.cam_drop_err_r(1'b0),.param_updated_led(1'b1),.hdmi_configured(1'b1),
         .cam_fps_val(8'd60),.cam_sync_line_err(8'd0),.out_fps_val(fps),.disp_new_frame(pulse),
         .view_mode_vout(),.blend_mode_vout(),.en_color_comp_vout(),.en_dp_seam_vout(),
         .auto_busy_vout(cal_busy),.auto_start_vout(cal_start),.auto_cancel_vout(cal_cancel),
-        .en_osd_vout(),.en_eth_tx_vout(key7_toggle),.clr_err_pulse_ctrl(),.led(lamps),.seg_sel(),.seg_data());
+        .en_osd_vout(),.en_eth_tx_vout(key7_toggle),.clr_err_pulse_ctrl(),
+        .hdmi_reinit_pulse_ctrl(hdmi_reinit),.led(lamps),.seg_sel(),.seg_data());
     integer i;
     reg expected_heartbeat,expected_grade;
     initial begin
@@ -628,7 +682,14 @@ module check_run_leds(input wire clk,reset_n,output reg done=0);
         if(key7_toggle!==0) begin $display("tb_full_system FAIL KEY7 preset before release"); $finish; end
         key7=0; repeat(16) @(negedge clk);
         if(starts!=1 || cancels!=1 || key7_toggle!==1) begin $display("tb_full_system FAIL KEY7 preset"); $finish; end
-        $display("KEY7 short release, half-second long press, immediate busy cancel and consumed release PASS");
+        // Verify 2.5-second KEY2 hold + release triggers HDMI hot-reinit once (not at 0.5s diag or mid-hold).
+        key2_n=0; repeat(600) @(negedge clk);
+        if(hdmi_reinits!=0) begin $display("tb_full_system FAIL early HDMI reinit"); $finish; end
+        repeat(2100) @(negedge clk);
+        if(hdmi_reinits!=0) begin $display("tb_full_system FAIL mid-hold HDMI reinit"); $finish; end
+        key2_n=1; repeat(64) @(negedge clk);
+        if(hdmi_reinits!=1) begin $display("tb_full_system FAIL KEY2 HDMI reinit count=%0d",hdmi_reinits); $finish; end
+        $display("KEY7 gestures and KEY2 2.5s HDMI hot-reinit PASS");
         done=1;
     end
 endmodule
@@ -694,7 +755,7 @@ module model_ov5640 #(parameter W=272,H=40,EYE=0,
                     pre_height=({window[6],window[7]}-{window[2],window[3]}+1)/2-2*{window[18],window[19]};
                     if(pre_width!==640 || pre_height!==480 || {window[20],window[21],timing20,timing21}!==32'h31314701 ||
                        dim_x!=640 || dim_y!=480 || hts*vts!=800000 || {format_reg,mux,isp0,isp1,sde,misc}!==48'h6101a7a30440 ||
-                       awb!==8'h01 || {wb_gain[0],wb_gain[1],wb_gain[2],wb_gain[3],wb_gain[4],wb_gain[5]}!==48'h066004000430 ||
+                       awb!==8'h01 || {wb_gain[0],wb_gain[1],wb_gain[2],wb_gain[3],wb_gain[4],wb_gain[5]}!==48'h056004000410 ||
                        lens_seen!=={62{1'b1}} || aec[1:0]!=0 || aec_ctrl00[2] ||
                        {step_mode[5],fast_high,fast_low}!==17'h0ff00) begin
                         $display("tb_full_system FAIL camera profile: pre-scale=%0dx%0d out=%0dx%0d WBmanual=%h ISP=%h/%h LENC=%h",pre_width,pre_height,dim_x,dim_y,awb,isp0,isp1,lens_seen); $finish;
@@ -815,7 +876,7 @@ module check_native_bridge(input wire clk,rst_n,output reg done=0);
 endmodule
 
 module check_board_controls(input wire clk,rst_n,output reg bcd_done=0,bus_done=0);
-    reg start_digits=0,start_bus=0;
+    reg start_digits=0,start_bus=0,servo_done=0;
     reg [7:0] value=0;
     wire [11:0] digits;
     wire scl,finished,acknowledged;
@@ -851,6 +912,120 @@ module check_board_controls(input wire clk,rst_n,output reg bcd_done=0,bus_done=
         end
         @(posedge finished);
         if(acknowledged!==0) begin $display("tb_full_system FAIL SCCB open-bus NACK"); $finish; end
+        wait(servo_done);
         bus_done=1;
+    end
+    // Direct runtime check: strict dual-eye boot ACK + OV5640 0x3212 Group 0 atomic WB +
+    // NACK retry & clean abort without 0x3212=0xA0 launch + unconditional MS7210 hard-reset recovery.
+    reg wb_tog_t=0, hd_rst_t=0, sc_r_en=0, sc_r_nack_3401=0;
+    reg [11:0] wb_r_t=12'h770;
+    reg [10:0] wb_b_t=11'h37d;
+    wire sc_l_scl, sc_r_scl, sc_done, hd_t_scl, hd_t_cfg;
+    tri1 sc_l_sda, sc_r_sda, hd_t_sda;
+    sccb_dual_master #(.CLK_FREQ(800000)) sc_dut(
+        .clk_ctrl(clk),.rst_ctrl_n(rst_n),.cam_rst_n_sync(rst_n),
+        .cam_l_scl(sc_l_scl),.cam_l_sda(sc_l_sda),
+        .cam_r_scl(sc_r_scl),.cam_r_sda(sc_r_sda),
+        .wb_req_toggle(wb_tog_t),.wb_r_gain(wb_r_t),.wb_b_gain(wb_b_t),
+        .cam_init_done(sc_done));
+    mes50hp_ms7210_init #(.CLK_FREQ(400000)) hd_dut(
+        .clk(clk),.rst_n(rst_n && hd_rst_t),
+        .scl(hd_t_scl),.sda(hd_t_sda),.configured(hd_t_cfg));
+    reg sc_l_ack=0, sc_r_ack=0, hd_ack_t=0;
+    assign sc_l_sda = sc_l_ack ? 1'b0 : 1'bz;
+    assign sc_r_sda = sc_r_ack ? 1'b0 : 1'bz;
+    assign hd_t_sda = hd_ack_t ? 1'b0 : 1'bz;
+    integer sc_l_writes=0, sc_r_writes=0, wb_lock_hits=0, wb_reg_hits=0, wb_grp_hits=0, hd_writes_t=0;
+    reg [31:0] sc_l_word, sc_r_word, hd_word_t;
+    integer sb_l, sb_r, hb;
+    always begin
+        @(negedge sc_l_sda);
+        if(sc_l_scl) begin
+            sc_l_word=0;
+            for(sb_l=0;sb_l<32;sb_l=sb_l+1) begin
+                @(posedge sc_l_scl); sc_l_word={sc_l_word[30:0],sc_l_sda};
+                if((sb_l&7)==7) begin @(negedge sc_l_scl); sc_l_ack=1; @(negedge sc_l_scl); sc_l_ack=0; end
+            end
+            sc_l_writes=sc_l_writes+1;
+            if(sc_done) begin
+                if(sc_l_word[23:0]==24'h340601) wb_lock_hits=wb_lock_hits+1;
+                if(sc_l_word[23:16]==8'h34 && sc_l_word[15:8]<=8'h05) wb_reg_hits=wb_reg_hits+1;
+                if(sc_l_word[23:8]==16'h3212) wb_grp_hits=wb_grp_hits+1;
+            end
+        end
+    end
+    always begin
+        @(negedge sc_r_sda);
+        if(sc_r_scl) begin
+            sc_r_word=0;
+            for(sb_r=0;sb_r<32;sb_r=sb_r+1) begin
+                @(posedge sc_r_scl); sc_r_word={sc_r_word[30:0],sc_r_sda};
+                if((sb_r&7)==7) begin
+                    @(negedge sc_r_scl);
+                    sc_r_ack = sc_r_en && !(sc_r_nack_3401 && sb_r==31 && sc_r_word[23:8]==16'h3401);
+                    @(negedge sc_r_scl); sc_r_ack=0;
+                end
+            end
+            if(sc_r_en && !(sc_r_nack_3401 && sc_r_word[23:8]==16'h3401)) sc_r_writes=sc_r_writes+1;
+        end
+    end
+    always begin
+        @(negedge hd_t_sda);
+        if(hd_t_scl) begin
+            hd_word_t=0;
+            for(hb=0;hb<32;hb=hb+1) begin
+                @(posedge hd_t_scl); hd_word_t={hd_word_t[30:0],hd_t_sda};
+                if((hb&7)==7) begin @(negedge hd_t_scl); hd_ack_t=1; @(negedge hd_t_scl); hd_ack_t=0; end
+            end
+            hd_writes_t=hd_writes_t+1;
+        end
+    end
+    initial begin
+        @(posedge rst_n);
+        hd_rst_t=1'b1;
+        // 1. P0-2: With right eye disconnected (sc_r_en=0), boot MUST hold on index 0 and never falsely set cam_init_done.
+        wait(sc_l_writes>=6);
+        if(sc_done!==1'b0 || sc_dut.index!==8'd0) begin
+            $display("tb_full_system FAIL single-eye NACK bypassed boot done=%b idx=%0d",sc_done,sc_dut.index); $finish;
+        end
+        sc_r_en=1'b1;
+        wait(sc_done);
+        if(sc_r_writes!=246) begin $display("tb_full_system FAIL dual boot writes=%0d",sc_r_writes); $finish; end
+        // 2. Direct 7-register manual WB write (0x3406=01, 0x3400..0x3405, ZERO 0x3212 Group RAM writes).
+        @(negedge clk); wb_tog_t=1'b1;
+        wait(sc_dut.wb_active);
+        wait(!sc_dut.wb_active);
+        if(wb_lock_hits!=1 || wb_reg_hits!=6 || wb_grp_hits!=0) begin
+            $display("tb_full_system FAIL direct WB writes lock=%0d reg=%0d grp=%0d",wb_lock_hits,wb_reg_hits,wb_grp_hits); $finish;
+        end
+        // 3. Persistent NACK on 0x3401 retries 3x and exits cleanly without hanging or touching 0x3212.
+        sc_r_nack_3401=1'b1;
+        @(negedge clk); wb_r_t=12'h800; wb_b_t=11'h300;
+        @(negedge clk); wb_tog_t=1'b0;
+        wait(sc_dut.wb_active);
+        wait(!sc_dut.wb_active);
+        if(wb_lock_hits!=2 || wb_grp_hits!=0) begin
+            $display("tb_full_system FAIL NACK abort lock=%0d grp=%0d",wb_lock_hits,wb_grp_hits); $finish;
+        end
+        // 4. Recovery after NACK abort succeeds cleanly on next toggle.
+        sc_r_nack_3401=1'b0;
+        @(negedge clk); wb_tog_t=1'b1;
+        wait(sc_dut.wb_active);
+        wait(!sc_dut.wb_active);
+        if(wb_lock_hits!=3 || wb_grp_hits!=0) begin
+            $display("tb_full_system FAIL WB recovery lock=%0d grp=%0d",wb_lock_hits,wb_grp_hits); $finish;
+        end
+        // 5. P1-3: Unconditional MS7210 hard-reset recovery works BOTH mid-boot (configured==0) AND post-boot (configured==1).
+        wait(hd_writes_t>=5);
+        if(hd_t_cfg!==1'b0) begin $display("tb_full_system FAIL expected mid-boot MS7210"); $finish; end
+        @(negedge clk); hd_rst_t=1'b0; repeat(20) @(negedge clk); hd_rst_t=1'b1;
+        hd_writes_t=0;
+        wait(hd_t_cfg);
+        if(hd_writes_t!=49) begin $display("tb_full_system FAIL MS7210 mid-boot reset writes=%0d",hd_writes_t); $finish; end
+        @(negedge clk); hd_rst_t=1'b0; repeat(20) @(negedge clk); hd_rst_t=1'b1;
+        wait(!hd_t_cfg); wait(hd_t_cfg);
+        if(hd_writes_t!=98) begin $display("tb_full_system FAIL MS7210 post-boot reset writes=%0d",hd_writes_t); $finish; end
+        $display("RUNTIME_SERVO strict_dual_boot=1 direct_wb_runs=%0d group0_writes=0 nack_clean_aborts=1 ms7210_hard_reinit=98 PASS",wb_lock_hits);
+        servo_done=1;
     end
 endmodule

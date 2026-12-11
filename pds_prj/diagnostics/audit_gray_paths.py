@@ -14,8 +14,11 @@ from pathlib import Path
 HUB = "core/u_ddr3_frame_hub/"
 HMI = "core/u_board_hmi_ctrl/"
 OSD = "core/u_osd_overlay/"
+EQ = "core/u_color_equalizer/"
+SCCB = "core/u_sccb_dual/"
 LIMITS = {"hmi_controls": (16000, 8000), "osd_mailbox": (16000, 8000), "osd_ack": (16000, None),
-          "ddr_rows": (8000, 4000), "ddr_toggle": (8000, None)}
+          "ddr_rows": (8000, 4000), "ddr_toggle": (8000, None),
+          "wb_gains": (16000, 8000), "wb_toggle": (16000, None)}
 
 
 def contracts():
@@ -36,6 +39,11 @@ def contracts():
         for bit in range(9):
             for target in (f"read_row[{bit}]", f"araddr[{11+bit}]"):
                 yield "ddr_rows", f"{HUB}{side}/active_row[{bit}]", HUB + target
+    for bit in range(12):
+        yield "wb_gains", f"{EQ}wb_r_gain[{bit}]", f"{SCCB}wb_r_lat[{bit}]"
+    for bit in range(11):
+        yield "wb_gains", f"{EQ}wb_b_gain[{bit}]", f"{SCCB}wb_b_lat[{bit}]"
+    yield "wb_toggle", f"{EQ}wb_req_toggle", f"{SCCB}wb_sync[0]"
 
 
 def endpoints(required):
@@ -45,7 +53,8 @@ def endpoints(required):
         launches[f"{HUB}{side}/active_row[9]"] = "ddr_rows"
         sinks[f"{HUB}{side}/synced[1]"] = "ddr_toggle"
     sinks.update({HUB + f"araddr[{bit}]": "ddr_rows" for bit in range(28)})
-    sinks.update({HUB + "read_row[9]": "ddr_rows", OSD + "ack_video[1]": "osd_ack"})
+    sinks.update({HUB + "read_row[9]": "ddr_rows", OSD + "ack_video[1]": "osd_ack",
+                  SCCB + "wb_sync[1]": "wb_toggle"})
     return launches, sinks
 
 

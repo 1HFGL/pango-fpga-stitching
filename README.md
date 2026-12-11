@@ -1,29 +1,49 @@
 # MES50HP 双目实时拼接与融合
 
-当前主线使用 MES50HP V1.0 核心板、MES-HDMI-BASE V1.1 视频底板和双目 OV5640。MS7210 输出 1024×600，活动拼接区为 1024×480。USB HDMI 采集卡用于上位机采集，J16.15/16 用于 TTL 串口。脱机标定使用板载 KEY7。
+基于紫光同创 **MES50HP V1.0（PGL50H-6FBG484）**、**MES-HDMI-BASE V1.1** 视频底板、双目 **OV5640** 与 **MS7210** 的纯 FPGA 60 fps 双目实时拼接系统。HDMI 输出 `1024×600@60Hz`，有效全景区 `1024×480`，支持脱机片上自标定、1D 动态规划最佳拼接缝、流式双频段融合与一次触发灰世界白平衡。
 
-| 操作 | 板上行为 |
+## 板上按键与功能
+
+| 按键（引脚） | 板上行为 |
 |---|---|
-| 短按 KEY7 后释放 | 在下一帧边界切换平行双目预设；上电预设以约 40 cm 实测视差 +132/+10 px 为起点 |
-| 长按 KEY7 约 0.5 秒 | 对静止自然纹理执行片上自标定；底栏显示 CAL RUN、CAL OK 或 CAL FAIL |
-| 标定中再按 KEY7 | 取消试探，保留原 live 矩阵 |
-| UART 参数提交 | 20 字参数在帧边界原子提交，优先于片上试探 |
+| `KEY0` (`B1`) | 切换视图：`VIEW 0` 全景 / `VIEW 1` 左原图 / `VIEW 2` 右原图 / `VIEW 3` 拼接缝调试 |
+| `KEY1` (`R9`) | 切换融合：`BLEND 0` 硬切 / `BLEND 1` 宽羽化 / `BLEND 2` DP 窄羽化 / `BLEND 3` 流式双频段融合 |
+| `KEY2` (`R8`) | 短按清错；长按 `1 s` 查看诊断 LED；长按 `≥ 2.5 s` 释放强制拉低 `hdmi_rst_n` 1 ms 并重初始化 MS7210 |
+| `KEY3` (`U6`) | 系统低有效复位（`sys_rst_n`） |
+| `KEY4` (`T7`) | 开关重叠区 RGB 色彩均衡（`COLOR`，不改写 OV5640 白平衡寄存器） |
+| `KEY5` (`W9`) | 开关 DP 最佳拼接缝（`DP`） |
+| `KEY6` (`Y8`) | 开关 OSD 状态栏叠加（`OSD`） |
+| `KEY7` (`Y7`) | 短按切换平行双目预设并恢复出厂白平衡；长按 `~0.5 s` 触发片上自标定（`CAL RUN / OK / FAIL`）与一次触发灰世界 AWB；标定中再按取消 |
 
-**当前发布状态**　25 项 Python 验收通过。已有指定纹理场景的 RTL 收敛记录。原生 ModelSim 全套冷启动和 PDS 双角签核仍待完成；历史位流尚未包含本次手动白平衡和自标定。当前版本没有可烧录确认单。
+## 当前发布状态（2026-12-11）
 
-- [本轮验收报告和空目录重建命令](docs/online-calib/验收报告.md) · [PDF](docs/online-calib/验收报告.pdf) · [机器可读状态](docs/online-calib/release-status.json)
-- [实板操作手册](docs/实板联调与验收测试手册.md) · [上位机采集、标定与导出](scripts/README.md)
-- [PDS 工程](pds_prj/mes50hp_stitch.pds) · [官方冷重建入口](scripts/verify_and_rebuild_video_base.ps1) · [149 锁脚审计](pds_prj/reports/board_pin_audit.csv)
-- [模块接口](docs/接口契约与命名字典.md) · [架构图](docs/工程架构图.html) · [历史报告](docs/验证报告.md)
+- **全套自动化签收通过**（证据批次 `20261211-084748-447dc3fa31`）：ModelSim **11/11 PASS**（`0 Errors, 0 Warnings`）、Python **25/25 PASS**、官方 PDS `2022.2-SP6.7.1` 8 角 STA **`All Constraints Met.`**（`Slow_Setup +0.221 ns`, `clk_vout +4.343 ns`, `HDMI +5.493 / +9.441 ns`, `LUT 21,480`, `DRM 66.5`）。
+- **SRAM 烧录已通过**（`done bit = 1`，SHA-256 `88c1374d7f4685dd5961cffb70c23c0ed081b90efb741016868fce54c489bcc3`）；SPI Flash 固化与实机全场景拍照归档待用户终验后执行。
 
-## 三人并行分工速查（模块目录）
+## 核心文档与入口
 
-| 成员 | 拥有目录 | 负责模块 |
+- [在线标定验收报告](docs/online-calib/验收报告.md) · [验证报告](docs/验证报告.md) · [视频底板联调结果](docs/video_base_validation_results.md)
+- [实板联调与验收手册](docs/实板联调与验收测试手册.md) · [视频底板复测与采集](docs/video_base_verification.md) · [上位机脚本说明](scripts/README.md)
+- [系统实现与交付指南](docs/实现与交付指南.md) · [接口契约与命名字典](docs/接口契约与命名字典.md) · [架构图](docs/工程架构图.html)
+- [PDS 工程](pds_prj/mes50hp_stitch.pds) · [官方冷重建与签收](scripts/verify_and_rebuild_video_base.ps1) · [149 锁脚审计](pds_prj/reports/board_pin_audit.csv) · [标定图集](docs/calibration_chart/)
+
+## 模块目录速查
+
+| 分工 | 目录 | 核心模块 |
 |---|---|---|
-| **成员 A（采集、帧存与上传）** | `rtl/clk_rst/`、`rtl/capture/`、`rtl/ddr3_hub/`、`rtl/net/`、`pds_prj/` | `sys_clk_rst`、`sccb_dual_master`、`dvp_rx_channel`、`cam_sync_mon`、`ddr3_frame_hub`、`eth_udp_tx` |
-| **成员 B（标定与映射）** | `rtl/stitch/`、`scripts/` | `auto_calib_engine`、`auto_calib_geometry`、`calib_param_reg`、`warp_coord_gen`、`strip_cache_4b`、`bilinear_interp`、Python 标定/定点/上位机脚本 |
-| **成员 C（融合与显示）** | `rtl/blend/`、`rtl/display/` | `vout_timing_gen`、`color_equalizer`、`dp_seam_finder`、`alpha_blender`、`osd_overlay`、`hdmi_tx_packer`、`board_hmi_ctrl` |
+| **采集与帧存** | `rtl/clk_rst/`、`rtl/capture/`、`rtl/ddr3_hub/`、`rtl/net/`、`pds_prj/` | `sys_clk_rst`、`sccb_dual_master`、`dvp_rx_channel`、`cam_sync_mon`、`ddr3_frame_hub`、`eth_udp_tx` |
+| **标定与映射** | `rtl/stitch/`、`scripts/` | `auto_calib_engine`（`160×60` Census + `4-px` 梯度）、`auto_calib_geometry`、`calib_param_reg`、`warp_coord_gen`、`strip_cache_4b`、`bilinear_interp` |
+| **融合与显示** | `rtl/blend/`、`rtl/display/` | `color_equalizer`、`dp_seam_finder`、`alpha_blender`（含 `BLEND 3` 双频段）、`vout_timing_gen`、`osd_overlay`、`hdmi_tx_packer`、`board_hmi_ctrl` |
 
-## 运行回归
+## 常用验证与烧录命令
 
-在工程根目录运行 `sim/run_all_tests.ps1 -NoCache` 以执行 11 个 ModelSim 测试台。完整发布使用 `scripts/verify_and_rebuild_video_base.ps1 -FullHdl`，核对本次确认单后执行 `scripts/flash_board.ps1 -Mode sram -DryRun`。复现环境、通过标准和本版实测结果见上方验收报告。
+```powershell
+# 1. ModelSim 11 测试台回归
+powershell -ExecutionPolicy Bypass -File sim\run_all_tests.ps1 -NoCache
+
+# 2. 官方全套冷重建 + 时序/CDC/IO 签收 + 生成烧录确认单
+powershell -ExecutionPolicy Bypass -File scripts\verify_and_rebuild_video_base.ps1
+
+# 3. 按确认单烧录 SRAM（先 DryRun，确认后加 -Yes）
+powershell -ExecutionPolicy Bypass -File scripts\flash_board.ps1 -Mode sram -Confirmation <run_dir>\flash_confirmation.json -DryRun
+```

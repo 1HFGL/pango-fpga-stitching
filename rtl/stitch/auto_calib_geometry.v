@@ -49,7 +49,7 @@ module auto_calib_geometry #(
     localparam integer MAX_SWEEP_SLOPE = (18*61440)/CAM_W;
     localparam integer SLOPE_LIMIT = MAX_SWEEP_SLOPE < 1638 ? MAX_SWEEP_SLOPE : 1638;
     wire [15:0] abs_slope = tilt_q16[15] ? -tilt_q16 : tilt_q16;
-    assign safe = dx_q4 >= 0 && dx_q4 <= 13'sd1280 &&
+    assign safe = dx_q4 >= 0 && dx_q4 <= 13'sd1536 &&
                   dy_q4 >= -11'sd96 && dy_q4 <= 11'sd96 &&
                   abs_slope <= SLOPE_LIMIT && enough_overlap &&
                   V_BASE <= MAX_FIRST && excursion <= ROW_EXCURSION_LIMIT;

@@ -4,14 +4,14 @@
 `timescale 1ns/1ps
 module tb_auto_calib;
     reg clk=0, rst_n=0, start=0, stop_key=0, sof=0, preset_toggle=0, uart=1;
-    reg raw_valid=0, sample_valid=0, omit_right=0, periodic_scene=0, omit_anchor=0;
+    reg raw_valid=0, sample_valid=0, omit_right=0, periodic_scene=0, omit_anchor=0, omit_above=0;
     reg collision_offer=0;
     reg [9:0] raw_x=0,raw_y=0;
     reg [15:0] raw_l=0, raw_r=0;
     reg [10:0] sample_x=0;
     reg [9:0] sample_y=0;
     reg [23:0] sample_l=0,sample_r=0;
-    wire busy,trial,commit,preempt,safe;
+    wire busy,trial,commit,preempt,safe,wb_trig;
     wire [1:0] status;
     wire signed [12:0] dx_q4;
     wire signed [10:0] dy_q4;
@@ -23,7 +23,8 @@ module tb_auto_calib;
         .geometry_ok(safe),.raw_l_valid(raw_valid),.raw_l_x(raw_x),.raw_l_y(raw_y),.raw_l_rgb(raw_l),
         .raw_r_valid(raw_valid && !(omit_right && raw_y==17 && raw_x==111)),.raw_r_x(raw_x),.raw_r_y(raw_y),.raw_r_rgb(raw_r),
         .pix_valid(sample_valid),.pix_x(sample_x),.pix_y(sample_y),.pix_l_rgb(sample_l),.pix_r_rgb(sample_r),
-        .busy(busy),.trial(trial),.commit(commit),.raw_capture(),.status(status),.dx_q4(dx_q4),.dy_q4(dy_q4),.tilt_q16(tilt_q16));
+        .busy(busy),.trial(trial),.commit(commit),.raw_capture(),.wb_trigger(wb_trig),
+        .status(status),.dx_q4(dx_q4),.dy_q4(dy_q4),.tilt_q16(tilt_q16));
     auto_calib_geometry geometry(.dx_q4(dx_q4),.dy_q4(dy_q4),.tilt_q16(tilt_q16),.safe(safe),.words(words));
     calib_param_reg #(.CLK_FREQ(1152000),.FLAT_PRESET(1)) bank(.clk_ctrl(clk),.rst_ctrl_n(rst_n),
         .clk_vout(clk),.rst_vout_n(rst_n),.uart_rx(uart),.scan_frame_sof(sof),.preset_toggle(preset_toggle),
@@ -164,11 +165,16 @@ module tb_auto_calib;
     endtask
 
     integer total_diff,n_sample;
+    integer wb_pulses=0, gy_nonzero=0;
+    always @(negedge clk) begin
+        if(wb_trig) wb_pulses=wb_pulses+1;
+        if(dut.metric.a_valid && (dut.metric.gl_y!=0 || dut.metric.gr_y!=0)) gy_nonzero=gy_nonzero+1;
+    end
     // The signed matrices drive bilinear sampling of the two camera images.
-    // Compare actual brightness as well as the engine's gradient score.
+    // Feed both row y-4 (x[2:0]=4..7 for 4-px box gy) and row y (x[2:0]=0..7 for 4-px box gx+gy).
     task feed_score;
         input dark;
-        integer a0,a2,a3,a4,a5,b0,b2,b3,b4,b5,x,y,col,step,ul,vl,ur,vr,pl,pr;
+        integer a0,a2,a3,a4,a5,b0,b2,b3,b4,b5,x,y,row_y,col,step,ul,vl,ur,vr,pl,pr;
         reg [559:0] m;
         begin
             m=trial ? words : live;
@@ -177,17 +183,32 @@ module tb_auto_calib;
             b0=$signed(m[252+:28]); b2=$signed(m[308+:28]); b3=$signed(m[336+:28]);
             b4=$signed(m[364+:28]); b5=$signed(m[392+:28]);
             total_diff=0; n_sample=0;
-            for(y=48;y<=431;y=y+8) for(col=384;col<=639;col=col+8) for(step=0;step<2;step=step+1) begin
-                x=col+step;
-                ul=(a0*x+a2)>>>12; vl=(a3*x+a4*y+a5)>>>12;
-                ur=(b0*x+b2)>>>12; vr=(b3*x+b4*y+b5)>>>12;
-                @(negedge clk);
-                sample_valid=!(omit_anchor && x==385 && y==48) && ul>=0 && ur>=0 && vl>=0 && vr>=0 && ul<639*16 && ur<639*16 && vl<479*16 && vr<479*16;
-                sample_x=x; sample_y=y;
-                if(sample_valid) begin
-                    pl=dark ? 0 : sample_image(0,ul,vl); pr=dark ? 0 : sample_image(1,ur,vr);
-                    sample_l={3{pl[7:0]}}; sample_r={3{pr[7:0]}};
-                    total_diff=total_diff+magnitude(pl-pr); n_sample=n_sample+1;
+            for(y=48;y<=431;y=y+8) begin
+                row_y=y-4;
+                for(col=384;col<=639;col=col+8) for(step=3;step<7;step=step+1) begin
+                    x=col+step;
+                    ul=(a0*x+a2)>>>12; vl=(a3*x+a4*row_y+a5)>>>12;
+                    ur=(b0*x+b2)>>>12; vr=(b3*x+b4*row_y+b5)>>>12;
+                    @(negedge clk);
+                    sample_valid=!(omit_above && x==390 && row_y==44) && ul>=0 && ur>=0 && vl>=0 && vr>=0 && ul<639*16 && ur<639*16 && vl<479*16 && vr<479*16;
+                    sample_x=x; sample_y=row_y;
+                    if(sample_valid) begin
+                        pl=dark ? 0 : sample_image(0,ul,vl); pr=dark ? 0 : sample_image(1,ur,vr);
+                        sample_l={3{pl[7:0]}}; sample_r={3{pr[7:0]}};
+                    end
+                end
+                for(col=384;col<=639;col=col+8) for(step=0;step<7;step=step+1) begin
+                    x=col+step;
+                    ul=(a0*x+a2)>>>12; vl=(a3*x+a4*y+a5)>>>12;
+                    ur=(b0*x+b2)>>>12; vr=(b3*x+b4*y+b5)>>>12;
+                    @(negedge clk);
+                    sample_valid=!(omit_anchor && x==390 && y==48) && ul>=0 && ur>=0 && vl>=0 && vr>=0 && ul<639*16 && ur<639*16 && vl<479*16 && vr<479*16;
+                    sample_x=x; sample_y=y;
+                    if(sample_valid) begin
+                        pl=dark ? 0 : sample_image(0,ul,vl); pr=dark ? 0 : sample_image(1,ur,vr);
+                        sample_l={3{pl[7:0]}}; sample_r={3{pr[7:0]}};
+                        total_diff=total_diff+magnitude(pl-pr); n_sample=n_sample+1;
+                    end
                 end
             end
             @(negedge clk); sample_valid=0;
@@ -251,8 +272,8 @@ module tb_auto_calib;
         fork feed_raw(0); feed_score(0); join
         first_diff=total_diff/n_sample;
         frame_edge; frames=0;
-        while(!trial && busy && frames<5) begin
-            repeat(305000) @(negedge clk);
+        while(!trial && busy && frames<10) begin
+            repeat(820000) @(negedge clk);
             feed_score(0); frame_edge; frames=frames+1;
         end
         if(!trial) fail("coarse search did not hand off a candidate");
@@ -264,7 +285,7 @@ module tb_auto_calib;
             repeat(3) @(negedge clk);
             feed_score(0); frame_edge; frames=frames+1;
         end
-        if(busy || status!==2 || commits!=1 || live===original) fail("no atomic successful commit");
+        if(busy || status!==2 || commits!=1 || live===original || wb_pulses!=1 || gy_nonzero<1000) fail("no atomic successful commit");
         accepted=live;
         if(ov_r<ov_l || ov_r-ov_l+1>256 || ov_l==420 || ov_r==600) fail("seam interval not recomputed");
         if(magnitude(dx_q4-528)>4 || magnitude(dy_q4-40)>4) fail("central alignment exceeds one pixel");
@@ -275,41 +296,186 @@ module tb_auto_calib;
         end
         feed_score(0); final_diff=total_diff/n_sample;
         if(final_diff*3>=first_diff*2) fail("mean absolute brightness difference did not decrease by one third");
-        $display("AUTO committed frames=%0d dx4=%0d dy4=%0d tilt_q16=%0d seam=%0d..%0d DIFF=%0d->%0d",frames,dx_q4,dy_q4,tilt_q16,ov_l,ov_r,first_diff,final_diff);
+        $display("AUTO committed frames=%0d dx4=%0d dy4=%0d tilt_q16=%0d seam=%0d..%0d DIFF=%0d->%0d gy_samples=%0d",frames,dx_q4,dy_q4,tilt_q16,ov_l,ov_r,first_diff,final_diff,gy_nonzero);
+        // Re-running calibration when already aligned should keep live untouched and report CAL OK (status=2).
+        begin_run;
+        fork feed_raw(0); feed_score(0); join
+        frame_edge; frames=0;
+        while(!trial && busy && frames<10) begin repeat(820000) @(negedge clk); feed_score(0); frame_edge; frames=frames+1; end
+        frames=0;
+        while(busy && frames<48) begin repeat(3) @(negedge clk); feed_score(0); frame_edge; frames=frames+1; end
+        if(busy || status!==2 || commits!=1 || live!==accepted || wb_pulses!=2) fail("already-aligned keep-OK check");
+        $display("AUTO already-aligned keep-OK verified (commits=1 status=2 wb_pulses=2)");
+        // Strong exposure/gain mismatch (right = 1.45*left + 20) + fresh misaligned start: Census + 2D gradient still converges.
+        for(y=0;y<480;y=y+1) for(x=0;x<640;x=x+1) begin
+            k=(texture((x+132)*256,(y+10)*256-((x-254)*8)/3)*29)/20+20;
+            right_image[y*640+x]=k>250 ? 8'd250 : k[7:0];
+        end
+        for(k=0;k<20;k=k+1) command(uart_address(k),initial_word(k),0);
+        command(255,0,0); repeat(16) @(negedge clk); frame_edge;
+        begin_run;
+        fork feed_raw(0); feed_score(0); join
+        frame_edge; frames=0;
+        while(!trial && busy && frames<10) begin repeat(820000) @(negedge clk); feed_score(0); frame_edge; frames=frames+1; end
+        if(!trial) fail("Census coarse search failed under 1.45x exposure mismatch");
+        frames=0;
+        while(busy && frames<48) begin repeat(3) @(negedge clk); feed_score(0); frame_edge; frames=frames+1; end
+        if(busy || status!==2 || commits!=2 || magnitude(dx_q4-528)>4 || magnitude(dy_q4-40)>4)
+            fail("Census + 2D gradient failed under 1.45x gain mismatch");
+        $display("AUTO Census+2D converged under 1.45x exposure mismatch dx4=%0d dy4=%0d tilt=%0d",dx_q4,dy_q4,tilt_q16);
+        // Close-range bounded 12x8 chessboard (32-px squares, left margin at x_R=24) at dx=224 (dx4=896), dy=8 (dy4=32).
+        for(y=0;y<480;y=y+1) for(x=0;x<640;x=x+1) begin
+            if(x>=248 && x<632 && y>=112 && y<368)
+                left_image[y*640+x] = (((x-248)/32 + (y-112)/32) & 1) ? 8'd220 : 8'd24;
+            else
+                left_image[y*640+x] = 8'd220;
+            if(x>=24 && x<408 && y>=104 && y<360)
+                right_image[y*640+x] = (((x-24)/32 + (y-104)/32) & 1) ? 8'd212 : 8'd30;
+            else
+                right_image[y*640+x] = 8'd212;
+        end
+        for(k=0;k<20;k=k+1) command(uart_address(k),initial_word(k),0);
+        command(255,0,0); repeat(16) @(negedge clk); frame_edge;
+        begin_run;
+        fork feed_raw(0); feed_score(0); join
+        frame_edge; frames=0;
+        while(!trial && busy && frames<10) begin repeat(820000) @(negedge clk); feed_score(0); frame_edge; frames=frames+1; end
+        if(!trial) fail("close-range bounded chessboard coarse search rejected");
+        frames=0;
+        while(busy && frames<48) begin repeat(3) @(negedge clk); feed_score(0); frame_edge; frames=frames+1; end
+        if(busy || status!==2 || commits!=3 || magnitude(dx_q4-896)>4 || magnitude(dy_q4-32)>4)
+            fail("close-range bounded chessboard slipped or failed");
+        $display("AUTO close-range 12x8 chessboard exact lock dx4=%0d dy4=%0d (zero period slip)",dx_q4,dy_q4);
+        // Far-range bounded 12x8 chessboard (20-px squares = 40-px period) at small disparity dx=72 (dx4=288), dy=-8 (dy4=-32).
+        for(y=0;y<480;y=y+1) for(x=0;x<640;x=x+1) begin
+            if(x>=240 && x<480 && y>=160 && y<320)
+                left_image[y*640+x] = (((x-240)/20 + (y-160)/20) & 1) ? 8'd220 : 8'd24;
+            else
+                left_image[y*640+x] = 8'd220;
+            if(x>=168 && x<408 && y>=168 && y<328)
+                right_image[y*640+x] = (((x-168)/20 + (y-168)/20) & 1) ? 8'd212 : 8'd30;
+            else
+                right_image[y*640+x] = 8'd212;
+        end
+        for(k=0;k<20;k=k+1) command(uart_address(k),initial_word(k),0);
+        command(255,0,0); repeat(16) @(negedge clk); frame_edge;
+        begin_run;
+        fork feed_raw(0); feed_score(0); join
+        frame_edge; frames=0;
+        while(!trial && busy && frames<10) begin repeat(820000) @(negedge clk); feed_score(0); frame_edge; frames=frames+1; end
+        if(!trial) fail("far-range bounded chessboard coarse search rejected");
+        frames=0;
+        while(busy && frames<48) begin repeat(3) @(negedge clk); feed_score(0); frame_edge; frames=frames+1; end
+        if(busy || status!==2 || commits!=4 || magnitude(dx_q4-288)>4 || magnitude(dy_q4+32)>4)
+            fail("far-range bounded chessboard slipped or failed");
+        $display("AUTO far-range 12x8 chessboard exact lock dx4=%0d dy4=%0d (zero period slip)",dx_q4,dy_q4);
+        // Mid-range tilted 12x8 chessboard with half-tile phase dx=204 (204%8==4, dx4=816),
+        // bottom thumbnail bar (y=440..464, outside old y<432 crop!) and 10-px pitch shear.
+        for(y=0;y<480;y=y+1) for(x=0;x<640;x=x+1) begin
+            if(x>=100 && y>=20 && y<420)
+                left_image[y*640+x] = (((x-100)/50 + (y-20)/50) & 1) ? 8'd220 : 8'd24;
+            else if(y>=440 && y<464 && ((x>=240 && x<320) || (x>=370 && x<410) || (x>=460 && x<580)))
+                left_image[y*640+x] = (x>=370 && x<410) ? 8'd120 : 8'd55;
+            else
+                left_image[y*640+x] = 8'd220;
+            k = x + 204 + ((y - 240) * 5) / 240;
+            if(k>=100 && k<700 && y>=28 && y<428)
+                right_image[y*640+x] = (((k-100)/50 + (y-28)/50) & 1) ? 8'd212 : 8'd30;
+            else if(y>=448 && y<472 && ((k>=240 && k<320) || (k>=370 && k<410) || (k>=460 && k<580)))
+                right_image[y*640+x] = (k>=370 && k<410) ? 8'd115 : 8'd52;
+            else
+                right_image[y*640+x] = 8'd212;
+        end
+        for(k=0;k<20;k=k+1) command(uart_address(k),initial_word(k),0);
+        command(255,0,0); repeat(16) @(negedge clk); frame_edge;
+        begin_run;
+        fork feed_raw(0); feed_score(0); join
+        frame_edge; frames=0;
+        while(!trial && busy && frames<10) begin repeat(820000) @(negedge clk); feed_score(0); frame_edge; frames=frames+1; end
+        if(!trial) fail("mid-range tilted chessboard coarse search rejected");
+        frames=0;
+        while(busy && frames<48) begin repeat(3) @(negedge clk); feed_score(0); frame_edge; frames=frames+1; end
+        if(busy || status!==2 || commits!=5 || magnitude(dx_q4-816)>16 || magnitude(dy_q4+32)>8)
+            fail("mid-range tilted chessboard slipped or failed");
+        $display("AUTO mid-range tilted half-tile chessboard locked dx4=%0d dy4=%0d (no period slip, tilt accepted)",dx_q4,dy_q4);
+        // Very-near marked 12x8 chessboard at dx=360 (dx4=1440 > old 1280 cap!), dy=0.
+        for(y=0;y<480;y=y+1) for(x=0;x<640;x=x+1) begin
+            left_image[y*640+x] = 8'd220;
+            if(x>=120 && y>=0 && y<480) begin
+                if(((x-120)/64)==5 && (y/64)==3) left_image[y*640+x] = 8'd24;
+                else if(((x-120)/64)==6 && (y/64)==3) left_image[y*640+x] = 8'd24;
+                else if(((x-120)/64)==5 && (y/64)==4) left_image[y*640+x] = 8'd220;
+                else if(((x-120)/64)==7 && (y/64)==4) left_image[y*640+x] = 8'd120;
+                else left_image[y*640+x] = (((x-120)/64 + y/64) & 1) ? 8'd220 : 8'd24;
+            end
+            k = x + 360;
+            right_image[y*640+x] = 8'd212;
+            if(k>=120 && k<888 && y>=0 && y<480) begin
+                if(((k-120)/64)==5 && (y/64)==3) right_image[y*640+x] = 8'd30;
+                else if(((k-120)/64)==6 && (y/64)==3) right_image[y*640+x] = 8'd30;
+                else if(((k-120)/64)==5 && (y/64)==4) right_image[y*640+x] = 8'd212;
+                else if(((k-120)/64)==7 && (y/64)==4) right_image[y*640+x] = 8'd118;
+                else right_image[y*640+x] = (((k-120)/64 + y/64) & 1) ? 8'd212 : 8'd30;
+            end
+        end
+        for(k=0;k<20;k=k+1) command(uart_address(k),initial_word(k),0);
+        command(255,0,0); repeat(16) @(negedge clk); frame_edge;
+        begin_run;
+        fork feed_raw(0); feed_score(0); join
+        frame_edge; frames=0;
+        while(!trial && busy && frames<10) begin repeat(820000) @(negedge clk); feed_score(0); frame_edge; frames=frames+1; end
+        if(!trial) fail("very-near dx=360 marked chessboard coarse search rejected");
+        frames=0;
+        while(busy && frames<48) begin repeat(3) @(negedge clk); feed_score(0); frame_edge; frames=frames+1; end
+        if(busy || status!==2 || commits!=6 || magnitude(dx_q4-1440)>4 || magnitude(dy_q4)>4)
+            fail("very-near dx=360 marked chessboard slipped or failed");
+        $display("AUTO very-near dx=360 marked chessboard exact lock dx4=%0d dy4=%0d",dx_q4,dy_q4);
+        // Restore standard rig image and accepted matrix for negative-path refusal tests.
+        for(y=0;y<480;y=y+1) for(x=0;x<640;x=x+1) begin
+            left_image[y*640+x]=texture(x*256,y*256);
+            right_image[y*640+x]=texture((x+132)*256,(y+10)*256-((x-254)*8)/3)+12;
+        end
+        accepted=live;
         begin_run;
         fork feed_raw(1); feed_score(1); join
         frame_edge; frames=0;
-        while(busy && frames<5) begin repeat(305000) @(negedge clk); frame_edge; frames=frames+1; end
-        if(status!==3 || live!==accepted || commits!=1) fail("black frame was accepted or changed live");
+        while(busy && frames<10) begin repeat(820000) @(negedge clk); frame_edge; frames=frames+1; end
+        if(status!==3 || live!==accepted || commits!=6 || wb_pulses!=7) fail("black frame was accepted or changed live");
         $display("AUTO rejected dark scene; retained all 20 words; maximum bilinear footprint=%0d rows",max_span);
         begin_run; omit_right=1;
         feed_raw(0); omit_right=0; frame_edge;
-        if(busy || status!==3 || live!==accepted || commits!=1) fail("missing right raw pixel was accepted");
+        if(busy || status!==3 || live!==accepted || commits!=6) fail("missing right raw pixel was accepted");
         $display("AUTO rejected missing right pixel (111,17)");
         begin_run; periodic_scene=1; feed_raw(0); periodic_scene=0; frame_edge;
-        repeat(620000) @(negedge clk); frame_edge;
-        if(busy || status!==3 || live!==accepted || commits!=1) fail("ambiguous periodic stripes committed");
+        repeat(4200000) @(negedge clk); frame_edge;
+        if(busy || status!==3 || live!==accepted || commits!=6) fail("ambiguous periodic stripes committed");
         $display("AUTO rejected periodic 64-pixel stripes");
         begin_run; feed_raw(0); frame_edge;
-        repeat(620000) @(negedge clk); frame_edge;
+        repeat(4200000) @(negedge clk); frame_edge;
         omit_anchor=1; feed_score(0); omit_anchor=0; frame_edge;
-        if(busy || status!==3 || live!==accepted || commits!=1) fail("one missing baseline anchor was accepted");
+        if(busy || status!==3 || live!==accepted || commits!=6) fail("one missing baseline anchor was accepted");
         $display("AUTO rejected 1535/1536 baseline anchors");
+        // P2-2: missing one above-row pixel (has_y==0) must also trip bad_order and reject calibration.
+        begin_run; feed_raw(0); frame_edge;
+        repeat(4200000) @(negedge clk); frame_edge;
+        omit_above=1; feed_score(0); omit_above=0; frame_edge;
+        if(busy || status!==3 || live!==accepted || commits!=6) fail("missing vertical-gradient above-row sample was accepted");
+        $display("AUTO rejected missing gy above-row sample");
         begin_run; stop_key=1; @(negedge clk); stop_key=0; frame_edge;
-        if(busy || live!==accepted || commits!=1) fail("cancel corrupted calibration");
+        if(busy || live!==accepted || commits!=6) fail("cancel corrupted calibration");
         begin_run;
         for(k=0;k<20;k=k+1) command(uart_address(k),initial_word(k),0);
         command(255,0,0); repeat(16) @(negedge clk);
         if(live!==accepted) fail("UART changed live before SOF");
         collision_offer=1; frame_edge; collision_offer=0;
-        if(busy || live!==original || commits!=1) fail("UART preemption mixed the two banks");
+        if(busy || live!==original || commits!=6) fail("UART preemption mixed the two banks");
         begin_run; prior=live; preset_toggle=~preset_toggle; repeat(8) @(negedge clk);
         if(live!==prior) fail("preset wrote before SOF");
         collision_offer=1; frame_edge; collision_offer=0;
         for(k=0;k<20;k=k+1) if(live[28*k+:28]!==preset_one(k)) fail("preset/auto SOF collision mixed banks");
-        if(busy || live===prior || commits!=1) fail("preset did not preempt auto search");
-        $display("tb_auto_calib PASS texture, radiometric offset, tilt, dark refusal, cancel, UART and KEY7");
+        if(busy || live===prior || commits!=6) fail("preset did not preempt auto search");
+        $display("tb_auto_calib PASS 160x60+4px, gain-mismatch, near/mid-tilt/far/360px, keep-OK, dark/periodic refusal, cancel, UART and KEY7");
         $finish;
     end
-    initial begin #130000000; fail("watchdog timeout"); end
+    initial begin #900000000; fail("watchdog timeout"); end
 endmodule

@@ -1,16 +1,14 @@
-# 视频底板 ABC 联调结果
+# 视频底板联调与签收结果
 
-基线为 `board/mes50hp@3671a51`（`v0.2.0-video-base`），受测源码提交为 `d9833c05`。目标硬件为 MES50HP V1.0 核心板和 MES-HDMI-BASE V1.1 视频底板。该基线的 HDMI 像素时钟引脚为 F17，视频板顶层没有 RGMII。
+目标硬件：MES50HP V1.0 核心板 + MES-HDMI-BASE V1.1 视频底板（`hdmi_pclk = F17`，无 RGMII）。最新官方签收批次：`20261211-084748-447dc3fa31`。
 
-| 项目 | 已完成的验证 | 待完成 |
+| 检查项 | 当前状态 | 关键指标 / 备注 |
 |---|---|---|
-| A 双目同步 | 46 个定向用例通过。覆盖首帧消隐期错位、单侧停帧、两路先后恢复、丢帧告警锁存和统计窗边界。整机 RTL 台完成 13 帧、57 次配对提交和 22 次显示更新。 | 板级用例 12、13 及 1024×480 生产尺寸压力台有原生编译记录，尚无功能仿真 PASS。原有 13/15 个板级用例有终止 PASS。 |
-| B 标定与 UART | 三参数定点联合拟合、空间分布门禁和 32 行缓存约束。449 个合成真值点上，最大 / RMS 行误差从 0.78211 / 0.22565 px 降至 0.29678 / 0.10441 px。六个合成场景耗时 216–283 ms；需要 34 行缓存的 +10° 场景被正确拦截；其中另一组 +10° 的 RMS 增加 0.00138 px。491,520 点 UART 参数映射通过 RTL 逐点比较。 | 用真实双摄验证光学标定、现场改角后的恢复时间和实际串口链路。 |
-| C 上位机 | 1080p 左右黑边样本的 35 个棋盘角点几何反算偏差为 0，含重采样的最大残差为 0.01929 px。动态缝最坏行定位和验收导出通过回归。OpenCV 4.13.0.92 下整套桌面回归连续 3/3 通过，每次经本机 UDP 收到 18 个完整帧。 | 真采集卡的协商参数、有效 FPS 和真板接缝、色彩及延迟。 |
-| PDS 原生综合 | Windows 桌面 PDS 2022.2-SP6.4 build 146967，`Logos / PGL50H / -6 / FBG484`，顶层 `mes50hp_board_top`。Compile 37 秒，ADS Synthesize 102 秒。生成非空 `.snr`、`_syn.adf` 和 `_syn.vm`。综合资源为 17,221 / 42,800 LUT（40.24%）。 | 本次尚无 PnR、双角 STA、新位流或真板数据。正式重建要求 PDS 2021.4-SP1.2。 |
+| ModelSim 11 测试台回归 | **已通过** | 11/11 PASS（`0 Errors, 0 Warnings`），覆盖近/中/远/微倾/`dx=360`/双频段融合/直接 7 寄存器 AWB |
+| Python 自动化核验 | **已通过** | 25/25 PASS（含 `dx4=1536` 全光栅 0-miss 与 6 块缩略图 DRM 审计） |
+| 官方 PDS `2022.2-SP6.7.1` 8 角 STA | **已通过** | `All Constraints Met.`（`gplace_seed=19`），`Slow_Setup +0.221 ns`，`clk_vout +4.343 ns`（`62.57 MHz`） |
+| 高速 I/O 与 CDC 审计 | **已通过** | `HDMI +5.493 / +9.441 ns`，`DVP_l +2.745 / +0.838 ns`，`DVP_r +3.021 / +0.283 ns`，`wb_gains 1,162 ps` |
+| JTAG SRAM 烧录 | **已通过** | `FLASH PASS`（`29.85 s`, `done bit = 1`），SHA-256 `88c1374d...489bcc3` |
+| 实板全场景终验与 SPI Flash 固化 | **待完成** | 待完成新版 `160×60` + `4-px` 梯度自然实景与微倾上板验收后固化 |
 
-原生综合的工程输入 SHA-256 为 `9a1ae61460b3c3f07dc93d7c850948f9770fea91ee54f52fa32781e7e068e41b`，综合数据库 `_syn.adf` 的 SHA-256 为 `b2fac57730dac4fb61e344619bc1a8a72a61a9ad7d64e14d9e9c05c17cac7f89`。原生桌面运行保留了原工程备份，按新版格式重写 `.pds` 并增加 8 个编译和综合产物引用。RTL、IP、约束及参数头文件逐字节匹配原工作树。原生日志和网表保存在项目团队交接包。
-
-**位流门禁仍为 `bitstream_stale=true (needs PDS 2021.4-SP1.2 rebuild)`。** 仓库保留的 `.sbit` 属于 `3671a51` 基线；2022 版综合完成只证明当前项目可综合。正式重建须核对输出目录中的 `flash_confirmation.json`、两角 STA 结果和位流 SHA-256。
-
-Windows 复测入口为 [`scripts/verify_and_rebuild_video_base.ps1`](../scripts/verify_and_rebuild_video_base.ps1)。上位机、光学门禁、缓存约束及现场取证步骤见[视频底板复测手册](video_base_verification.md)。
+复测入口：[`scripts/verify_and_rebuild_video_base.ps1`](../scripts/verify_and_rebuild_video_base.ps1)；现场取证步骤见[视频底板复测与采集](video_base_verification.md)。

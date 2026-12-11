@@ -67,6 +67,7 @@ module top_dual_stitch #(
     output wire        eth_tx_ctl,
     output wire [3:0]  eth_txd,
     input wire hdmi_configured,
+    output wire hdmi_reinit_pulse,
     input wire phy_pll_reset,phy_ioclk_gate,
     output wire shared_ioclk,shared_locked,
     input wire clk_ddr_ui_in,ddr_calibrated,
@@ -285,6 +286,10 @@ module top_dual_stitch #(
         .cam_pwdn_sync  (cam_pwdn)
     );
 
+    wire        auto_wb_trigger;
+    wire        wb_req_toggle;
+    wire [11:0] wb_r_gain;
+    wire [10:0] wb_b_gain;
     sccb_dual_master u_sccb_dual (
         .clk_ctrl       (clk_ctrl),
         .rst_ctrl_n     (rst_ctrl_n),
@@ -293,6 +298,9 @@ module top_dual_stitch #(
         .cam_l_sda      (cam_l_sda),
         .cam_r_scl      (cam_r_scl),
         .cam_r_sda      (cam_r_sda),
+        .wb_req_toggle  (wb_req_toggle),
+        .wb_r_gain      (wb_r_gain),
+        .wb_b_gain      (wb_b_gain),
         .cam_init_done  (cam_init_done)
     );
 
@@ -460,6 +468,7 @@ module top_dual_stitch #(
         .pix_valid(warp_in_pano && warp_valid_l && warp_valid_r),
         .pix_x(warp_pano_x), .pix_y(warp_pano_y), .pix_l_rgb(warp_l_rgb), .pix_r_rgb(warp_r_rgb),
         .busy(auto_busy), .trial(auto_trial), .commit(auto_commit), .raw_capture(auto_raw_capture),
+        .wb_trigger(auto_wb_trigger),
         .status(auto_status), .dx_q4(auto_dx), .dy_q4(auto_dy), .tilt_q16(auto_tilt)
     );
     auto_calib_geometry #(.CAM_W(CAM_W),.PANO_W(PANO_W),.CAM_H(CAM_H)) u_auto_geometry (
@@ -750,7 +759,12 @@ module top_dual_stitch #(
         .eq_valid_l     (eq_valid_l),
         .eq_valid_r     (eq_valid_r),
         .eq_in_ov       (eq_in_ov),
-        .stat_luma_diff (stat_luma_diff)
+        .stat_luma_diff (stat_luma_diff),
+        .wb_cal_trigger (auto_wb_trigger),
+        .wb_reset_toggle(FLAT_PRESET != 0 ? en_eth_tx_vout : 1'b0),
+        .wb_req_toggle  (wb_req_toggle),
+        .wb_r_gain      (wb_r_gain),
+        .wb_b_gain      (wb_b_gain)
     );
 
     dp_seam_finder #(
@@ -897,6 +911,7 @@ module top_dual_stitch #(
         .en_osd_vout          (en_osd_vout),
         .en_eth_tx_vout       (en_eth_tx_vout),
         .clr_err_pulse_ctrl   (clr_err_pulse_ctrl),
+        .hdmi_reinit_pulse_ctrl(hdmi_reinit_pulse),
         .led                  (led),
         .seg_sel              (seg_sel),
         .seg_data             (seg_data)

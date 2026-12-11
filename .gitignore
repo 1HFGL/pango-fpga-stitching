@@ -3,8 +3,10 @@
 /OV5640资料.rar
 /0.5mm双槽BTB 4.5H 公母座产品图(1).pdf
 
-# Local rebuild evidence and simulator scratch.
+# Local rebuild evidence, JTAG flash logs and simulator scratch.
 /pds_prj/reports/video_base_runs/
+/pds_prj/reports/board/ddr_routed/runs/
+/log/
 __pycache__/
 *.py[cod]
 vsim.wlf

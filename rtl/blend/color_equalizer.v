@@ -34,7 +34,12 @@ module color_equalizer (
     output wire        eq_valid_l,
     output wire        eq_valid_r,
     output wire        eq_in_ov,
-    output reg  [7:0]  stat_luma_diff
+    output reg  [7:0]  stat_luma_diff,
+    input  wire        wb_cal_trigger,
+    input  wire        wb_reset_toggle,
+    output reg         wb_req_toggle,
+    output reg  [11:0] wb_r_gain,
+    output reg  [10:0] wb_b_gain
 );
 
     wire frame_comp;
@@ -86,9 +91,12 @@ module color_equalizer (
     reg [5:0] inliers;
     reg train_frame;
     reg vs_d;
-    reg [2:0] job;
+    reg [3:0] job;
     reg [5:0] steps;
     reg busy;
+    reg [1:0] wb_delay;
+    reg wb_run, wb_arm, wb_rst_d;
+    reg [11:0] wb_r_next;
     reg [35:0] quotient;
     reg [27:0] denominator,remainder;
     wire [28:0] trial={remainder,quotient[35]};
@@ -96,6 +104,17 @@ module color_equalizer (
     wire [35:0] next_quotient={quotient[34:0],fits};
     wire [11:0] target=next_quotient<`GAIN_MIN ? `GAIN_MIN :
                        next_quotient>`GAIN_MAX ? `GAIN_MAX : next_quotient[11:0];
+    localparam [11:0] WB_R_MIN  = 12'h460;
+    localparam [11:0] WB_R_MAX  = 12'h820;
+    localparam [10:0] WB_B_MIN  = 11'h300;
+    localparam [10:0] WB_B_MAX  = 11'h5E0;
+    localparam [11:0] WB_R_INIT = 12'h560;
+    localparam [10:0] WB_B_INIT = 11'h410;
+    wire [11:0] wb_lo = (job == 4'd7) ? WB_R_MIN : {1'b0, WB_B_MIN};
+    wire [11:0] wb_hi = (job == 4'd7) ? WB_R_MAX : {1'b0, WB_B_MAX};
+    wire [11:0] wb_clamped = next_quotient < {24'd0, wb_lo} ? wb_lo :
+                             next_quotient > {24'd0, wb_hi} ? wb_hi :
+                             next_quotient[11:0];
     function [11:0] smooth;
         input [11:0] current,wanted;
         reg [11:0] distance,step;
@@ -105,12 +124,26 @@ module color_equalizer (
             smooth=wanted>=current ? current+step : current-step;
         end
     endfunction
+    wire [27:0] sum_b = {1'b0,frame_sums[0]} + {1'b0,frame_sums[3]};
+    wire [27:0] sum_g = {1'b0,frame_sums[1]} + {1'b0,frame_sums[4]};
+    wire [27:0] sum_r = {1'b0,frame_sums[2]} + {1'b0,frame_sums[5]};
+    // Illuminant-cone neutrality guard: require all three channels >= 8192 and within 2:1 of each other
+    // so strongly monochromatic colored walls/tables never poison sensor WB.
+    wire wb_cone_ok = ({1'b0,sum_g} <= {sum_r,1'b0}) && ({1'b0,sum_r} <= {sum_g,1'b0}) &&
+                      ({1'b0,sum_g} <= {sum_b,1'b0}) && ({1'b0,sum_b} <= {sum_g,1'b0}) &&
+                      ({1'b0,sum_r} <= {sum_b,1'b0}) && ({1'b0,sum_b} <= {sum_r,1'b0});
+    wire wb_sums_ok = (sum_r >= 28'd8192) && (sum_g >= 28'd8192) && (sum_b >= 28'd8192) && wb_cone_ok;
+    // Single-pass Gray-World update leverages OV5640's ~2.2 gamma for natural ~0.45x
+    // monotone convergence without overshoot while sharing one 12x24 multiplier.
+    wire [11:0] wb_mul_gain = (job == 4'd7) ? wb_r_gain : {1'b0, wb_b_gain};
+    wire [35:0] wb_num = wb_mul_gain * sum_g[27:4];
+    wire wb_reset_evt = (wb_rst_d != wb_reset_toggle);
     reg [27:0] pair_sum;
     always @* begin
         case(job)
-            0,3: pair_sum={1'b0,frame_sums[0]}+frame_sums[3];
-            1,4: pair_sum={1'b0,frame_sums[1]}+frame_sums[4];
-            default: pair_sum={1'b0,frame_sums[2]}+frame_sums[5];
+            4'd0,4'd3: pair_sum=sum_b;
+            4'd1,4'd4: pair_sum=sum_g;
+            default: pair_sum=sum_r;
         endcase
     end
     integer i;
@@ -118,17 +151,42 @@ module color_equalizer (
         if (!rst_vout_n) begin
             {vs_d,job,steps,busy,quotient,denominator,remainder}<=0;
             {samples,frame_samples,diff_sum,frame_diff,stat_luma_diff}<=0;
-            {inliers,train_frame}<=0;
+            {inliers,train_frame,wb_delay,wb_run,wb_arm,wb_rst_d,wb_req_toggle}<=0;
+            wb_r_gain<=WB_R_INIT; wb_b_gain<=WB_B_INIT; wb_r_next<=WB_R_INIT;
             for(i=0;i<6;i=i+1) begin
                 sums[i]<=0; frame_sums[i]<=0; gain[i]<=`GAIN_UNITY; pending[i]<=`GAIN_UNITY;
             end
         end else begin
             vs_d<=sample_vs;
+            wb_rst_d<=wb_reset_toggle;
+            // Stagger wb_req_toggle by 1 clk_vout cycle after wb_r_gain/wb_b_gain settle.
+            if (wb_arm) begin
+                wb_req_toggle<=!wb_req_toggle;
+                wb_arm<=1'b0;
+            end
+            if (wb_reset_evt) begin
+                wb_delay<=2'd0;
+                wb_run<=1'b0;
+                if (wb_r_gain != WB_R_INIT || wb_b_gain != WB_B_INIT) begin
+                    wb_r_gain<=WB_R_INIT;
+                    wb_b_gain<=WB_B_INIT;
+                    wb_arm<=1'b1;
+                end
+            end else if (wb_cal_trigger) begin
+                // Delay AWB measurement by 1 full frame so the just-finishing PENDING
+                // trial frame is skipped and only the post-commit live overlap is used.
+                wb_delay<=2'd2;
+            end
             if (sample_vs && !vs_d) begin
                 for(i=0;i<6;i=i+1) begin frame_sums[i]<=sums[i]; sums[i]<=0; end
                 frame_diff<=diff_sum; frame_samples<=samples; samples<=0; diff_sum<=0;
                 train_frame<=inliers[5]; inliers<=0;
-                busy<=samples!=0; steps<=0; job<=inliers[5] ? 0 : 6;
+                if (!wb_reset_evt) begin
+                    wb_run<=(wb_delay == 2'd1) && inliers[5];
+                    wb_delay<=wb_cal_trigger ? 2'd2 :
+                              (wb_delay != 2'd0 ? wb_delay - 2'd1 : 2'd0);
+                end
+                busy<=samples!=0; steps<=0; job<=inliers[5] ? 4'd0 : 4'd6;
             end else begin
                 if (sample_valid) begin
                     if(raw_gap<=8'd96) begin
@@ -139,20 +197,42 @@ module color_equalizer (
                     diff_sum<=diff_sum+(adjusted_left>=adjusted_right ? adjusted_left-adjusted_right : adjusted_right-adjusted_left);
                 end
                 if (busy && steps==0) begin
-                    quotient<=job==6 ? frame_diff : {pair_sum,8'd0};
-                    if (job==6) denominator<=frame_samples;
-                    else denominator<=frame_sums[job];
+                    if (job==4'd6) begin
+                        quotient<={9'd0,frame_diff}; denominator<={8'd0,frame_samples};
+                    end else if (job==4'd7) begin
+                        quotient<=wb_num; denominator<={4'd0,sum_r[27:4]};
+                    end else if (job==4'd8) begin
+                        quotient<=wb_num; denominator<={4'd0,sum_b[27:4]};
+                    end else begin
+                        quotient<={pair_sum,8'd0}; denominator<={1'b0,frame_sums[job[2:0]]};
+                    end
                     remainder<=0; steps<=36;
                 end else if (busy) begin
                     remainder<=fits ? trial-denominator : trial;
                     quotient<=next_quotient; steps<=steps-1'b1;
                     if (steps==1) begin
-                        if (job==6) begin
+                        if (job==4'd6) begin
                             stat_luma_diff<=next_quotient[7:0];
                             if(train_frame) for(i=0;i<6;i=i+1) gain[i]<=pending[i];
+                            if (wb_run && wb_sums_ok && !wb_reset_evt) job<=4'd7;
+                            else begin busy<=0; wb_run<=0; end
+                        end else if (job==4'd7) begin
+                            if (wb_run && !wb_reset_evt) begin
+                                wb_r_next<=wb_clamped;
+                                job<=4'd8;
+                            end else begin
+                                busy<=0; wb_run<=0;
+                            end
+                        end else if (job==4'd8) begin
+                            if (wb_run && !wb_reset_evt && (wb_r_next != wb_r_gain || wb_clamped[10:0] != wb_b_gain)) begin
+                                wb_r_gain<=wb_r_next;
+                                wb_b_gain<=wb_clamped[10:0];
+                                wb_arm<=1'b1;
+                            end
+                            wb_run<=0;
                             busy<=0;
                         end else begin
-                            pending[job]<=smooth(gain[job],target);
+                            pending[job[2:0]]<=smooth(gain[job[2:0]],target);
                             job<=job+1'b1;
                         end
                     end

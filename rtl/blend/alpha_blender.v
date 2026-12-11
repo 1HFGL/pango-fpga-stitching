@@ -88,18 +88,64 @@ module alpha_blender (
     wire [12:0] shifted={2'd0,posn}+13'd16;
     wire [12:0] narrow=shifted<=seam_x_cur ? 13'd0 :
                        shifted>=seam_x_cur+13'd32 ? 13'd4096 : (shifted-seam_x_cur)<<7;
-    wire dp=mode1==`BLEND_DP_NARROW && ready1;
+    wire dp=(mode1==`BLEND_DP_NARROW || mode1==`BLEND_TWO_BAND) && ready1;
     wire [12:0] alpha=mode1==`BLEND_HARD ? (posn<center ? 13'd0 : 13'd4096) :
                       dp ? narrow : wide;
+    wire sharp_sel_nxt = posn >= (ready1 ? seam_x_cur : center[10:0]);
     reg [8:0] weight;
-    reg [23:0] left,right;
-    reg lv,rv;
+    reg [23:0] left,right,left_m1,left_m2,right_m1,right_m2;
+    reg lv,rv,lv_m1,lv_m2,rv_m1,rv_m2;
+    reg two_band,sharp_sel;
     always @(posedge clk_vout or negedge rst_vout_n) begin
-        if (!rst_vout_n) begin {left,right,lv,rv,weight}<=0; end
-        else begin
+        if (!rst_vout_n) begin
+            {left,right,left_m1,left_m2,right_m1,right_m2}<=0;
+            {lv,rv,lv_m1,lv_m2,rv_m1,rv_m2,weight,two_band,sharp_sel}<=0;
+        end else begin
             left<=l_rgb; right<=r_rgb; lv<=lv1; rv<=rv1; weight<=alpha[12:4];
+            left_m1<=left; left_m2<=left_m1; lv_m1<=lv; lv_m2<=lv_m1;
+            right_m1<=right; right_m2<=right_m1; rv_m1<=rv; rv_m2<=rv_m1;
+            two_band<=(mode1==`BLEND_TWO_BAND);
+            sharp_sel<=sharp_sel_nxt;
         end
     end
+    // Zero-extra-latency symmetric 5-tap [1,2,2,2,1]/8 horizontal low-pass
+    // filter using existing pipeline taps (eq=x+2, l_rgb=x+1, left=x, m1=x-1, m2=x-2).
+    wire [23:0] lp1 = lv1 ? l_rgb : left;
+    wire [23:0] lp2 = (lv1 && eq_valid_l) ? eq_l_rgb : lp1;
+    wire [23:0] lm1 = lv_m1 ? left_m1 : left;
+    wire [23:0] lm2 = (lv_m1 && lv_m2) ? left_m2 : lm1;
+    wire [23:0] rp1 = rv1 ? r_rgb : right;
+    wire [23:0] rp2 = (rv1 && eq_valid_r) ? eq_r_rgb : rp1;
+    wire [23:0] rm1 = rv_m1 ? right_m1 : right;
+    wire [23:0] rm2 = (rv_m1 && rv_m2) ? right_m2 : rm1;
+    function [7:0] low5;
+        input [7:0] p_m2,p_m1,p_0,p_p1,p_p2;
+        reg [10:0] sum;
+        begin
+            sum={3'b0,p_m2}+{2'b0,p_m1,1'b0}+{2'b0,p_0,1'b0}+{2'b0,p_p1,1'b0}+{3'b0,p_p2}+11'd4;
+            low5=sum[10:3];
+        end
+    endfunction
+    function [7:0] recon_u8;
+        input [7:0] low_mix,orig,low_orig,left_c,right_c;
+        reg signed [9:0] high_band,total,lo_lim,hi_lim;
+        reg [7:0] lo_u8,hi_u8;
+        begin
+            high_band=$signed({2'b0,orig})-$signed({2'b0,low_orig});
+            total=$signed({2'b0,low_mix})+high_band;
+            lo_u8=left_c<=right_c ? left_c : right_c;
+            hi_u8=left_c>=right_c ? left_c : right_c;
+            lo_lim=$signed({2'b0,lo_u8});
+            hi_lim=$signed({2'b0,hi_u8});
+            recon_u8=total<lo_lim ? lo_u8 : total>hi_lim ? hi_u8 : total[7:0];
+        end
+    endfunction
+    wire [23:0] low_l = {low5(lm2[23:16],lm1[23:16],left[23:16],lp1[23:16],lp2[23:16]),
+                         low5(lm2[15:8],lm1[15:8],left[15:8],lp1[15:8],lp2[15:8]),
+                         low5(lm2[7:0],lm1[7:0],left[7:0],lp1[7:0],lp2[7:0])};
+    wire [23:0] low_r = {low5(rm2[23:16],rm1[23:16],right[23:16],rp1[23:16],rp2[23:16]),
+                         low5(rm2[15:8],rm1[15:8],right[15:8],rp1[15:8],rp2[15:8]),
+                         low5(rm2[7:0],rm1[7:0],right[7:0],rp1[7:0],rp2[7:0])};
     function [7:0] mix;
         input [7:0] a,b;
         input [8:0] w;
@@ -112,8 +158,16 @@ module alpha_blender (
             mix=total[15:8];
         end
     endfunction
-    wire [23:0] mixed = {mix(left[23:16],right[23:16],weight),
-                         mix(left[15:8],right[15:8],weight),mix(left[7:0],right[7:0],weight)};
+    wire [23:0] mix_a = two_band ? low_l : left;
+    wire [23:0] mix_b = two_band ? low_r : right;
+    wire [23:0] base_mix = {mix(mix_a[23:16],mix_b[23:16],weight),
+                            mix(mix_a[15:8],mix_b[15:8],weight),mix(mix_a[7:0],mix_b[7:0],weight)};
+    wire [23:0] high_orig = sharp_sel ? right : left;
+    wire [23:0] high_low  = sharp_sel ? low_r : low_l;
+    wire [23:0] tb_mix = {recon_u8(base_mix[23:16],high_orig[23:16],high_low[23:16],left[23:16],right[23:16]),
+                          recon_u8(base_mix[15:8],high_orig[15:8],high_low[15:8],left[15:8],right[15:8]),
+                          recon_u8(base_mix[7:0],high_orig[7:0],high_low[7:0],left[7:0],right[7:0])};
+    wire [23:0] mixed = two_band ? tb_mix : base_mix;
     always @(posedge clk_vout or negedge rst_vout_n) begin
         if (!rst_vout_n) begin {blend_rgb,blend_l_rgb,blend_r_rgb}<=0; end
         else begin

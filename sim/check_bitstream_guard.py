@@ -65,7 +65,7 @@ def make_fixture(root):
     for name in ("predecessor", "cell_energy", "cost", "cost_1", "seam", "upper"):
         memory("u_dp_seam_finder/" + name, "16 K x 1", "GTP_DRM18K", 4 if name == "predecessor" else 1)
     for eye in ("left", "right"):
-        for page in range(2):
+        for page in range(3):
             memory(f"u_auto_calib/{eye}_thumbnail/thumb_page[{page}].ram", "2 K x 8", "GTP_DRM18K", 1)
     memory_text = "\n".join(memory_rows)
     with ZipFile(out / "pds_reports.zip", "w") as z:

@@ -14,6 +14,10 @@ module sccb_dual_master #(
     output wire cam_r_scl,
     inout  wire cam_r_sda,
 
+    input  wire        wb_req_toggle,
+    input  wire [11:0] wb_r_gain,
+    input  wire [10:0] wb_b_gain,
+
     output reg  cam_init_done
 );
 
@@ -270,14 +274,14 @@ module sccb_dual_master #(
                 8'd236: config_word=24'h583b28;
                 8'd237: config_word=24'h583c42;
                 8'd238: config_word=24'h583dce;
-                // Shared manual WB starting point for the measured indoor rig.
-                // R=1.59375x, G=1x, B=1.046875x; 0x0400 is unity.
-                8'd239: config_word=24'h340006;
+                // Shared manual WB starting point calibrated on the measured indoor rig.
+                // R=1.34375x (0x0560), G=1x (0x0400), B=1.015625x (0x0410); 0x0400 is unity.
+                8'd239: config_word=24'h340005;
                 8'd240: config_word=24'h340160;
                 8'd241: config_word=24'h340204;
                 8'd242: config_word=24'h340300;
                 8'd243: config_word=24'h340404;
-                8'd244: config_word=24'h340530;
+                8'd244: config_word=24'h340510;
                 // Stream on is the last transaction for both sensors.
                 8'd245: config_word=24'h300802;
                 default: config_word=0;
@@ -288,20 +292,61 @@ module sccb_dual_master #(
     reg [7:0] index;
     reg [31:0] pause_count;
     reg launch,waiting;
+    reg [1:0] wb_sync;
+    reg wb_seen,wb_active;
+    reg [2:0] wb_step;
+    reg [1:0] wb_retry;
+    reg [11:0] wb_r_lat;
+    reg [10:0] wb_b_lat;
+    reg [23:0] wb_word;
+    // Direct 7-register manual WB update (no 0x3212 Group 0 SRM access, which
+    // collides with OV5640 internal AEC/AGC shadow RAM during exposure changes).
+    always @* case(wb_step)
+        3'd0: wb_word=24'h340601;
+        3'd1: wb_word={16'h3400,4'h0,wb_r_lat[11:8]};
+        3'd2: wb_word={16'h3401,wb_r_lat[7:0]};
+        3'd3: wb_word=24'h340204;
+        3'd4: wb_word=24'h340300;
+        3'd5: wb_word={16'h3404,5'h00,wb_b_lat[10:8]};
+        default: wb_word={16'h3405,wb_b_lat[7:0]};
+    endcase
     wire left_done,right_done,left_ok,right_ok;
-    wire [31:0] command={8'h78,config_word(index)};
+    wire [31:0] command={8'h78, wb_active ? wb_word : config_word(index)};
     stitch_sccb_writer #(CLK_FREQ) left(clk_ctrl,rst_ctrl_n,launch,command,cam_l_scl,cam_l_sda,left_done,left_ok);
     stitch_sccb_writer #(CLK_FREQ) right(clk_ctrl,rst_ctrl_n,launch,command,cam_r_scl,cam_r_sda,right_done,right_ok);
     always @(posedge clk_ctrl or negedge rst_ctrl_n) begin
-        if (!rst_ctrl_n) begin index<=0; pause_count<=RESET_DELAY; launch<=0; waiting<=0; cam_init_done<=0; end
-        else begin
+        if (!rst_ctrl_n) begin
+            index<=0; pause_count<=RESET_DELAY; launch<=0; waiting<=0; cam_init_done<=0;
+            wb_sync<=0; wb_seen<=0; wb_active<=0; wb_step<=0; wb_retry<=0;
+            wb_r_lat<=12'h560; wb_b_lat<=11'h410;
+        end else begin
             launch<=0;
-            if (!cam_rst_n_sync) begin index<=0; pause_count<=RESET_DELAY; waiting<=0; cam_init_done<=0; end
-            else if (pause_count!=0) pause_count<=pause_count-1'b1;
-            else if (!waiting && !cam_init_done) begin launch<=1; waiting<=1; end
-            else if (left_done && right_done) begin
+            wb_sync<={wb_sync[0],wb_req_toggle};
+            if (!cam_rst_n_sync) begin
+                index<=0; pause_count<=RESET_DELAY; waiting<=0; cam_init_done<=0;
+                wb_active<=0; wb_step<=0; wb_retry<=0;
+            end else if (pause_count!=0) begin
+                pause_count<=pause_count-1'b1;
+            end else if (!waiting && !cam_init_done) begin
+                launch<=1; waiting<=1;
+            end else if (!waiting && cam_init_done && !wb_active && wb_sync[1]!=wb_seen) begin
+                wb_seen<=wb_sync[1]; wb_r_lat<=wb_r_gain; wb_b_lat<=wb_b_gain;
+                wb_active<=1'b1; wb_step<=3'd0; wb_retry<=2'd0;
+            end else if (!waiting && wb_active) begin
+                launch<=1; waiting<=1;
+            end else if (waiting && left_done && right_done) begin
                 waiting<=0;
-                if (left_ok && right_ok) begin
+                if (wb_active) begin
+                    if (left_ok && right_ok) begin
+                        wb_retry<=2'd0;
+                        if (wb_step==3'd6) wb_active<=1'b0;
+                        else wb_step<=wb_step+1'b1;
+                    end else if (wb_retry != 2'd3) begin
+                        wb_retry<=wb_retry+1'b1;
+                    end else begin
+                        wb_active<=1'b0; wb_retry<=2'd0;
+                    end
+                end else if (left_ok && right_ok) begin
                     if (index==0) pause_count<=SETTLE_DELAY;
                     if (index==LAST) cam_init_done<=1; else index<=index+1'b1;
                 end

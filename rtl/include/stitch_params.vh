@@ -78,6 +78,7 @@
 `define BLEND_HARD         2'd0        // 直接硬拼接 (对照组)
 `define BLEND_ALPHA        2'd1        // 全重叠区 Alpha 渐变羽化 (基础必做)
 `define BLEND_DP_NARROW    2'd2        // DP 最优缝合线 + +-16px 窄带羽化 (提高3)
+`define BLEND_TWO_BAND     2'd3        // 流式双频段融合: 低频沿DP窄带羽化(DP未就绪时宽羽化) + 高频沿缝硬切与防振铃钳位
 
 `define BG_FILL_RGB        24'h182028  // 无效黑边填充背景色 (RGB888 深灰蓝)
 

@@ -57,7 +57,7 @@ def main():
     for dy in (-96, -40, 0, 40, 96):
         bound = int(slopes[accepted[dy + 96]].max())
         for tilt in (-bound, 0, bound):
-            for dx in (0, 529, 1280):
+            for dx in (0, 529, 1280, 1536):
                 samples.add((dx, dy, tilt))
     samples.add((528, 40, 640))
     max_rows = max(check_case(*sample)[0] for sample in sorted(samples))

@@ -320,6 +320,11 @@ module tb_board_bringup #(parameter CW=272, CH=40);
             hd_enable=1; wait(dut.hdmi_configured); repeat(8) @(negedge clk);
             $display("HDMI_ACK writes=%0d configured=%b leds=%h",hd_good,dut.hdmi_configured,led);
             if(hd_good!=49 || before_led[7]!==0 || led[7]!==1 || before_led[6:0]!==led[6:0] || (^led)===1'bx) begin $display("tb_board_bringup FAIL diagnostic comparison"); $finish; end
+            // Releasing KEY2 after >= 2.5 s hold must unconditionally pull hdmi_rst_n low and re-run all 49 MS7210 writes.
+            @(negedge clk); keys[2]=1;
+            wait(hd_reset===0); wait(hd_reset===1);
+            wait(dut.hdmi_configured); repeat(8) @(negedge clk);
+            if(hd_good!=98) begin $display("tb_board_bringup FAIL HDMI hot-reinit writes=%0d",hd_good); $finish; end
         end
         if(capture_pins) begin
             view=test_case>=9 ? 0 : test_case>=7 ? 2 : 1;
@@ -501,7 +506,7 @@ module audit_blind_zones(input wire start,output reg done=0);
         cal_status=2; check_cal("CAL RUN "); blank(`VIEW_LEFT,0); check_cal("CAL OK  ");
         cal_status=3; blank(`VIEW_PANO,0); check_cal("CAL FAIL");
         cal_status=0; blank(`VIEW_PANO,0); check_cal("        ");
-        $display("CAL OSD idle/run/ok/fail, bottom-bar pixels and frame boundary PASS");
+        $display("CAL OSD idle/run/ok/err, bottom-bar pixels and frame boundary PASS");
         blank(`VIEW_PANO,1); check_badge("        "); sweep(64,0,0);
         blank(`VIEW_PANO,1); check_badge("        "); sweep(64,0,0);
         blank(`VIEW_PANO,1); check_badge("        "); sweep(66,0,0);
