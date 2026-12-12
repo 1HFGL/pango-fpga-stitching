@@ -1,26 +1,43 @@
 {
   "timing_met": true,
-  "routed_sha256": "FECBBBC1196A7FF165A76CD0A8B832FD801506DBE7F999338C94737E9B0D99DC",
-  "sbit_sha256": "E9D312B9D4B531972DE502577283EC3F36F9789F53038941DCFCC43FC260DBA6",
+  "routed_sha256": "02FFCDE2918AB63C08095663BF609347709F119FD15096286DAE9D267D8F3E60",
+  "sbit_sha256": "A7CE57F71E1DABFE99562CF1CFC6A083BE141F0D26441E71FC70B44DA63296A1",
   "bytes": 2101696,
   "file": "mes50hp_board_top.sbit",
-  "rtl_sha256": "132ae8022bf13d76fc02b6df52e82341651feb611323b62bce8a79eed5e97749",
-  "build_inputs_sha256": "e6b6eca36cca9f63dd26df1476eab5489857822d66bee8bad8362411e70f0e4f",
+  "rtl_sha256": "e1c2a5b2c906fadbb6c7fd2c245a407f2a1d1a34adfdc0702a37ee35224f7f8c",
+  "build_inputs_sha256": "c7f1cd718d24cdfb602eea054585649b53b1e2210cbae5cb7c1475b4eec7c99f",
   "bitstream_stale": false,
   "pds_version": "2022.2-SP6.7.1",
   "top": "mes50hp_board_top",
   "device": "PGL50H",
   "report_sha256": {
-    "summary.json": "0bace5a86215681313c3f251063112236e05447593733d1eb5e57c1c1bd18730",
-    "pds_reports.zip": "d97ecaef7cc670a409d249511ffaf8a91c0e8760110a3927e57b0575c1b476d2",
-    "highspeed_io/summary.json": "a95c59bd6f7394ac7e5e61a0455e7d1e20ad57f37af1ebd6ad8fc0aee10f6e00",
-    "highspeed_io/io_paths.csv": "1bff7f24ee6936a9793d9e555f647f2edfc61ac5c8ee0bba311041e9f0d760f3",
-    "highspeed_io/pds_reports.zip": "245e6c7bdf57160a85e0667463e1db41c1374e9e3efafdc7aff26f90ccd31b2c",
-    "bitstream.log": "aa1e38255c4e66abebaae903e53b265dee5ce20f9f7b1b51716ecac43aa69d16",
-    "gray_summary.json": "ce20d6408587c1cd1289d8763e9be61c119508942575773677b765c17cbeb1e3",
-    "gray_slow.csv": "605a5b6e29c1277d2a216e2ea4e24564c9ae8f855784c774e5b1a61f3fb05361",
-    "gray_fast.csv": "a9f9e68e52445067b5a39e8376e169705c526a618f9d28aafe5b8a40d9e8e713",
-    "phy_resets/summary.json": "3824b7dbb9ec6f186e29debb6cef4b48d97e6079612d043c89eff0703636e555",
-    "ddr_routes.zip": "3abaa59a223925b6ff51ddbbe762044b1b9aaf21df2a3c5e11de48789cbc8983"
+    "summary.json": "513eefb39376b127c4bdc1dac11513e4e93d825be82892a6e70e6eff9db94f44",
+    "pds_reports.zip": "d12c35c50e02112385e4d87177e60f6512297cfe317414db756f8f295132cd07",
+    "highspeed_io/summary.json": "eddc1f3031e361b4575945dba230fd11a9fc8833f88ca42cb163f31dc9f2727f",
+    "highspeed_io/io_paths.csv": "1d0f28dc337aabd7005d44df19ca68ef4245cd7d8644f4b887b493cd76fafcf7",
+    "highspeed_io/pds_reports.zip": "14121687f3372f47fab48bd1427096c1972fe747830b54f41a7180d3e19f6e25",
+    "bitstream.log": "2899cc14deca603838e4cfcd5d9c033e6d348737bfced09eb2b4610a02fd45a6",
+    "gray_summary.json": "755233a3281f3f981e7a30e8cfc98af61bc9d9bff45855148629b8a44f928474",
+    "gray_slow.csv": "32893a79164553a5697b189d48e76211c7c292e2224c8da5614ddf0c96e1ff41",
+    "gray_fast.csv": "1e3efda5045f30d0f2e1c6e89675fc73590b8f9c80ce41620136e6ae65b90678",
+    "phy_resets/summary.json": "0518b7cd8ea60dc76a8ecc9148bd4313cc67d0b26ee1504aedc5986deb61ed9c",
+    "ddr_routes.zip": "c3cd185de09bd3b17727052023cfea1c40bdb587ca08ddd623f9c0c8349a55f6"
+  },
+  "public_export": {
+    "description": "Public copy with local paths and workstation metadata removed. Original report hashes retained below. No firmware, timing values or RTL inputs changed.",
+    "original_descriptor_sha256": "31ad3c0006c9f8324b518de79f9ce7985d2709705c89c23d242b9b811cef56c2",
+    "original_report_sha256": {
+      "summary.json": "513eefb39376b127c4bdc1dac11513e4e93d825be82892a6e70e6eff9db94f44",
+      "pds_reports.zip": "043ae1c08ea00352242e8339908cf595eb6c7aef5abc0967571e5d1ba02c093a",
+      "highspeed_io/summary.json": "eddc1f3031e361b4575945dba230fd11a9fc8833f88ca42cb163f31dc9f2727f",
+      "highspeed_io/io_paths.csv": "1d0f28dc337aabd7005d44df19ca68ef4245cd7d8644f4b887b493cd76fafcf7",
+      "highspeed_io/pds_reports.zip": "5367dee78f02fb8ed4d1f987712cbc5d1419bb051fcc61f95bde2de9588a7630",
+      "bitstream.log": "a7f689e7fd54b3b2ab686eaef835ca088599db7cf086ff42ba928bce61f4c0c4",
+      "gray_summary.json": "755233a3281f3f981e7a30e8cfc98af61bc9d9bff45855148629b8a44f928474",
+      "gray_slow.csv": "32893a79164553a5697b189d48e76211c7c292e2224c8da5614ddf0c96e1ff41",
+      "gray_fast.csv": "1e3efda5045f30d0f2e1c6e89675fc73590b8f9c80ce41620136e6ae65b90678",
+      "phy_resets/summary.json": "0518b7cd8ea60dc76a8ecc9148bd4313cc67d0b26ee1504aedc5986deb61ed9c",
+      "ddr_routes.zip": "068151ff31baca4678c2824a5f57f7984caa497bb93d4127357fde39d05491d2"
+    }
   }
 }

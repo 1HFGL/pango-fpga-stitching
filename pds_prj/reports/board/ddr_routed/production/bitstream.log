@@ -1,17 +1,17 @@
-License checkout: fabric_shell from C:\Library\PDS_2021.4-SP1.2-win64\new_pds_00e2698e2618.lic
+[workstation metadata omitted]
 Compiling architecture definition.
-Analyzing project file 'C:/Users/YUAN/AppData/Local/Temp/mes50hp_board_e6185053723944269e10241c88566c3a/checked_bitstream/bitstream.pds'.
+Analyzing project file '<build>/checked_bitstream/bitstream.pds'.
 Executing : set_arch -family Logos -device PGL50H -speedgrade -6 -package FBG484
 Executing : set_arch -family Logos -device PGL50H -speedgrade -6 -package FBG484 successfully.
 
 
-Executing : gen_bit_stream -force_to_run -input_db_file C:/Users/YUAN/AppData/Local/Temp/mes50hp_board_e6185053723944269e10241c88566c3a/pds_prj/place_route/mes50hp_board_top_pnr.adf
+Executing : gen_bit_stream -force_to_run -input_db_file <build>/pds_prj/place_route/mes50hp_board_top_pnr.adf
 
 
 Process "Generate Bitstream" started.
-Current time: Thu Dec 10 14:58:35 2026
+Current time: Sat Dec 12 13:08:05 2026
 Compiling architecture definition.
-Analyzing project file 'C:/Users/YUAN/AppData/Local/Temp/mes50hp_board_e6185053723944269e10241c88566c3a/checked_bitstream/bitstream.pds'.
+Analyzing project file '<build>/checked_bitstream/bitstream.pds'.
 Compiling verification operator library.
 Compiling common defs.
 Compiling prim grid devices.
@@ -21,18 +21,18 @@ Building architecture model.
 Loading device packaging model.
 Reading design from DB.
 Start Generating Programming File...
-Reading design from DB takes 4.140625 sec.
+Reading design from DB takes 4.468750 sec.
 Generating architecture configuration.
-The bitstream file is "C:/Users/YUAN/AppData/Local/Temp/mes50hp_board_e6185053723944269e10241c88566c3a/checked_bitstream/generate_bitstream/mes50hp_board_top.sbit"
-Generate programming file takes 23.531250 sec.
+The bitstream file is "<build>/checked_bitstream/generate_bitstream/mes50hp_board_top.sbit"
+Generate programming file takes 22.140625 sec.
 Generating Programming File done.
-Action gen_bit_stream: Real time elapsed is 0h:0m:31s
-Action gen_bit_stream: CPU time elapsed is 0h:0m:28s
-Action gen_bit_stream: Process CPU time elapsed is 0h:0m:28s
-Current time: Thu Dec 10 14:59:05 2026
-Action gen_bit_stream: Peak memory pool usage is 921 MB
-Action from gen_bit_stream to gen_bit_stream: Total Real Time elapsed is 0h:0m:31s
-Action from gen_bit_stream to gen_bit_stream: Total CPU time elapsed is 0h:0m:28s
-Action from gen_bit_stream to gen_bit_stream: Total Process CPU Time elapsed is 0h:0m:28s
+Action gen_bit_stream: Real time elapsed is 0h:0m:29s
+Action gen_bit_stream: CPU time elapsed is 0h:0m:26s
+Action gen_bit_stream: Process CPU time elapsed is 0h:0m:26s
+Current time: Sat Dec 12 13:08:33 2026
+Action gen_bit_stream: Peak memory pool usage is 990 MB
+Action from gen_bit_stream to gen_bit_stream: Total Real Time elapsed is 0h:0m:29s
+Action from gen_bit_stream to gen_bit_stream: Total CPU time elapsed is 0h:0m:26s
+Action from gen_bit_stream to gen_bit_stream: Total Process CPU Time elapsed is 0h:0m:26s
 Process "Generate Bitstream" done.
-Executing : gen_bit_stream -force_to_run -input_db_file C:/Users/YUAN/AppData/Local/Temp/mes50hp_board_e6185053723944269e10241c88566c3a/pds_prj/place_route/mes50hp_board_top_pnr.adf successfully.
+Executing : gen_bit_stream -force_to_run -input_db_file <build>/pds_prj/place_route/mes50hp_board_top_pnr.adf successfully.

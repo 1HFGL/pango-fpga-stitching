@@ -194,7 +194,8 @@ module top_dual_stitch #(
     wire [1:0] auto_status;
     wire signed [12:0] auto_dx;
     wire signed [10:0] auto_dy;
-    wire signed [15:0] auto_tilt;
+    wire signed [15:0] auto_tilt, auto_shear;
+    wire auto_final_view;
     wire [559:0] auto_words;
     wire auto_cancel = auto_cancel_key || auto_preempt;
 
@@ -469,10 +470,10 @@ module top_dual_stitch #(
         .pix_x(warp_pano_x), .pix_y(warp_pano_y), .pix_l_rgb(warp_l_rgb), .pix_r_rgb(warp_r_rgb),
         .busy(auto_busy), .trial(auto_trial), .commit(auto_commit), .raw_capture(auto_raw_capture),
         .wb_trigger(auto_wb_trigger),
-        .status(auto_status), .dx_q4(auto_dx), .dy_q4(auto_dy), .tilt_q16(auto_tilt)
+        .status(auto_status), .dx_q4(auto_dx), .dy_q4(auto_dy), .tilt_q16(auto_tilt), .shear_q16(auto_shear), .final_view(auto_final_view)
     );
     auto_calib_geometry #(.CAM_W(CAM_W),.PANO_W(PANO_W),.CAM_H(CAM_H)) u_auto_geometry (
-        .dx_q4(auto_dx), .dy_q4(auto_dy), .tilt_q16(auto_tilt), .words(auto_words), .safe(auto_geometry_ok)
+        .dx_q4(auto_dx), .dy_q4(auto_dy), .tilt_q16(auto_tilt), .shear_q16(auto_shear), .final_view(auto_final_view), .words(auto_words), .safe(auto_geometry_ok)
     );
 
     // SOF starts vertical blanking. The engine updates its candidate on SOF

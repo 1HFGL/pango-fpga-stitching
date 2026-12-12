@@ -1,0 +1,4 @@
+Full raster: 101 candidates, both eyes, 0 cache/delivery misses, worst required rows=19/32
+All 632461 dy/tilt pairs: 412677 within bounds; first tap >= 0, highest first-line neighbor=30, highest last-line neighbor=479
+Measured preset dx=132 dy=10 H_R10=640/65536: x=[(101, 781), (242, 922)]; required rows=9; DP=384..639
+Negative +40px vertical shift: row span=2 but first missed line=0, late rows=439

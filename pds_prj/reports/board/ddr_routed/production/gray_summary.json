@@ -1,52 +1,68 @@
 {
-  "routed_sha256": "fecbbbc1196a7ff165a76cd0a8b832fd801506dbe7f999338c94737e9b0d99dc",
+  "routed_sha256": "02ffcde2918ab63c08095663bf609347709f119fd15096286dae9d267d8f3e60",
   "passed": true,
   "corners": {
     "slow": {
       "bits": 94,
       "bundles": 10,
-      "worst_delay_ps": 1393,
-      "worst_spread_ps": 761,
+      "worst_delay_ps": 1560,
+      "worst_spread_ps": 855,
       "cdc_paths": {
         "hmi_controls": {
           "paths": 8,
-          "worst_delay_ps": 940,
-          "worst_spread_ps": 382,
+          "worst_delay_ps": 984,
+          "worst_spread_ps": 424,
           "passed": true,
           "delay_limit_ps": 16000,
           "skew_limit_ps": 8000
         },
         "ddr_rows": {
           "paths": 36,
-          "worst_delay_ps": 2586,
-          "worst_spread_ps": 1570,
+          "worst_delay_ps": 2921,
+          "worst_spread_ps": 1804,
           "passed": true,
           "delay_limit_ps": 8000,
           "skew_limit_ps": 4000
         },
         "ddr_toggle": {
           "paths": 2,
-          "worst_delay_ps": 753,
-          "worst_spread_ps": 117,
+          "worst_delay_ps": 857,
+          "worst_spread_ps": 252,
           "passed": true,
           "delay_limit_ps": 8000,
           "skew_limit_ps": null
         },
         "osd_ack": {
           "paths": 1,
-          "worst_delay_ps": 789,
-          "worst_spread_ps": 29,
+          "worst_delay_ps": 723,
+          "worst_spread_ps": 6,
           "passed": true,
           "delay_limit_ps": 16000,
           "skew_limit_ps": null
         },
         "osd_mailbox": {
           "paths": 33,
-          "worst_delay_ps": 1056,
-          "worst_spread_ps": 518,
+          "worst_delay_ps": 1063,
+          "worst_spread_ps": 657,
           "passed": true,
           "delay_limit_ps": 16000,
           "skew_limit_ps": 8000
+        },
+        "wb_gains": {
+          "paths": 23,
+          "worst_delay_ps": 1246,
+          "worst_spread_ps": 681,
+          "passed": true,
+          "delay_limit_ps": 16000,
+          "skew_limit_ps": 8000
+        },
+        "wb_toggle": {
+          "paths": 1,
+          "worst_delay_ps": 781,
+          "worst_spread_ps": 29,
+          "passed": true,
+          "delay_limit_ps": 16000,
+          "skew_limit_ps": null
         }
       },
       "passed": true
@@ -54,48 +70,64 @@
     "fast": {
       "bits": 94,
       "bundles": 10,
-      "worst_delay_ps": 899,
-      "worst_spread_ps": 487,
+      "worst_delay_ps": 978,
+      "worst_spread_ps": 567,
       "cdc_paths": {
         "hmi_controls": {
           "paths": 8,
-          "worst_delay_ps": 599,
-          "worst_spread_ps": 254,
+          "worst_delay_ps": 624,
+          "worst_spread_ps": 282,
           "passed": true,
           "delay_limit_ps": 16000,
           "skew_limit_ps": 8000
         },
         "ddr_rows": {
           "paths": 36,
-          "worst_delay_ps": 1621,
-          "worst_spread_ps": 985,
+          "worst_delay_ps": 1932,
+          "worst_spread_ps": 1256,
           "passed": true,
           "delay_limit_ps": 8000,
           "skew_limit_ps": 4000
         },
         "ddr_toggle": {
           "paths": 2,
-          "worst_delay_ps": 478,
-          "worst_spread_ps": 69,
+          "worst_delay_ps": 551,
+          "worst_spread_ps": 162,
           "passed": true,
           "delay_limit_ps": 8000,
           "skew_limit_ps": null
         },
         "osd_ack": {
           "paths": 1,
-          "worst_delay_ps": 488,
-          "worst_spread_ps": 0,
+          "worst_delay_ps": 462,
+          "worst_spread_ps": 23,
           "passed": true,
           "delay_limit_ps": 16000,
           "skew_limit_ps": null
         },
         "osd_mailbox": {
           "paths": 33,
-          "worst_delay_ps": 686,
-          "worst_spread_ps": 347,
+          "worst_delay_ps": 689,
+          "worst_spread_ps": 433,
           "passed": true,
           "delay_limit_ps": 16000,
           "skew_limit_ps": 8000
+        },
+        "wb_gains": {
+          "paths": 23,
+          "worst_delay_ps": 800,
+          "worst_spread_ps": 447,
+          "passed": true,
+          "delay_limit_ps": 16000,
+          "skew_limit_ps": 8000
+        },
+        "wb_toggle": {
+          "paths": 1,
+          "worst_delay_ps": 490,
+          "worst_spread_ps": 10,
+          "passed": true,
+          "delay_limit_ps": 16000,
+          "skew_limit_ps": null
         }
       },
       "passed": true

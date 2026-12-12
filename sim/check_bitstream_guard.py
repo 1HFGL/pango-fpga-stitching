@@ -64,7 +64,7 @@ def make_fixture(root):
                 memory(f"u_strip_cache_{eye}/bank[{bank}].page[{page}].ram", "1 K x 16", "GTP_DRM18K", 1)
     for name in ("predecessor", "cell_energy", "cost", "cost_1", "seam", "upper"):
         memory("u_dp_seam_finder/" + name, "16 K x 1", "GTP_DRM18K", 4 if name == "predecessor" else 1)
-    for eye in ("left", "right"):
+    for eye in ("left", "left1", "left2", "left3", "right"):
         for page in range(3):
             memory(f"u_auto_calib/{eye}_thumbnail/thumb_page[{page}].ram", "2 K x 8", "GTP_DRM18K", 1)
     memory_text = "\n".join(memory_rows)
@@ -128,6 +128,9 @@ def exercise(root):
     with ZipFile(out / "pds_reports.zip") as z:
         memory_name = "pds_prj/synthesize/apm_drm_lutram_utilization.log"
         memory = z.read(memory_name).decode()
+    assert len(gate.video_ram_inference(memory)["thumbnail_primitives_per_page"]) == 15
+    rejected(lambda: gate.video_ram_inference(memory.replace("left3_thumbnail", "missing")),
+             "missing offset-phase thumbnail")
     bad_memory = memory.rsplit("GTP_DRM18K", 1)[0] + "GTP_RAM16X1 |"
     rejected(lambda: gate.video_ram_inference(bad_memory), "one thumbnail page implemented in LUTs")
     for name in ("gray_summary.json", "gray_slow.csv", "gray_fast.csv", "phy_resets/summary.json", "ddr_routes.zip"):

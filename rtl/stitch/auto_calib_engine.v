@@ -11,59 +11,128 @@ module auto_calib_engine (
     input wire [10:0] pix_x,
     input wire [9:0] pix_y,
     input wire [23:0] pix_l_rgb, pix_r_rgb,
-    output wire busy, trial, commit, raw_capture,
+    output wire busy, trial, commit, raw_capture, final_view,
     output reg  wb_trigger,
     output reg [1:0] status,
     output reg signed [12:0] dx_q4,
     output reg signed [10:0] dy_q4,
-    output reg signed [15:0] tilt_q16
+    output reg signed [15:0] tilt_q16, shear_q16
 );
     localparam IDLE=0, ARM=1, CAPTURE=2, SEARCH=3, DRAIN=4, EVAL=5, NEXT=6,
                LOAD_PREP=7, LOAD=8, BASE_FRAME=9, CENTRE=10, MINUS=11, PLUS=12,
-               CHOOSE=13, SET_NEXT=14, VERIFY=15, PENDING=16;
+               CHOOSE=13, SET_NEXT=14, VERIFY=15, PENDING=16, ADVANCE=17, RESOLVE=18;
     reg [4:0] state;
     assign busy = state != IDLE;
     assign trial = state == CENTRE || state == MINUS || state == PLUS ||
                    state == CHOOSE || state == SET_NEXT || state == VERIFY ||
                    state == PENDING;
+    // Keep every search probe on exactly the same anchor footprint.
+    // Only the two final verification frames use the published aperture.
+    assign final_view = state==VERIFY || state==PENDING;
     assign raw_capture = state == ARM || state == CAPTURE;
 
-    // Full-frame 160x60 coarse search (4-px horizontal stride, 8-px vertical stride,
-    // dx = 0..384 px across coarse_dx = 0..96, dy = -24..+24 px across coarse_dy = -3..+3).
-    // Evaluates the entire valid horizontal overlap sx = 4..(155-coarse_dx) across
-    // 26 vertically strided rows (sy = 5,7,...,55 -> y = 32..471 including top/bottom bars)
-    // and compares mean Hamming error via registered cross-multiplication (zero dividers).
-    reg [6:0] coarse_dx, best_cx;
+    // Every 4x8 thumbnail is generated from the SAME raw frame. The four
+    // left origins x=0,1,2,3 turn one pair of reads into four integer shifts.
+    // The last valid centre (155) needs raw x<=638 even on the last phase.
+    reg [6:0] coarse_dx;
+    reg [1:0] phase;
     reg [7:0] sx;
     reg [5:0] sy;
-    reg signed [3:0] coarse_dy, best_cy;
+    reg signed [3:0] coarse_dy;
+    wire [8:0] cand_x = {coarse_dx,phase};
     wire [7:0] sx_end = 8'd155 - {1'b0, coarse_dx};
     wire [7:0] cur_w  = 8'd152 - {1'b0, coarse_dx};
     wire [7:0] lx = sx + {1'b0, coarse_dx};
-    wire [5:0] ly = sy + {{2{coarse_dy[3]}}, coarse_dy};
-    wire [3:0] thumb_l, thumb_r;
+    // Anchor the lower edge in the eye that ends first. For every dy both
+    // indices stay in 2..58. Row 58 uses source rows 456..479, including the
+    // last available nonperiodic strip. All hypotheses use exactly 28 rows.
+    wire [5:0] yoff = {{2{coarse_dy[3]}},coarse_dy};
+    wire [5:0] ly = coarse_dy[3] ? sy + yoff : sy;
+    wire [5:0] ry = coarse_dy[3] ? sy : sy - yoff;
+    wire [15:0] thumb_l;
+    wire [3:0] thumb_r;
     wire full_l, full_r;
     wire cap = state == CAPTURE;
     auto_calib_thumb left_thumbnail(clk, rst_n, sof, cap, raw_l_valid, raw_l_x, raw_l_y,
-        raw_l_rgb, {ly, lx}, thumb_l, full_l);
+        raw_l_rgb, {ly, lx}, thumb_l[3:0], full_l);
+    auto_calib_thumb #(.PHASE(1)) left1_thumbnail(clk, rst_n, sof, cap, raw_l_valid, raw_l_x, raw_l_y,
+        raw_l_rgb, {ly, lx}, thumb_l[7:4], );
+    auto_calib_thumb #(.PHASE(2)) left2_thumbnail(clk, rst_n, sof, cap, raw_l_valid, raw_l_x, raw_l_y,
+        raw_l_rgb, {ly, lx}, thumb_l[11:8], );
+    auto_calib_thumb #(.PHASE(3)) left3_thumbnail(clk, rst_n, sof, cap, raw_l_valid, raw_l_x, raw_l_y,
+        raw_l_rgb, {ly, lx}, thumb_l[15:12], );
     auto_calib_thumb right_thumbnail(clk, rst_n, sof, cap, raw_r_valid, raw_r_x, raw_r_y,
-        raw_r_rgb, {sy, sx}, thumb_r, full_r);
+        raw_r_rgb, {ry, sx}, thumb_r, full_r);
 
-    wire [3:0] census_xor = thumb_l ^ thumb_r;
-    wire [2:0] coarse_err = {2'b0, census_xor[0]} + {2'b0, census_xor[1]} +
-                            {2'b0, census_xor[2]} + {2'b0, census_xor[3]};
-    reg rd_valid;
-    reg [14:0] coarse_sum, best_sum, remote_sum;
-    reg [7:0] best_w, remote_w;
-    reg has_best, has_remote, compare_alias;
-    reg [11:0] coarse_edges_l, coarse_edges_r;
-    reg [22:0] cand_prod, best_prod, rem_cand_prod, rem_best_prod;
-    reg [22:0] load_lhs, load_rhs;
-    wire [6:0] dx_diff = coarse_dx >= best_cx ? (coarse_dx - best_cx) : (best_cx - coarse_dx);
-    wire near_best_x = (dx_diff <= 7'd2);
+    reg rd_valid, rd_top, rd_mid, rd_bot, compare_alias;
+    wire clear_sums = state == CAPTURE || state == ADVANCE;
+    wire [14:0] coarse_sum, top_sum, mid_sum, bot_sum;
+    wire hyp_textured;
+    auto_calib_scores scores(clk, clear_sums, rd_valid, rd_top, rd_mid, rd_bot,
+        thumb_l, thumb_r, phase, coarse_sum, top_sum, mid_sum, bot_sum, hyp_textured);
+
+    // First sweep: independently rank the complete overlap and three bands
+    // with centres 128 source rows apart. A plane needs a common dy and a
+    // middle peak within 4 pixels of the line through both outer peaks.
+    wire [8:0] whole_x, top_x, mid_x, bot_x;
+    wire signed [3:0] whole_y, top_y, mid_y, bot_y;
+    wire [14:0] whole_sum, mid_best_sum;
+    wire [7:0] whole_w, mid_best_w;
+    wire whole_valid, top_valid, mid_valid, bot_valid;
+    reg [8:0] best_cx;
+    reg signed [3:0] best_cy;
+    reg [7:0] best_w;
+    reg [14:0] best_sum;
+    reg has_best, use_plane;
+    wire [8:0] dx_diff = cand_x >= best_cx ? cand_x-best_cx : best_cx-cand_x;
     wire near_best_y = coarse_dy==best_cy || coarse_dy==best_cy+4'sd1 ||
                        coarse_dy==best_cy-4'sd1;
-    wire hyp_textured = (coarse_edges_l >= 12'd64) && (coarse_edges_r >= 12'd64);
+    wire take = state==NEXT && hyp_textured;
+    wire first_take = take && !compare_alias;
+    wire clear_peaks = state==CAPTURE;
+    wire remote_take = take && compare_alias && !(dx_diff<=9'd8 && near_best_y);
+    wire [8:0] from_mid = cand_x>=mid_x ? cand_x-mid_x : mid_x-cand_x;
+    wire near_mid_y = coarse_dy==mid_y || coarse_dy==mid_y+4'sd1 || coarse_dy==mid_y-4'sd1;
+    wire remote_mid_take = take && compare_alias && !(from_mid<=9'd8 && near_mid_y);
+    wire [14:0] far_sum, far_mid_sum;
+    wire [7:0] far_w, far_mid_w;
+    wire has_far, has_far_mid;
+    wire [14:0] remote_sum = use_plane ? far_mid_sum : far_sum;
+    wire [7:0] remote_w = use_plane ? far_mid_w : far_w;
+    auto_calib_peak whole_peak(clk, clear_peaks, first_take, cand_x, coarse_dy, coarse_sum, cur_w,
+        whole_valid, whole_x, whole_y, whole_sum, whole_w);
+    auto_calib_peak upper_peak(clk, clear_peaks, first_take, cand_x, coarse_dy, top_sum, cur_w,
+        top_valid, top_x, top_y, , );
+    auto_calib_peak middle_peak(clk, clear_peaks, first_take, cand_x, coarse_dy, mid_sum, cur_w,
+        mid_valid, mid_x, mid_y, mid_best_sum, mid_best_w);
+    auto_calib_peak lower_peak(clk, clear_peaks, first_take, cand_x, coarse_dy, bot_sum, cur_w,
+        bot_valid, bot_x, bot_y, , );
+    // In the second sweep test uniqueness on the same support as the winner.
+    auto_calib_peak other_peak(clk, clear_peaks, remote_take, cand_x, coarse_dy,
+        coarse_sum, cur_w, has_far, , , far_sum, far_w);
+    auto_calib_peak other_middle(clk, clear_peaks, remote_mid_take, cand_x, coarse_dy,
+        mid_sum, cur_w, has_far_mid, , , far_mid_sum, far_mid_w);
+    wire signed [10:0] band_delta = $signed({2'b0,bot_x}) - $signed({2'b0,top_x});
+    wire signed [10:0] bend = $signed({2'b0,top_x}) + $signed({2'b0,bot_x})
+                            - $signed({1'b0,mid_x,1'b0});
+    wire sloped = top_valid && mid_valid && bot_valid && top_y==mid_y && bot_y==mid_y &&
+                  bend>=-11'sd8 && bend<=11'sd8 &&
+                  ((band_delta>=11'sd4 && band_delta<=11'sd40) ||
+                   (band_delta<=-11'sd4 && band_delta>=-11'sd40));
+    reg [22:0] load_lhs, load_rhs, mid_lhs, mid_rhs, plane_lhs, plane_rhs;
+    reg [15:0] mid_area;
+    // Periodic interiors often tie at several offsets. Only a unique
+    // centre may override the full-frame winner and its border evidence.
+    wire plane_ok = sloped && has_far_mid &&
+                    plane_lhs < plane_rhs - (plane_rhs>>5);
+    // Permit ties on periodic texture when a border disambiguates it. Veto
+    // an independently better remote centre (1/8 relative + 1/8 per column
+    // tolerance for quantisation), even if the fine gradient would be zero.
+    wire [8:0] mid_dist = mid_x>=best_cx ? mid_x-best_cx : best_cx-mid_x;
+    wire center_conflict = !use_plane && mid_dist>9'd8 &&
+         mid_lhs > mid_rhs + (mid_rhs>>3) + {10'd0,mid_area[15:3]};
+    wire coarse_unique = has_best && (use_plane ? has_far_mid : has_far) && !center_conflict &&
+                         load_lhs < load_rhs - (load_rhs>>5);
 
     wire [20:0] frame_cost, frame_energy;
     wire frame_valid, frame_anchors_ok;
@@ -95,13 +164,10 @@ module auto_calib_engine (
     reg winning_correlated, minus_correlated, plus_correlated;
     wire [20:0] cost_limit = baseline_cost - (baseline_cost >> 5);
     wire [21:0] keep_limit = {1'b0, baseline_cost} + {4'd0, baseline_cost[20:3]};
-    // 4-px smoothed 2D gradient ratio stays < 0.50 even under 15 deg screen tilt
-    // while uncorrelated random/shifted warps stay > 0.70.
+    // A low residual alone cannot distinguish periodic copies.
     wire correlated = frame_cost < ((frame_energy >> 1) + (frame_energy >> 3));
     wire better_now = frame_cost < cost_limit ||
                       (!baseline_correlated && frame_cost < baseline_cost);
-    wire better_win = winning_cost < cost_limit ||
-                      (!baseline_correlated && winning_cost < baseline_cost);
     wire keep_ok = state == PENDING && geometry_ok && !cancel &&
                    frame_valid && correlated && baseline_correlated &&
                    {1'b0, frame_cost} <= keep_limit;
@@ -129,12 +195,12 @@ module auto_calib_engine (
     always @(posedge clk or negedge rst_n) begin
         if(!rst_n) begin
             state<=IDLE; status<=0; wb_trigger<=0; dx_q4<=0; dy_q4<=0; tilt_q16<=0;
-            coarse_dx<=0; coarse_dy<=0; best_cx<=0; best_cy<=0;
-            sx<=0; sy<=0; rd_valid<=0; coarse_sum<=0; best_sum<=0; remote_sum<=0;
-            best_w<=8'd1; remote_w<=8'd1; has_best<=0; has_remote<=0; compare_alias<=0;
-            coarse_edges_l<=0; coarse_edges_r<=0;
-            cand_prod<=0; best_prod<=0; rem_cand_prod<=0; rem_best_prod<=0;
-            load_lhs<=0; load_rhs<=0;
+            coarse_dx<=0; coarse_dy<=0; phase<=0; sx<=0; sy<=0;
+            best_cx<=0; best_cy<=0; best_sum<=0; best_w<=1; has_best<=0;
+            rd_valid<=0; rd_top<=0; rd_mid<=0; rd_bot<=0;
+            compare_alias<=0; use_plane<=0; shear_q16<=0;
+            load_lhs<=0; load_rhs<=0; mid_lhs<=0; mid_rhs<=0;
+            plane_lhs<=0; plane_rhs<=0; mid_area<=0;
             baseline_cost<=0; baseline_correlated<=0; winning_cost<=0; minus_cost<=0; plus_cost<=0;
             winner_valid<=0; minus_valid<=0; plus_valid<=0;
             winning_correlated<=0; minus_correlated<=0; plus_correlated<=0;
@@ -144,71 +210,79 @@ module auto_calib_engine (
         end else begin
             wb_trigger<=0;
             rd_valid <= state == SEARCH;
-            if(rd_valid) begin
-                coarse_sum<=coarse_sum+{12'd0,coarse_err};
-                if(thumb_l != 4'd0) coarse_edges_l<=coarse_edges_l+1'b1;
-                if(thumb_r != 4'd0) coarse_edges_r<=coarse_edges_r+1'b1;
-            end
+            // Delay band membership by the synchronous page-read latency.
+            rd_top <= sy>=6'd9  && sy<=6'd19;
+            rd_mid <= sy>=6'd25 && sy<=6'd35;
+            rd_bot <= sy>=6'd41 && sy<=6'd51;
             case(state)
             IDLE: if(start) begin state<=ARM; status<=1; end
             ARM: if(sof) state<=CAPTURE;
             CAPTURE: if(sof) begin
                 if(full_l && full_r) begin
-                    coarse_dx<=7'd0; coarse_dy<=-4'sd3; sx<=8'd4; sy<=6'd5;
-                    coarse_sum<=0; coarse_edges_l<=0; coarse_edges_r<=0;
-                    best_sum<={15{1'b1}}; best_w<=8'd1; has_best<=0;
-                    remote_sum<={15{1'b1}}; remote_w<=8'd1; has_remote<=0;
-                    compare_alias<=0;
-                    state<=SEARCH;
+                    coarse_dx<=0; coarse_dy<=-4'sd3; sx<=8'd4; sy<=6'd5;
+                    phase<=0; compare_alias<=0; mid_lhs<=0; use_plane<=0;
+                    shear_q16<=0; state<=SEARCH;
                 end else begin state<=IDLE; status<=3; end
             end
             SEARCH: begin
                 if(sx==sx_end) begin
                     sx<=8'd4;
-                    if(sy==6'd55) state<=DRAIN;
-                    else sy<=sy+6'd2;
+                    if(sy==6'd58) state<=DRAIN;
+                    else sy<=sy==6'd57 ? 6'd58 : sy+6'd2;
                 end else sx<=sx+8'd1;
             end
             DRAIN: state<=EVAL;
             EVAL: begin
-                cand_prod     <= coarse_sum * best_w;
-                best_prod     <= best_sum * cur_w;
-                rem_cand_prod <= coarse_sum * remote_w;
-                rem_best_prod <= remote_sum * cur_w;
-                state         <= NEXT;
+                if(compare_alias && cand_x==best_cx && coarse_dy==best_cy)
+                    mid_lhs<=mid_sum*mid_best_w;
+                state<=NEXT;
             end
             NEXT: begin
-                if(!compare_alias && hyp_textured && (!has_best || cand_prod < best_prod)) begin
-                    best_cx<=coarse_dx; best_cy<=coarse_dy;
-                    best_sum<=coarse_sum; best_w<=cur_w; has_best<=1'b1;
-                end
-                if(compare_alias && hyp_textured && !(near_best_x && near_best_y) &&
-                   (!has_remote || rem_cand_prod < rem_best_prod)) begin
-                    remote_sum<=coarse_sum; remote_w<=cur_w; has_remote<=1'b1;
-                end
-                if(coarse_dx==7'd96 && coarse_dy==4'sd3 && compare_alias) state<=LOAD_PREP;
-                else begin
-                    sx<=8'd4; sy<=6'd5; coarse_sum<=0; coarse_edges_l<=0; coarse_edges_r<=0;
-                    if(coarse_dx==7'd96 && coarse_dy==4'sd3) begin
-                        compare_alias<=1'b1; coarse_dx<=7'd0; coarse_dy<=-4'sd3;
-                    end else if(coarse_dx==7'd96) begin
-                        coarse_dx<=7'd0; coarse_dy<=coarse_dy+4'sd1;
+                // x=384 is a single phase; never score 385..387.
+                if(phase==3 || coarse_dx==7'd96) state<=ADVANCE;
+                else begin phase<=phase+1'b1; state<=EVAL; end
+            end
+            ADVANCE: begin
+                sx<=8'd4; sy<=6'd5; phase<=0;
+                if(coarse_dx==7'd96 && coarse_dy==4'sd3) begin
+                    if(compare_alias) state<=LOAD_PREP;
+                    else begin
+                        best_cx<=whole_x; best_cy<=whole_y;
+                        best_sum<=whole_sum; best_w<=whole_w;
+                        has_best<=whole_valid;
+                        compare_alias<=1; coarse_dx<=0; coarse_dy<=-4'sd3;
+                        state<=SEARCH;
+                    end
+                end else begin
+                    if(coarse_dx==7'd96) begin
+                        coarse_dx<=0; coarse_dy<=coarse_dy+4'sd1;
                     end else coarse_dx<=coarse_dx+7'd1;
                     state<=SEARCH;
                 end
             end
             LOAD_PREP: begin
-                load_lhs <= best_sum * remote_w;
-                load_rhs <= remote_sum * best_w;
-                state    <= LOAD;
+                load_lhs<=best_sum*far_w;
+                load_rhs<=far_sum*best_w;
+                mid_rhs<=mid_best_sum*best_w;
+                mid_area<=best_w*mid_best_w;
+                plane_lhs<=mid_best_sum*far_mid_w;
+                plane_rhs<=far_mid_sum*mid_best_w;
+                state<=RESOLVE;
             end
-            // Raw capture can temporarily request identity geometry. Measure
-            // the pre-existing live warp over a separate complete frame.
+            RESOLVE: begin
+                if(plane_ok) begin
+                    // Split disparity equally between opposite H01 terms.
+                    // 65536 * (15/16) / (2 * 256 source rows) = 120.
+                    shear_q16<=band_delta*16'sd120;
+                    use_plane<=1; best_cx<=mid_x; best_cy<=mid_y;
+                    best_sum<=mid_best_sum; best_w<=mid_best_w;
+                    load_lhs<=plane_lhs; load_rhs<=plane_rhs;
+                end
+                state<=LOAD;
+            end
+            // A separate frame measures the live warp after raw capture.
             LOAD: if(sof) begin
-                // Require >= 3.125% mean-Hamming separation from the best non-adjacent
-                // remote dip: rejects periodic aliases while accepting tilted scenes.
-                if(has_best && has_remote && (load_lhs < load_rhs - (load_rhs >> 5)))
-                    state<=BASE_FRAME;
+                if(coarse_unique) state<=BASE_FRAME;
                 else begin status<=3; state<=IDLE; end
             end
             BASE_FRAME: if(sof) begin
@@ -220,7 +294,7 @@ module auto_calib_engine (
                 // (still gated by full frame_valid + correlated in VERIFY/PENDING).
                 baseline_cost<=frame_valid ? frame_cost : {21{1'b1}};
                 baseline_correlated<=frame_valid && correlated;
-                dx_q4 <= $signed({2'b00,best_cx,4'b0});
+                dx_q4 <= $signed({2'b00,best_cx,2'b0});
                 dy_q4 <= $signed({{2{best_cy[3]}},best_cy,5'b0});
                 tilt_q16<=0; axis<=0; level<=0; state<=CENTRE;
                 end
@@ -266,9 +340,8 @@ module auto_calib_engine (
             // coefficients twice, ending at the actual atomic-commit SOF.
             VERIFY: if(sof) begin
                 if(winner_valid && winning_correlated && good_score && correlated &&
-                   ((better_win && better_now) ||
-                    (baseline_correlated && {1'b0,winning_cost} <= keep_limit &&
-                     {1'b0,frame_cost} <= keep_limit))) state<=PENDING;
+                   (better_now || (baseline_correlated &&
+                    {1'b0,frame_cost} <= keep_limit))) state<=PENDING;
                 else begin status<=3; state<=IDLE; end
             end
             PENDING: if(sof) begin
@@ -282,15 +355,83 @@ module auto_calib_engine (
     end
 endmodule
 
-// Full-frame 160x60 thumbnail (4x8 pixel tiles across x=0..639, y=0..479).
-// Horizontal [1,2,1]/4 smoothing eliminates 4-px half-tile phase aliasing on
-// periodic chessboards, followed by symmetric 4-bit central-difference ternary
-// Census (E vs W across +/-8 px, S vs N across +/-8 px, deadband T=3).
+// Independent cost per left phase. 28*152*4=17024 fits in 15 bits;
+// nonzero descriptors can exceed 4095, so texture counts need 13 bits.
+module auto_calib_scores(
+    input wire clk, clear, rd_valid, rd_top, rd_mid, rd_bot,
+    input wire [15:0] left,
+    input wire [3:0] right,
+    input wire [1:0] phase,
+    output wire [14:0] total, upper, middle, lower,
+    output wire textured
+);
+    reg [14:0] all_err[0:3];
+    reg [11:0] top_err[0:3], mid_err[0:3], bot_err[0:3];
+    reg [12:0] count_l[0:3], count_r;
+    always @(posedge clk) begin
+        if(clear) count_r<=0;
+        else if(rd_valid && |right) count_r<=count_r+1'b1;
+    end
+    genvar p;
+    generate for(p=0;p<4;p=p+1) begin: lane
+        wire [3:0] l = left[4*p+:4];
+        wire [3:0] diff = l ^ right;
+        wire [2:0] err = {2'b0,diff[0]} + {2'b0,diff[1]} +
+                         {2'b0,diff[2]} + {2'b0,diff[3]};
+        always @(posedge clk) begin
+            if(clear) begin
+                all_err[p]<=0; count_l[p]<=0;
+                top_err[p]<=0; mid_err[p]<=0; bot_err[p]<=0;
+            end else if(rd_valid) begin
+                all_err[p]<=all_err[p]+{12'd0,err};
+                if(|l) count_l[p]<=count_l[p]+1'b1;
+                if(rd_top) top_err[p]<=top_err[p]+{9'd0,err};
+                if(rd_mid) mid_err[p]<=mid_err[p]+{9'd0,err};
+                if(rd_bot) bot_err[p]<=bot_err[p]+{9'd0,err};
+            end
+        end
+    end endgenerate
+    assign total=all_err[phase];
+    assign upper={3'b0,top_err[phase]};
+    assign middle={3'b0,mid_err[phase]};
+    assign lower={3'b0,bot_err[phase]};
+    assign textured=count_l[phase]>=13'd64 && count_r>=13'd64;
+endmodule
+
+// EVAL registers both cross products; NEXT updates one minimum. The bank
+// width varies with the valid overlap, so raw Hamming sums cannot be ranked.
+module auto_calib_peak(
+    input wire clk, clear, take,
+    input wire [8:0] dx,
+    input wire signed [3:0] dy,
+    input wire [14:0] score,
+    input wire [7:0] width,
+    output reg valid,
+    output reg [8:0] x,
+    output reg signed [3:0] y,
+    output reg [14:0] best,
+    output reg [7:0] best_width
+);
+    reg [22:0] cand_prod, best_prod;
+    always @(posedge clk) begin
+        cand_prod<=score*best_width;
+        best_prod<=best*width;
+        if(clear) begin
+            valid<=0; x<=0; y<=0; best<=0; best_width<=1;
+        end else if(take && (!valid || cand_prod<best_prod)) begin
+            valid<=1; x<=dx; y<=dy; best<=score; best_width<=width;
+        end
+    end
+endmodule
+
+// 4x8 means, [1,2,1]/4 horizontal smoothing and symmetric ternary Census.
+// PHASE only changes the horizontal origin. Frame integrity always checks
+// raw 640x480 coordinates, including pixels outside the last complete tile.
 // Two 4-bit tiles pack into each byte across three 2048x8 synchronous BRAM
 // pages (20 rows x 80 bytes = 1600 bytes/page = 1 GTP_DRM18K per page).
-module auto_calib_thumb (
+module auto_calib_thumb #(parameter [9:0] PHASE=0) (
     input wire clk, rst_n, sof, capture, valid,
-    input wire [9:0] x, y,
+    input wire [9:0] raw_x, y,
     input wire [15:0] rgb,
     input wire [13:0] read_addr,
     output wire [3:0] read_gradient,
@@ -304,8 +445,10 @@ module auto_calib_thumb (
     // The DDR line reader finishes an outstanding old-page request across
     // SOF. Discard that tail before collecting the new page's first row.
     reg started;
-    wire first = x==0 && y==0;
-    wire active = capture && valid && (started || first) && x<640 && y<480;
+    wire first = raw_x==0 && y==0;
+    wire [9:0] x = raw_x - PHASE;
+    wire raw_active = capture && valid && (started || first) && raw_x<640 && y<480;
+    wire active = raw_active && x<640;
     wire [7:0] col = x[9:2];
     wire [5:0] ty = y[8:3];
     reg [9:0] horiz;
@@ -403,10 +546,10 @@ module auto_calib_thumb (
     always @(posedge clk or negedge rst_n) begin
         if(!rst_n) begin next_x<=0; next_y<=0; damaged<=0; started<=0; end
         else if(sof) begin next_x<=0; next_y<=0; damaged<=0; started<=0; end
-        else if(active) begin
+        else if(raw_active) begin
             started<=1;
-            if(x!=next_x || y!=next_y) damaged<=1;
-            if(x==639) begin next_x<=0; next_y<=next_y+1'b1; end
+            if(raw_x!=next_x || y!=next_y) damaged<=1;
+            if(raw_x==639) begin next_x<=0; next_y<=next_y+1'b1; end
             else next_x<=next_x+1'b1;
         end
     end

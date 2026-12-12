@@ -1,0 +1,44 @@
+MODE scene=pitch360a12 fast=0
+BANDS top=371 mid=358 bottom=347 plane=1 shear=-2880 conflict=0
+LOAD scene=pitch360a12 dx=358 dy=0 best=172/63 remote=324/95 lhs=16340 rhs=20412
+SCORE state=9 dx4=0 dy4=0 tilt=0 valid=1 anchors=1536 cost=92400 energy=96810 corr=0 better=0
+SCORE state=10 dx4=1432 dy4=0 tilt=0 valid=1 anchors=1536 cost=26174 energy=95742 corr=1 better=1
+SCORE state=11 dx4=1416 dy4=0 tilt=0 valid=1 anchors=1536 cost=56633 energy=99393 corr=1 better=1
+SCORE state=12 dx4=1448 dy4=0 tilt=0 valid=1 anchors=1536 cost=25743 energy=95405 corr=1 better=1
+SCORE state=14 dx4=1448 dy4=0 tilt=0 valid=1 anchors=1536 cost=25743 energy=95405 corr=1 better=1
+SCORE state=11 dx4=1448 dy4=-16 tilt=0 valid=1 anchors=1536 cost=65657 energy=92341 corr=0 better=1
+SCORE state=12 dx4=1448 dy4=16 tilt=0 valid=1 anchors=1536 cost=66603 energy=93013 corr=0 better=1
+SCORE state=14 dx4=1448 dy4=16 tilt=0 valid=1 anchors=1536 cost=66603 energy=93013 corr=0 better=1
+SCORE state=11 dx4=1448 dy4=0 tilt=-656 valid=1 anchors=1536 cost=33024 energy=94930 corr=1 better=1
+SCORE state=12 dx4=1448 dy4=0 tilt=656 valid=1 anchors=1536 cost=32234 energy=94844 corr=1 better=1
+SCORE state=14 dx4=1448 dy4=0 tilt=656 valid=1 anchors=1536 cost=32234 energy=94844 corr=1 better=1
+SCORE state=11 dx4=1440 dy4=0 tilt=0 valid=1 anchors=1536 cost=7759 energy=94695 corr=1 better=1
+SCORE state=12 dx4=1456 dy4=0 tilt=0 valid=1 anchors=1536 cost=43903 energy=97395 corr=1 better=1
+SCORE state=14 dx4=1456 dy4=0 tilt=0 valid=1 anchors=1536 cost=43903 energy=97395 corr=1 better=1
+SCORE state=11 dx4=1440 dy4=-8 tilt=0 valid=1 anchors=1536 cost=34035 energy=92597 corr=1 better=1
+SCORE state=12 dx4=1440 dy4=8 tilt=0 valid=1 anchors=1536 cost=34203 energy=92611 corr=1 better=1
+SCORE state=14 dx4=1440 dy4=8 tilt=0 valid=1 anchors=1536 cost=34203 energy=92611 corr=1 better=1
+SCORE state=11 dx4=1440 dy4=0 tilt=-328 valid=1 anchors=1536 cost=11809 energy=94449 corr=1 better=1
+SCORE state=12 dx4=1440 dy4=0 tilt=328 valid=1 anchors=1536 cost=11492 energy=94516 corr=1 better=1
+SCORE state=14 dx4=1440 dy4=0 tilt=328 valid=1 anchors=1536 cost=11492 energy=94516 corr=1 better=1
+SCORE state=11 dx4=1436 dy4=0 tilt=0 valid=1 anchors=1536 cost=15748 energy=95036 corr=1 better=1
+SCORE state=12 dx4=1444 dy4=0 tilt=0 valid=1 anchors=1536 cost=15454 energy=94814 corr=1 better=1
+SCORE state=14 dx4=1444 dy4=0 tilt=0 valid=1 anchors=1536 cost=15454 energy=94814 corr=1 better=1
+SCORE state=11 dx4=1440 dy4=-4 tilt=0 valid=1 anchors=1536 cost=20815 energy=93965 corr=1 better=1
+SCORE state=12 dx4=1440 dy4=4 tilt=0 valid=1 anchors=1536 cost=21207 energy=94091 corr=1 better=1
+SCORE state=14 dx4=1440 dy4=4 tilt=0 valid=1 anchors=1536 cost=21207 energy=94091 corr=1 better=1
+SCORE state=11 dx4=1440 dy4=0 tilt=-164 valid=1 anchors=1536 cost=9570 energy=94570 corr=1 better=1
+SCORE state=12 dx4=1440 dy4=0 tilt=164 valid=1 anchors=1536 cost=9394 energy=94702 corr=1 better=1
+SCORE state=14 dx4=1440 dy4=0 tilt=164 valid=1 anchors=1536 cost=9394 energy=94702 corr=1 better=1
+SCORE state=11 dx4=1439 dy4=0 tilt=0 valid=1 anchors=1536 cost=8637 energy=94763 corr=1 better=1
+SCORE state=12 dx4=1441 dy4=0 tilt=0 valid=1 anchors=1536 cost=8523 energy=94715 corr=1 better=1
+SCORE state=14 dx4=1441 dy4=0 tilt=0 valid=1 anchors=1536 cost=8523 energy=94715 corr=1 better=1
+SCORE state=11 dx4=1440 dy4=-1 tilt=0 valid=1 anchors=1536 cost=10317 energy=94491 corr=1 better=1
+SCORE state=12 dx4=1440 dy4=1 tilt=0 valid=1 anchors=1536 cost=10549 energy=94601 corr=1 better=1
+SCORE state=14 dx4=1440 dy4=1 tilt=0 valid=1 anchors=1536 cost=10549 energy=94601 corr=1 better=1
+SCORE state=11 dx4=1440 dy4=0 tilt=-64 valid=1 anchors=1536 cost=8322 energy=94604 corr=1 better=1
+SCORE state=12 dx4=1440 dy4=0 tilt=64 valid=1 anchors=1536 cost=8245 energy=94617 corr=1 better=1
+SCORE state=15 dx4=1440 dy4=0 tilt=0 valid=1 anchors=1536 cost=7759 energy=94695 corr=1 better=1
+SCORE state=16 dx4=1440 dy4=0 tilt=0 valid=1 anchors=1536 cost=7759 energy=94695 corr=1 better=1
+LIVE scale=61440 shear=-2880 taps=245760 wb=1
+RESULT scene=pitch360a12 status=2 commits=1 dx4=1440 dy4=0 tilt=0 live_dx4=1440 live_dy4=0 winner=7759 win_corr=1 base=92400 base_corr=0

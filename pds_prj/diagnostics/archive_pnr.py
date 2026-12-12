@@ -44,7 +44,7 @@ def video_ram_inference(report):
         if cols[0].startswith("core/"):
             current = None
             if re.fullmatch(r"core/u_strip_cache_[lr]/bank\[\d+\]\.page\[\d+\]\.ram|core/u_dp_seam_finder/\w+|"
-                            r"core/u_auto_calib/(left|right)_thumbnail/thumb_page\[[012]\]\.ram", cols[0]):
+                            r"core/u_auto_calib/(left[123]?|right)_thumbnail/thumb_page\[[012]\]\.ram", cols[0]):
                 memory = cols[0]
                 if "/u_strip_cache_" in memory and cols[1].replace(" ", "") != "1Kx16":
                     raise ValueError(f"Unexpected logical strip RAM dimensions at {memory}")
@@ -70,7 +70,7 @@ def video_ram_inference(report):
     if dp.get("predecessor") != {"GTP_DRM18K": 4} or not all(dp.get(k) for k in ("cell_energy", "cost", "cost_1", "seam", "upper")):
         raise ValueError("Incomplete DP RAM inference in synthesis report")
     thumbs = {}
-    for eye in ("left", "right"):
+    for eye in ("left", "left1", "left2", "left3", "right"):
         for page in range(3):
             name = f"core/u_auto_calib/{eye}_thumbnail/thumb_page[{page}].ram"
             if memories.get(name) not in ({"GTP_DRM18K": 1}, {"GTP_DRM9K": 2}):

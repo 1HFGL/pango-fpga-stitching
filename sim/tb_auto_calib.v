@@ -11,11 +11,11 @@ module tb_auto_calib;
     reg [10:0] sample_x=0;
     reg [9:0] sample_y=0;
     reg [23:0] sample_l=0,sample_r=0;
-    wire busy,trial,commit,preempt,safe,wb_trig;
+    wire busy,trial,commit,preempt,safe,wb_trig,final_view;
     wire [1:0] status;
     wire signed [12:0] dx_q4;
     wire signed [10:0] dy_q4;
-    wire signed [15:0] tilt_q16;
+    wire signed [15:0] tilt_q16, shear_q16;
     wire [559:0] words, live;
     wire [10:0] ov_l,ov_r;
     always #5 clk=~clk;
@@ -24,8 +24,8 @@ module tb_auto_calib;
         .raw_r_valid(raw_valid && !(omit_right && raw_y==17 && raw_x==111)),.raw_r_x(raw_x),.raw_r_y(raw_y),.raw_r_rgb(raw_r),
         .pix_valid(sample_valid),.pix_x(sample_x),.pix_y(sample_y),.pix_l_rgb(sample_l),.pix_r_rgb(sample_r),
         .busy(busy),.trial(trial),.commit(commit),.raw_capture(),.wb_trigger(wb_trig),
-        .status(status),.dx_q4(dx_q4),.dy_q4(dy_q4),.tilt_q16(tilt_q16));
-    auto_calib_geometry geometry(.dx_q4(dx_q4),.dy_q4(dy_q4),.tilt_q16(tilt_q16),.safe(safe),.words(words));
+        .status(status),.dx_q4(dx_q4),.dy_q4(dy_q4),.tilt_q16(tilt_q16),.shear_q16(shear_q16),.final_view(final_view));
+    auto_calib_geometry geometry(.dx_q4(dx_q4),.dy_q4(dy_q4),.tilt_q16(tilt_q16),.shear_q16(shear_q16),.final_view(final_view),.safe(safe),.words(words));
     calib_param_reg #(.CLK_FREQ(1152000),.FLAT_PRESET(1)) bank(.clk_ctrl(clk),.rst_ctrl_n(rst_n),
         .clk_vout(clk),.rst_vout_n(rst_n),.uart_rx(uart),.scan_frame_sof(sof),.preset_toggle(preset_toggle),
         .auto_commit(collision_offer || (commit && safe && !stop_key && !preempt)),.auto_words(words),.auto_preempt(preempt),
@@ -45,7 +45,7 @@ module tb_auto_calib;
     reg signed [15:0] gt;
     wire gs;
     wire [559:0] gw;
-    auto_calib_geometry limits(.dx_q4(gx),.dy_q4(gy),.tilt_q16(gt),.safe(gs),.words(gw));
+    auto_calib_geometry limits(.dx_q4(gx),.dy_q4(gy),.tilt_q16(gt),.shear_q16(16'sd0),.final_view(1'b1),.safe(gs),.words(gw));
     initial begin
         gx=528; gy=40; gt=640; #1;
         if(gs!==1 || $signed(gw[56+:28])!=-6160384 || $signed(gw[308+:28])!=-14811136 ||
@@ -187,8 +187,8 @@ module tb_auto_calib;
                 row_y=y-4;
                 for(col=384;col<=639;col=col+8) for(step=3;step<7;step=step+1) begin
                     x=col+step;
-                    ul=(a0*x+a2)>>>12; vl=(a3*x+a4*row_y+a5)>>>12;
-                    ur=(b0*x+b2)>>>12; vr=(b3*x+b4*row_y+b5)>>>12;
+                    ul=(a0*x+$signed(m[28+:28])*row_y+a2)>>>12; vl=(a3*x+a4*row_y+a5)>>>12;
+                    ur=(b0*x+$signed(m[280+:28])*row_y+b2)>>>12; vr=(b3*x+b4*row_y+b5)>>>12;
                     @(negedge clk);
                     sample_valid=!(omit_above && x==390 && row_y==44) && ul>=0 && ur>=0 && vl>=0 && vr>=0 && ul<639*16 && ur<639*16 && vl<479*16 && vr<479*16;
                     sample_x=x; sample_y=row_y;
@@ -199,8 +199,8 @@ module tb_auto_calib;
                 end
                 for(col=384;col<=639;col=col+8) for(step=0;step<7;step=step+1) begin
                     x=col+step;
-                    ul=(a0*x+a2)>>>12; vl=(a3*x+a4*y+a5)>>>12;
-                    ur=(b0*x+b2)>>>12; vr=(b3*x+b4*y+b5)>>>12;
+                    ul=(a0*x+$signed(m[28+:28])*y+a2)>>>12; vl=(a3*x+a4*y+a5)>>>12;
+                    ur=(b0*x+$signed(m[280+:28])*y+b2)>>>12; vr=(b3*x+b4*y+b5)>>>12;
                     @(negedge clk);
                     sample_valid=!(omit_anchor && x==390 && y==48) && ul>=0 && ur>=0 && vl>=0 && vr>=0 && ul<639*16 && ur<639*16 && vl<479*16 && vr<479*16;
                     sample_x=x; sample_y=y;
@@ -474,7 +474,7 @@ module tb_auto_calib;
         collision_offer=1; frame_edge; collision_offer=0;
         for(k=0;k<20;k=k+1) if(live[28*k+:28]!==preset_one(k)) fail("preset/auto SOF collision mixed banks");
         if(busy || live===prior || commits!=6) fail("preset did not preempt auto search");
-        $display("tb_auto_calib PASS 160x60+4px, gain-mismatch, near/mid-tilt/far/360px, keep-OK, dark/periodic refusal, cancel, UART and KEY7");
+        $display("tb_auto_calib PASS 160x60, four phases, gain-mismatch, near/mid-tilt/far/360px, keep-OK, dark/periodic refusal, cancel, UART and KEY7");
         $finish;
     end
     initial begin #900000000; fail("watchdog timeout"); end

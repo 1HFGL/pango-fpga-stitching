@@ -8,21 +8,13 @@ module auto_calib_geometry #(
     input wire signed [12:0] dx_q4,   // uL-uR, quarter-pixel units
     input wire signed [10:0] dy_q4,   // vL-vR at x=PANO_W/2, quarter-pixel units
     input wire signed [15:0] tilt_q16,
+    input wire final_view,
+    input wire signed [15:0] shear_q16, // left H01; right H01 is its negative
     output wire [559:0] words,
     output wire safe
 );
-    // Equal isotropic scaling of both images keeps the output pixel aspect ratio.
-    // The vertical guard bands at each end provide room for disparity and shear.
-    localparam signed [27:0] SCALE = 28'sd61440;  // 15/16
     localparam signed [27:0] CENTER_X = PANO_W >> 1;
-    localparam signed [27:0] U_BASE = ((CAM_W >> 1) << 16) - CENTER_X*SCALE;
-    localparam signed [27:0] V_BASE = CAM_H << 11; // CAM_H/32 in Q16
-    localparam [27:0] MAX_EXCURSION = V_BASE - 28'd32768;
-    // 32 slots, rows 0..31 preloaded. Row 30 plus its bilinear neighbor
-    // must both have arrived before the first active panorama pixel.
-    localparam [27:0] MAX_FIRST = 28'd2031615;   // strictly below 31.0
-    localparam [27:0] ROW_EXCURSION_LIMIT = MAX_EXCURSION < MAX_FIRST - V_BASE ?
-                                           MAX_EXCURSION : MAX_FIRST - V_BASE;
+    localparam signed [27:0] CENTER_Y = CAM_H >> 1;
     wire signed [27:0] half_dx = {{2{dx_q4[12]}}, dx_q4, 13'b0};
     wire signed [27:0] half_dy = {{4{dy_q4[10]}}, dy_q4, 13'b0};
     wire signed [27:0] slope = {{12{tilt_q16[15]}},tilt_q16};
@@ -31,9 +23,39 @@ module auto_calib_geometry #(
     wire [27:0] tilt_mag = pivot_term[27] ? -pivot_term : pivot_term;
     wire [27:0] excursion = dy_mag + tilt_mag;
 
+    // Preserve the pixel aspect ratio. A flat rig need not throw away 15
+    // rows at each end: choose the largest guarded 640x480 aperture. Keep
+    // the 15/16 pitch scale used to convert the measured band difference.
+    wire wide = final_view && shear_q16==0 && CAM_H==480 && CAM_W==640 && PANO_W==1024;
+    wire signed [27:0] scale = !wide ? 28'sd61440 :
+                    excursion <= 28'd28672  ? 28'sd65280 :  // 255/256
+                    excursion <= 28'd212992 ? 28'sd64512 :  // 63/64
+                    excursion <= 28'd458752 ? 28'sd63488 :  // 31/32
+                                              28'sd61440;   // 15/16
+    wire signed [27:0] u_base = ((CAM_W >> 1) << 16) - CENTER_X*scale;
+    wire signed [27:0] v_base = CENTER_Y*(28'sd65536-scale);
+    wire signed [27:0] shear = {{12{shear_q16[15]}},shear_q16};
+    wire signed [27:0] shear_pivot = shear*CENTER_Y;
+    wire [27:0] shear_mag = shear_pivot[27] ? -shear_pivot : shear_pivot;
+    wire [15:0] abs_shear = shear_q16[15] ? -shear_q16 : shear_q16;
+    // At x=384 and 639 the complete 256-column scoring band must have
+    // bilinear neighbours in both eyes for every row, even under shear.
+    wire [28:0] u_extent = {1'b0,half_dx} + {1'b0,shear_mag};
+    // Right edge is tighter: 320 + 127*(15/16) + extent must
+    // stay strictly below 639. At that bound x=384 also stays >=0.
+    localparam integer U_LIMIT = ((CAM_W - 1 - (CAM_W >> 1)) << 16) - 127*61440;
+    wire horiz_safe = abs_shear<=16'd4800 && u_extent<U_LIMIT;
+    // With zero shear even the widest view has a spare half-pixel at
+    // dx=384. Otherwise the scale is fixed at 15/16 (U_LIMIT above).
+    // At most row 30 plus one neighbour may be needed before the first
+    // active pixel. Reserve at least half a row at the bottom.
+    localparam integer MAX_V_BASE = (CAM_H >> 1)*4096;
+    wire rows_safe = MAX_V_BASE+excursion < 28'd2031616 &&
+                     excursion + 28'd32768 <= MAX_V_BASE;
+
     // The columns of the overlap are centered by construction: uL/uR at
-    // the panorama center are CAM_W/2 +/- dx/2. The true overlap is wider
-    // by 16/15; rounding the raw extent inward guarantees bilinear neighbors.
+    // the panorama centre are CAM_W/2 +/- dx/2. The horizontal safety
+    // check protects the entire seam interval, including the end rows.
     wire [11:0] dx_ceil = ({1'b0,dx_q4[12:2]} + (|dx_q4[1:0]));
     wire enough_overlap = dx_ceil + 12'd4 < CAM_W;
     wire [10:0] conservative_width = CAM_W - 2 - dx_ceil;
@@ -42,7 +64,7 @@ module auto_calib_geometry #(
     wire [10:0] start_x = CENTER_X - (band >> 1);
     wire [10:0] end_x = start_x + band - 1'b1;
 
-    // Each output scanline advances by 15/16 source rows. Across a complete
+    // Each output scanline advances by at most one row. Across a complete
     // eye, |slope| <= 0.025 gives <18 rows of shear for 640 samples; adding
     // the 12-row lookahead stays inside the 32-slot ring. The additional sweep
     // assertion enforces that headroom for other supported parameterizations.
@@ -52,14 +74,15 @@ module auto_calib_geometry #(
     assign safe = dx_q4 >= 0 && dx_q4 <= 13'sd1536 &&
                   dy_q4 >= -11'sd96 && dy_q4 <= 11'sd96 &&
                   abs_slope <= SLOPE_LIMIT && enough_overlap &&
-                  V_BASE <= MAX_FIRST && excursion <= ROW_EXCURSION_LIMIT;
-    wire signed [27:0] left_u = U_BASE + half_dx;
-    wire signed [27:0] right_u = U_BASE - half_dx;
-    wire signed [27:0] left_v = V_BASE + half_dy;
-    wire signed [27:0] right_v = V_BASE - half_dy - pivot_term;
+                  rows_safe && horiz_safe;
+    wire signed [27:0] left_u = u_base + half_dx - shear_pivot;
+    wire signed [27:0] right_u = u_base - half_dx + shear_pivot;
+    wire signed [27:0] left_v = v_base + half_dy;
+    wire signed [27:0] right_v = v_base - half_dy - pivot_term;
+    wire signed [27:0] right_shear = -shear;
     localparam [27:0] Z=28'd0, ONE=28'd65536;
     // Low word first, identical to calib_param_reg's 20-word bank.
     assign words = {{17'd0,end_x},{17'd0,start_x},
-                    ONE,Z,Z,right_v,SCALE,slope,right_u,Z,SCALE,
-                    ONE,Z,Z,left_v,SCALE,Z,left_u,Z,SCALE};
+                    ONE,Z,Z,right_v,scale,slope,right_u,right_shear,scale,
+                    ONE,Z,Z,left_v,scale,Z,left_u,shear,scale};
 endmodule

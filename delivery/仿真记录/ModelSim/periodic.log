@@ -1,0 +1,6 @@
+MODE scene=periodic fast=0
+BANDS top=10 mid=10 bottom=10 plane=0 shear=0 conflict=0
+LOAD scene=periodic dx=10 dy=0 best=0/150 remote=0/126 lhs=0 rhs=0
+LIVE scale=61440 shear=0 taps=0 wb=0
+RESULT scene=periodic status=3 commits=0 dx4=0 dy4=0 tilt=0 live_dx4=528 live_dy4=40 winner=0 win_corr=0 base=0 base_corr=0
+Errors: 0, Warnings: 0

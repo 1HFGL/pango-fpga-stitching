@@ -1,0 +1,44 @@
+MODE scene=skip2y fast=0
+BANDS top=202 mid=92 bottom=312 plane=0 shear=0 conflict=0
+LOAD scene=skip2y dx=202 dy=8 best=279/102 remote=477/129 lhs=35991 rhs=48654
+SCORE state=9 dx4=0 dy4=0 tilt=0 valid=1 anchors=1536 cost=56703 energy=65601 corr=0 better=0
+SCORE state=10 dx4=808 dy4=32 tilt=0 valid=1 anchors=1536 cost=23870 energy=80400 corr=1 better=1
+SCORE state=11 dx4=792 dy4=32 tilt=0 valid=1 anchors=1536 cost=50195 energy=75675 corr=0 better=1
+SCORE state=12 dx4=824 dy4=32 tilt=0 valid=1 anchors=1536 cost=50210 energy=75798 corr=0 better=1
+SCORE state=14 dx4=824 dy4=32 tilt=0 valid=1 anchors=1536 cost=50210 energy=75798 corr=0 better=1
+SCORE state=11 dx4=808 dy4=16 tilt=0 valid=1 anchors=1536 cost=44579 energy=82449 corr=1 better=1
+SCORE state=12 dx4=808 dy4=48 tilt=0 valid=1 anchors=1536 cost=24028 energy=80468 corr=1 better=1
+SCORE state=14 dx4=808 dy4=48 tilt=0 valid=1 anchors=1536 cost=24028 energy=80468 corr=1 better=1
+SCORE state=11 dx4=808 dy4=32 tilt=-656 valid=1 anchors=1536 cost=23262 energy=81286 corr=1 better=1
+SCORE state=12 dx4=808 dy4=32 tilt=656 valid=1 anchors=1536 cost=22951 energy=81085 corr=1 better=1
+SCORE state=14 dx4=808 dy4=32 tilt=656 valid=1 anchors=1536 cost=22951 energy=81085 corr=1 better=1
+SCORE state=11 dx4=800 dy4=32 tilt=656 valid=1 anchors=1536 cost=39286 energy=80238 corr=1 better=1
+SCORE state=12 dx4=816 dy4=32 tilt=656 valid=1 anchors=1536 cost=39055 energy=80233 corr=1 better=1
+SCORE state=14 dx4=816 dy4=32 tilt=656 valid=1 anchors=1536 cost=39055 energy=80233 corr=1 better=1
+SCORE state=11 dx4=808 dy4=24 tilt=656 valid=1 anchors=1536 cost=37488 energy=81536 corr=1 better=1
+SCORE state=12 dx4=808 dy4=40 tilt=656 valid=1 anchors=1536 cost=11008 energy=81774 corr=1 better=1
+SCORE state=14 dx4=808 dy4=40 tilt=656 valid=1 anchors=1536 cost=11008 energy=81774 corr=1 better=1
+SCORE state=11 dx4=808 dy4=40 tilt=328 valid=1 anchors=1536 cost=7778 energy=82160 corr=1 better=1
+SCORE state=12 dx4=808 dy4=40 tilt=984 valid=1 anchors=1536 cost=13916 energy=81646 corr=1 better=1
+SCORE state=14 dx4=808 dy4=40 tilt=984 valid=1 anchors=1536 cost=13916 energy=81646 corr=1 better=1
+SCORE state=11 dx4=804 dy4=40 tilt=328 valid=1 anchors=1536 cost=16529 energy=82377 corr=1 better=1
+SCORE state=12 dx4=812 dy4=40 tilt=328 valid=1 anchors=1536 cost=16656 energy=82366 corr=1 better=1
+SCORE state=14 dx4=812 dy4=40 tilt=328 valid=1 anchors=1536 cost=16656 energy=82366 corr=1 better=1
+SCORE state=11 dx4=808 dy4=36 tilt=328 valid=1 anchors=1536 cost=13461 energy=82067 corr=1 better=1
+SCORE state=12 dx4=808 dy4=44 tilt=328 valid=1 anchors=1536 cost=15538 energy=81966 corr=1 better=1
+SCORE state=14 dx4=808 dy4=44 tilt=328 valid=1 anchors=1536 cost=15538 energy=81966 corr=1 better=1
+SCORE state=11 dx4=808 dy4=40 tilt=164 valid=1 anchors=1536 cost=6283 energy=82219 corr=1 better=1
+SCORE state=12 dx4=808 dy4=40 tilt=492 valid=1 anchors=1536 cost=9398 energy=81892 corr=1 better=1
+SCORE state=14 dx4=808 dy4=40 tilt=492 valid=1 anchors=1536 cost=9398 energy=81892 corr=1 better=1
+SCORE state=11 dx4=807 dy4=40 tilt=164 valid=1 anchors=1536 cost=8316 energy=82360 corr=1 better=1
+SCORE state=12 dx4=809 dy4=40 tilt=164 valid=1 anchors=1536 cost=8365 energy=82223 corr=1 better=1
+SCORE state=14 dx4=809 dy4=40 tilt=164 valid=1 anchors=1536 cost=8365 energy=82223 corr=1 better=1
+SCORE state=11 dx4=808 dy4=39 tilt=164 valid=1 anchors=1536 cost=7008 energy=82246 corr=1 better=1
+SCORE state=12 dx4=808 dy4=41 tilt=164 valid=1 anchors=1536 cost=7367 energy=82225 corr=1 better=1
+SCORE state=14 dx4=808 dy4=41 tilt=164 valid=1 anchors=1536 cost=7367 energy=82225 corr=1 better=1
+SCORE state=11 dx4=808 dy4=40 tilt=100 valid=1 anchors=1536 cost=5698 energy=82184 corr=1 better=1
+SCORE state=12 dx4=808 dy4=40 tilt=228 valid=1 anchors=1536 cost=6824 energy=82184 corr=1 better=1
+SCORE state=15 dx4=808 dy4=40 tilt=100 valid=1 anchors=1536 cost=5503 energy=80887 corr=1 better=1
+SCORE state=16 dx4=808 dy4=40 tilt=100 valid=1 anchors=1536 cost=5503 energy=80887 corr=1 better=1
+LIVE scale=63488 shear=0 taps=245760 wb=1
+RESULT scene=skip2y status=2 commits=1 dx4=808 dy4=40 tilt=100 live_dx4=808 live_dy4=40 winner=5698 win_corr=1 base=56703 base_corr=0

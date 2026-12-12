@@ -9,24 +9,38 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 from fixed_golden_model import homography_coords, row_window
 
 
-def matrices(dx4, dy4, tilt):
-    # Physical center in both source images projected from canvas x=512.
-    left = (61440, 0, -160 * 65536 + dx4 * 8192,
-            0, 61440, 15 * 65536 + dy4 * 8192, 0, 0, 65536)
-    right = (61440, 0, -160 * 65536 - dx4 * 8192,
-             tilt, 61440, 15 * 65536 - dy4 * 8192 - tilt * 512, 0, 0, 65536)
+def aperture(excursion):
+    # The output aperture can expand only for a non-sheared final view.
+    # Keep at least half a source row at both ends.
+    return np.select([excursion <= 28672, excursion <= 212992, excursion <= 458752],
+                     [65280, 64512, 63488], default=61440)
+
+
+def matrices(dx4, dy4, tilt, shear=0, final=False):
+    excursion = abs(dy4) * 8192 + abs(tilt) * 512
+    scale = int(aperture(excursion)) if final and not shear else 61440
+    base_u = 320 * 65536 - 512 * scale
+    base_v = 240 * (65536 - scale)
+    delta = dx4 * 8192 - shear * 240
+    left = (scale, shear, base_u + delta,
+            0, scale, base_v + dy4 * 8192, 0, 0, 65536)
+    right = (scale, -shear, base_u - delta,
+             tilt, scale, base_v - dy4 * 8192 - tilt * 512, 0, 0, 65536)
     return left, right
 
 
-def check_case(dx4, dy4, tilt):
+def check_case(dx4, dy4, tilt, shear=0, final=False):
     columns = np.arange(1024, dtype=np.int64)
     max_span = 0
     optical_ranges = []
-    for matrix in matrices(dx4, dy4, tilt):
+    for matrix in matrices(dx4, dy4, tilt, shear, final):
         top, _, _ = homography_coords(matrix, columns, 0, 640, 480)
         bottom, _, _ = homography_coords(matrix, columns, 479, 640, 480)
-        assert top.any() and np.array_equal(top, bottom), (dx4, dy4, tilt)
-        assert np.all(top[384:640]), (dx4, dy4, tilt)
+        # The outer limits move under H01. The common 256 columns must
+        # remain covered at both extremes and hence on all affine rows.
+        assert np.all(top[384:640] & bottom[384:640]), (dx4, dy4, tilt, shear)
+        if not shear:
+            assert np.array_equal(top, bottom)
         active = columns[top]
         optical_ranges.append((int(active[0]), int(active[-1])))
         result = row_window(matrix, 640, 480, 1024)
@@ -53,6 +67,14 @@ def main():
     assert (639 * 1638 + 61439) // 61440 + 12 < 31
     assert not accepted[-1, -1] and not accepted[0, 0]
 
+    effective = excursion[accepted]
+    scales = aperture(effective)
+    y0 = 240 * (65536 - scales)
+    assert (y0 - effective).min() >= 32768
+    assert (y0 + effective).max() < 31 * 65536
+    assert (y0 + effective + 479 * scales).max() < 479 * 65536
+    assert y0.min() // 65536 == 0 and (y0 + 479 * scales).max() // 65536 == 478
+
     samples = set()
     for dy in (-96, -40, 0, 40, 96):
         bound = int(slopes[accepted[dy + 96]].max())
@@ -60,6 +82,15 @@ def main():
             for dx in (0, 529, 1280, 1536):
                 samples.add((dx, dy, tilt))
     samples.add((528, 40, 640))
+    # Repeat the publication view at each scale transition, plus the
+    # largest safe dx at each tested shear (both signs and row extremes).
+    extra = {(dx, dy, 0, 0, True) for dx in (0, 1536)
+             for dy in (0, 3, 4, 26, 27, 56, 57, 96)}
+    for shear in (-4800, -3960, -2400, -480, 480, 2400, 3960, 4800):
+        max_dx = min(1536, (199 * 65536 + 61440 - 1 - abs(shear) * 240) // 8192)
+        for tilt in (-1638, 0, 1638):
+            extra.add((max_dx, 0, tilt, shear, True))
+    samples.update(extra)
     max_rows = max(check_case(*sample)[0] for sample in sorted(samples))
     default_rows, ranges = check_case(528, 40, 640)
     assert ranges == [(101, 781), (242, 922)]

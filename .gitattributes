@@ -1,0 +1,14 @@
+# PDS hashes exact checkout bytes. Keep the accepted mixed line endings.
+rtl/** text eol=crlf
+rtl/stitch/auto_calib_engine.v text eol=lf
+rtl/stitch/auto_calib_geometry.v text eol=lf
+rtl/top_dual_stitch.v text eol=lf
+pds_prj/mes50hp_stitch.pds text eol=crlf
+pds_prj/stitch_params.vh text eol=crlf
+pds_prj/constraints/** text eol=crlf
+pds_prj/constraints/mes50hp_ddc.rcf -text
+pds_prj/ip/** -text
+pds_prj/reports/board/ddr_routed/production/** -text
+delivery/** -text
+*.zip binary
+*.sbit binary

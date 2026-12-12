@@ -1,0 +1,5 @@
+MODE scene=conflict fast=0
+BANDS top=204 mid=80 bottom=204 plane=0 shear=0 conflict=1
+LOAD scene=conflict dx=204 dy=0 best=1051/101 remote=1302/74 lhs=77774 rhs=131502
+LIVE scale=61440 shear=0 taps=0 wb=0
+RESULT scene=conflict status=3 commits=0 dx4=0 dy4=0 tilt=0 live_dx4=528 live_dy4=40 winner=0 win_corr=0 base=0 base_corr=0
