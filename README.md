@@ -2,17 +2,17 @@
 
 基于紫光同创 **MES50HP V1.0（PGL50H-6FBG484）**、**MES-HDMI-BASE V1.1** 视频底板、双目 **OV5640** 与 **MS7210** 的纯 FPGA 60 fps 双目实时拼接与植被恢复监测系统。HDMI 输出 `1024×600@60Hz`，有效全景区 `1024×480`，支持脱机片上自标定、1D 动态规划最佳拼接缝、流式双频段融合、一次触发灰世界白平衡，以及基于超绿指数 `ExG` 的 3×6 分区（`A1..C6`）植被覆盖率实时监测与补植定位。
 
-## 2026-12-14 双目植被恢复监测与补植定位版
+## 2026-12-14 植被监测修复与时序优化 · 7D71F186
 
-[下载 SRAM 位流](pds_prj/reports/board/ddr_routed/production/mes50hp_board_top.sbit) · [PDS 签收摘要](pds_prj/reports/board/ddr_routed/production/summary.json) · [IO 时序摘要](pds_prj/reports/board/ddr_routed/production/highspeed_io/summary.json)
+[下载 SRAM 位流](pds_prj/reports/board/ddr_routed/production/mes50hp_board_top.sbit) · [本版验证和上板步骤](docs/veg-monitor/README.md) · [PDS 签收摘要](pds_prj/reports/board/ddr_routed/production/summary.json) · [I/O 时序摘要](pds_prj/reports/board/ddr_routed/production/highspeed_io/summary.json)
 
-- **全流程静态、仿真与冷端签收已通过**（`pds_prj/reports/video_base_runs/20261214-072438-36fdbb08f1/flash_confirmation.json`，`bitstream_stale=false`）：ModelSim **12/12 PASS**（`FULL(lossless)`, `0 Errors, 0 Warnings`）、Python **25/25 PASS**、官方 PDS `2022.2-SP6.7.1` 8 角 STA **`All Constraints Met.`**。
-- **时序与资源实测**：`Slow_Setup +0.015 ns`、`Slow_Hold +0.204 ns`、`clk_vout +2.227 ns`（估算 `55.25 MHz` / 0 违例）、`HDMI +5.282 / +9.358 ns`（`188/188` PASS）；PGL50H 资源占用 `LUT 24,648`（48.1%）、`FF 19,294`、`DRM 80.5`（60.1%）、`APM 66`、`IO 149`、`PLL 4`。
-- **位流信息**：正式版 `.sbit` SHA-256 为 `1F85681EDD70888D27CE0101B72542F83E04CD1AD3D3FE6A9F92C12CDE577D9E`；**尚未进行实板烧录与实机场景验收**。
+- **换取景后重新建档。** 切换预设、片上标定或串口提交使矩阵或重叠区实际变化时，已经建档或正在建档的系统显示 `REBASE`。画面稳定后用 `KEY6` 重新确认。相同参数重复写入和取消标定保留档案。
+- **本版验证。** ModelSim 全量回归 12/12，Python 检查 25/25。PDS 2022.2-SP6.7.1 布线后慢、快角共 8 项时序检查通过，高速 I/O 188/188。Slow Setup +0.480 ns，Slow Hold +0.223 ns，Fast Hold +0.167 ns，视频域 +3.401 ns。尚有 98 个端口缺少至少一项外部延时约束，范围见验证记录。
+- **资源与位流。** LUT 25,347，FF 19,348，DRM 80.5，APM 66，I/O 149，PLL 4。位流 SHA-256 为 `7D71F18679EA4C97DAD6DDFA79A3059EE2F8E107A7049F1EF00A6E055D57F739`。**尚未上板验证。** [构建指纹与报告哈希](pds_prj/reports/board/ddr_routed/production/bitstream.json)可随工程校验，编程回执在本机生成。
 
 ## 历史发布参考（2026-12-11 / 2026-12-12）
 
-- `2026-12-12` 自标定修正包：[历史工程 ZIP](delivery/MES50HP_A7CE57F7.zip) · [回归结果](delivery/图像回归.csv) · [改动与实板复测方法](docs/online-calib/2026-12-12-calib-fix.md)（位流 `A7CE57F7...` 已由 2026-12-14 植被监测版替代）。
+- `2026-12-12` 自标定修正包：[历史工程 ZIP](https://github.com/1HFGL/pango-fpga-stitching/blob/68665d7df9b9efb84ce5b6c12c41890b403b188b/delivery/MES50HP_A7CE57F7.zip) · [回归结果](delivery/图像回归.csv) · [改动与实板复测方法](docs/online-calib/2026-12-12-calib-fix.md)（位流 `A7CE57F7...` 已由 2026-12-14 植被监测版替代）。
 
 ## 板上按键与功能
 
@@ -24,7 +24,7 @@
 | `KEY3` (`U6`) | 系统低有效复位（`sys_rst_n`） |
 | `KEY4` (`T7`) | 开关重叠区 RGB 色彩均衡（`COLOR`，不改写 OV5640 白平衡寄存器） |
 | `KEY5` (`W9`) | 开关 DP 最佳拼接缝（`DP`） |
-| `KEY6` (`Y8`) | 短按开关植被监测 OSD 叠加（硬件上电默认开启）；长按 `≥ 1 s` 进入建档待确认（底栏显示 `BASE? KEY6` 保持 `3 s`）；`3 s` 内再次短按确认采集 `T0` 基线并强制开启 OSD |
+| `KEY6` (`Y8`) | 短按开关监测叠加。长按约 1 秒，见 `BASE? KEY6` 后松手，在提示出现后 3 秒内再短按并松开。超时取消，持续按住不会延长时限。 |
 | `KEY7` (`Y7`) | 短按切换平行双目预设并恢复出厂白平衡；长按 `~0.5 s` 触发片上自标定（`CAL RUN / OK / FAIL`）与一次触发灰世界 AWB；标定中再按取消 |
 
 ## 历史发布状态（2026-12-11）
