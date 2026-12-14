@@ -2,7 +2,7 @@
 
 2026 年 12 月 14 日，MES50HP + MES-HDMI-BASE V1.1。以 [主分支 68665d7](https://github.com/1HFGL/pango-fpga-stitching/commit/68665d7df9b9efb84ce5b6c12c41890b403b188b) 的独立冷重建为对照。
 
-[当前位流](../../pds_prj/reports/board/ddr_routed/production/mes50hp_board_top.sbit) · [构建指纹](../../pds_prj/reports/board/ddr_routed/production/bitstream.json) · [回归摘要](regression.json) · [图像用例](image-regression.csv)
+[当前位流](../../pds_prj/reports/board/ddr_routed/production/mes50hp_board_top.sbit) · [构建指纹](../../pds_prj/reports/board/ddr_routed/production/bitstream.json) · [回归摘要](regression.json) · [图像用例](image-regression.csv) · [1080p 桌面测试图](test_scenes/)
 
 **本版通过仿真和布局布线后检查，尚未上板。** 位流 SHA-256 为 `7D71F18679EA4C97DAD6DDFA79A3059EE2F8E107A7049F1EF00A6E055D57F739`。全板最小建立时间裕量增加 0.465 ns，视频域增加 1.174 ns。输出时钟仍为 49.2 MHz。
 

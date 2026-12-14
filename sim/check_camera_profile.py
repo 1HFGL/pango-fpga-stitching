@@ -67,6 +67,11 @@ def deserialize_table(raw):
 
 
 def locate_archives(search_dir):
+    for base in (search_dir, search_dir / 'vendor_ref'):
+        mes_arc = base / 'MES50HP_v2.rar'
+        ov_arcs = sorted(base.glob('OV5640*.rar'))
+        if mes_arc.is_file() and ov_arcs:
+            return mes_arc, ov_arcs[0]
     mes_arc = search_dir / 'MES50HP_v2.rar'
     ov_arcs = sorted(search_dir.glob('OV5640*.rar'))
     return (mes_arc if mes_arc.is_file() else None), (ov_arcs[0] if ov_arcs else None)

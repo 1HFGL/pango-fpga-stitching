@@ -37,15 +37,16 @@
 - [植被监测修复与时序验证](docs/veg-monitor/README.md) · [验证报告](docs/验证报告.md) · [视频底板联调结果](docs/video_base_validation_results.md) · [在线标定验收报告](docs/online-calib/验收报告.md)
 - [实板联调与验收手册](docs/实板联调与验收测试手册.md) · [视频底板复测与采集](docs/video_base_verification.md) · [上位机脚本说明](scripts/README.md)
 - [系统实现与交付指南](docs/实现与交付指南.md) · [接口契约与命名字典](docs/接口契约与命名字典.md) · [架构图](docs/工程架构图.html)
-- [PDS 工程](pds_prj/mes50hp_stitch.pds) · [官方冷重建与签收](scripts/verify_and_rebuild_video_base.ps1) · [149 锁脚审计](pds_prj/reports/board_pin_audit.csv) · [标定图集](docs/calibration_chart/)
+- [PDS 工程](pds_prj/mes50hp_stitch.pds) · [官方冷重建与签收](scripts/verify_and_rebuild_video_base.ps1) · [149 锁脚审计](pds_prj/reports/board_pin_audit.csv) · [标定图集](docs/calibration_chart/) · [植被测试图集](docs/veg-monitor/test_scenes/)
 
 ## 模块目录速查
 
-| 分工 | 目录 | 核心模块 |
+| 分工 | 目录 | 核心模块 / 内容 |
 |---|---|---|
 | **采集与帧存** | `rtl/clk_rst/`、`rtl/capture/`、`rtl/ddr3_hub/`、`rtl/net/`、`pds_prj/` | `sys_clk_rst`、`sccb_dual_master`、`dvp_rx_channel`、`cam_sync_mon`、`ddr3_frame_hub`、`eth_udp_tx` |
 | **标定与监测** | `rtl/stitch/`、`scripts/` | `auto_calib_engine`（`160×60` Census + `4-px` 梯度）、`auto_calib_geometry`、`calib_param_reg`、`warp_coord_gen`、`strip_cache_4b`、`bilinear_interp`、`veg_monitor`（3×6 分区 ExG 植被恢复监测） |
 | **融合与显示** | `rtl/blend/`、`rtl/display/` | `color_equalizer`、`dp_seam_finder`、`alpha_blender`（含 `BLEND 3` 双频段）、`vout_timing_gen`、`osd_overlay`、`hdmi_tx_packer`、`board_hmi_ctrl` |
+| **文档与素材** | `docs/`、`sim/`、`delivery/`、`vendor_ref/`（本地忽略） | 技术手册与验证记录、A3 / 40×30 cm / A4 标定板（`docs/calibration_chart/`）、1080p 航拍生态测试图（`docs/veg-monitor/test_scenes/`）、本地硬件资料压缩包（`vendor_ref/`） |
 
 ## 常用验证与烧录命令
 
