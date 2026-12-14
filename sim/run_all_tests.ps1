@@ -9,6 +9,7 @@ param(
     [ValidateRange(0,100000)][int]$StallCycles = 0,
     [ValidateRange(0,1000000)][int]$StallPeriod = 0,
     [switch]$FullRateWindow,
+    [switch]$VegFull,
     [switch]$Fast,
     [switch]$NoCache,
     [ValidateRange(0,64)][int]$Jobs = 0
@@ -230,6 +231,7 @@ try {
     if ($Test -in @('tb_production_stress','tb_board_bringup')) { $sims += 'sim/tb_full_system.v' }
     elseif ($StallCycles -ne 0 -or $StallPeriod -ne 0) { throw 'Stall parameters apply to tb_production_stress' }
     if ($StallPeriod -gt 0 -and $StallPeriod -le $StallCycles) { throw 'StallPeriod must exceed StallCycles' }
+    if ($benches -contains 'tb_veg_monitor') { $sims += @('sim/veg_frame_checks.v','sim/veg_timer_checks.v') }
     foreach ($rel in ($rtl + $sims + @('sim/board_uart_tasks.vh'))) {
         $dest = Join-Path $runDir $rel
         [void][IO.Directory]::CreateDirectory((Split-Path -Parent $dest))
@@ -567,6 +569,7 @@ try {
         $extra = @()
         if ($bench -eq 'tb_production_stress') { $extra += @("+STALL=$StallCycles","+PERIOD=$StallPeriod") }
         if ($bench -eq 'tb_uart_calibration' -and $Fault -eq 'uart') { $extra += '+BAD_UART_VALUE' }
+        if ($VegFull -and $bench -eq 'tb_veg_monitor') { $extra += '+VEG_FULL' }
         $marker = if ($bench -eq 'tb_top_skeleton') { 'SKELETON_COMPILE_AND_ELAB_PASS' } else { "$bench PASS" }
         $followUp = @()
         if ($bench -eq 'tb_eth_udp_tx') {

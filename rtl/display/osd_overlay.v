@@ -160,7 +160,18 @@ module osd_overlay #(
     reg healthy,link;
     reg [1:0] cal_status;
     reg [35:0]  veg_state_r;
-    reg [125:0] veg_cov_r;
+    // Precompute the decimal digits in blanking. Pixel coordinates select
+    // already registered digits instead of feeding a decimal subtractor.
+    // A0 is a private display encoding for 100 percent.
+    wire [143:0] coverage_bcd;
+    reg  [143:0] veg_digits_r;
+    genvar cell_no_bcd;
+    generate for (cell_no_bcd=0; cell_no_bcd<18; cell_no_bcd=cell_no_bcd+1) begin : digits
+        wire [6:0] percent = veg_cell_cov[7*cell_no_bcd+:7];
+        wire [3:0] tens = bcd_tens(percent);
+        assign coverage_bcd[8*cell_no_bcd+:8] =
+            percent >= 7'd100 ? 8'ha0 : {tens,bcd_ones(percent,tens)};
+    end endgenerate
     reg [17:0]  veg_valid_r;
     reg [1:0]   veg_phase_r;
     reg         veg_paused_r,veg_armed_r;
@@ -171,7 +182,7 @@ module osd_overlay #(
         if(!rst_vout_n) begin
             {fps,pair_fps,cap_fps,delta,lines,healthy,link,request,ack_video,seen_ack,vs_d}<=0;
             cal_status<=0;
-            {veg_state_r,veg_cov_r,veg_valid_r,veg_phase_r,veg_paused_r,veg_armed_r,
+            {veg_state_r,veg_digits_r,veg_valid_r,veg_phase_r,veg_paused_r,veg_armed_r,
              veg_period_r,veg_sample_r,veg_red_r,veg_yel_r,veg_gry_r}<=0;
         end else begin
             vs_d<=blend_vsync; ack_video<={ack_video[0],ack};
@@ -179,7 +190,7 @@ module osd_overlay #(
             if(blend_vsync) begin
                 cal_status<=auto_status_vout;
                 delta<=stat_luma_diff; link<=eth_link_up;
-                veg_state_r<=veg_cell_state; veg_cov_r<=veg_cell_cov; veg_valid_r<=veg_cell_valid;
+                veg_state_r<=veg_cell_state; veg_digits_r<=coverage_bcd; veg_valid_r<=veg_cell_valid;
                 veg_phase_r<=veg_phase; veg_paused_r<=veg_paused; veg_armed_r<=veg_base_armed;
                 veg_period_r<=veg_period; veg_sample_r<=veg_sample_idx;
                 veg_red_r<=veg_red_cnt; veg_yel_r<=veg_yel_cnt; veg_gry_r<=veg_gry_cnt;
@@ -235,29 +246,17 @@ module osd_overlay #(
     wire [4:0] cell_idx = row_x6 + {2'b00, cell_col};
 
     reg [1:0] cur_state;
-    reg [6:0] cur_cov;
+    reg [7:0] cur_digits;
     reg       cur_valid;
     always @* begin
         case (cell_idx)
-            5'd0:  begin cur_state=veg_state_r[1:0];   cur_cov=veg_cov_r[6:0];     cur_valid=veg_valid_r[0];  end
-            5'd1:  begin cur_state=veg_state_r[3:2];   cur_cov=veg_cov_r[13:7];    cur_valid=veg_valid_r[1];  end
-            5'd2:  begin cur_state=veg_state_r[5:4];   cur_cov=veg_cov_r[20:14];   cur_valid=veg_valid_r[2];  end
-            5'd3:  begin cur_state=veg_state_r[7:6];   cur_cov=veg_cov_r[27:21];   cur_valid=veg_valid_r[3];  end
-            5'd4:  begin cur_state=veg_state_r[9:8];   cur_cov=veg_cov_r[34:28];   cur_valid=veg_valid_r[4];  end
-            5'd5:  begin cur_state=veg_state_r[11:10]; cur_cov=veg_cov_r[41:35];   cur_valid=veg_valid_r[5];  end
-            5'd6:  begin cur_state=veg_state_r[13:12]; cur_cov=veg_cov_r[48:42];   cur_valid=veg_valid_r[6];  end
-            5'd7:  begin cur_state=veg_state_r[15:14]; cur_cov=veg_cov_r[55:49];   cur_valid=veg_valid_r[7];  end
-            5'd8:  begin cur_state=veg_state_r[17:16]; cur_cov=veg_cov_r[62:56];   cur_valid=veg_valid_r[8];  end
-            5'd9:  begin cur_state=veg_state_r[19:18]; cur_cov=veg_cov_r[69:63];   cur_valid=veg_valid_r[9];  end
-            5'd10: begin cur_state=veg_state_r[21:20]; cur_cov=veg_cov_r[76:70];   cur_valid=veg_valid_r[10]; end
-            5'd11: begin cur_state=veg_state_r[23:22]; cur_cov=veg_cov_r[83:77];   cur_valid=veg_valid_r[11]; end
-            5'd12: begin cur_state=veg_state_r[25:24]; cur_cov=veg_cov_r[90:84];   cur_valid=veg_valid_r[12]; end
-            5'd13: begin cur_state=veg_state_r[27:26]; cur_cov=veg_cov_r[97:91];   cur_valid=veg_valid_r[13]; end
-            5'd14: begin cur_state=veg_state_r[29:28]; cur_cov=veg_cov_r[104:98];  cur_valid=veg_valid_r[14]; end
-            5'd15: begin cur_state=veg_state_r[31:30]; cur_cov=veg_cov_r[111:105]; cur_valid=veg_valid_r[15]; end
-            5'd16: begin cur_state=veg_state_r[33:32]; cur_cov=veg_cov_r[118:112]; cur_valid=veg_valid_r[16]; end
-            5'd17: begin cur_state=veg_state_r[35:34]; cur_cov=veg_cov_r[125:119]; cur_valid=veg_valid_r[17]; end
-            default: begin cur_state=2'd0; cur_cov=7'd0; cur_valid=1'b0; end
+            5'd0, 5'd1, 5'd2, 5'd3, 5'd4, 5'd5, 5'd6, 5'd7, 5'd8,
+            5'd9, 5'd10, 5'd11, 5'd12, 5'd13, 5'd14, 5'd15, 5'd16, 5'd17: begin
+                cur_state  = veg_state_r[cell_idx*2+:2];
+                cur_digits = veg_digits_r[cell_idx*8+:8];
+                cur_valid  = veg_valid_r[cell_idx];
+            end
+            default: begin cur_state=2'd0; cur_digits=8'd0; cur_valid=1'b0; end
         endcase
     end
 
@@ -270,8 +269,8 @@ module osd_overlay #(
     wire [3:0] r_tens = bcd_tens(r_clamped), r_ones = bcd_ones(r_clamped, r_tens);
     wire [3:0] y_tens = bcd_tens(y_clamped), y_ones = bcd_ones(y_clamped, y_tens);
     wire [3:0] g_tens = bcd_tens(g_clamped), g_ones = bcd_ones(g_clamped, g_tens);
-    wire [6:0] cell_cov_c = (cur_cov > 7'd99) ? 7'd99 : cur_cov;
-    wire [3:0] cell_tens = bcd_tens(cell_cov_c), cell_ones = bcd_ones(cell_cov_c, cell_tens);
+    wire [3:0] cell_tens = cur_digits[7:4], cell_ones = cur_digits[3:0];
+    wire cell_full = (cell_tens == 4'd10);
 
     wire top_bar=blend_y<`UI_TOP_H;
     wire [11:0] text_y=top_bar ? blend_y-12'd16 : blend_y-BOTTOM_Y-12'd16;
@@ -327,12 +326,12 @@ module osd_overlay #(
                 71: symbol="E";
                 72: symbol="M";
                 73: symbol="O";
-                75: symbol=veg_paused_r ? "P" : veg_phase_r==2'd0 ? "L" : veg_phase_r==2'd1 ? "B" : "P";
-                76: symbol=veg_paused_r ? "A" : veg_phase_r==2'd0 ? "I" : veg_phase_r==2'd1 ? "A" : ("0"+per_tens);
-                77: symbol=veg_paused_r ? "U" : veg_phase_r==2'd0 ? "V" : veg_phase_r==2'd1 ? "S" : ("0"+per_ones);
-                78: symbol=veg_paused_r ? "S" : veg_phase_r==2'd0 ? "E" : veg_phase_r==2'd1 ? "E" : " ";
-                79: symbol=veg_paused_r ? "E" : veg_phase_r==2'd0 ? " " : veg_phase_r==2'd1 ? " " : ("0"+samp_clamped);
-                80: symbol=veg_paused_r ? " " : veg_phase_r==2'd0 ? " " : veg_phase_r==2'd1 ? "S" : "S";
+                75: symbol=veg_paused_r ? "P" : veg_phase_r==2'd3 ? "R" : veg_phase_r==2'd0 ? "L" : veg_phase_r==2'd1 ? "B" : "P";
+                76: symbol=veg_paused_r ? "A" : veg_phase_r==2'd3 ? "E" : veg_phase_r==2'd0 ? "I" : veg_phase_r==2'd1 ? "A" : ("0"+per_tens);
+                77: symbol=veg_paused_r ? "U" : veg_phase_r==2'd3 ? "B" : veg_phase_r==2'd0 ? "V" : veg_phase_r==2'd1 ? "S" : ("0"+per_ones);
+                78: symbol=veg_paused_r ? "S" : veg_phase_r==2'd3 ? "A" : veg_phase_r==2'd0 ? "E" : veg_phase_r==2'd1 ? "E" : " ";
+                79: symbol=veg_paused_r ? "E" : veg_phase_r==2'd3 ? "S" : veg_phase_r==2'd0 ? " " : veg_phase_r==2'd1 ? " " : ("0"+samp_clamped);
+                80: symbol=veg_paused_r ? " " : veg_phase_r==2'd3 ? "E" : veg_phase_r==2'd0 ? " " : veg_phase_r==2'd1 ? "S" : "S";
                 81: symbol=(!veg_paused_r && veg_phase_r==2'd1) ? ("0"+samp_clamped) : " ";
                 default: symbol=" ";
             endcase
@@ -410,10 +409,10 @@ module osd_overlay #(
             3'd0: badge_sym = "A" + {6'd0, cell_row};
             3'd1: badge_sym = "1" + {5'd0, cell_col};
             3'd2: badge_sym = " ";
-            3'd3: badge_sym = !cur_valid ? "-" : (cur_cov >= 7'd100) ? "1" : ("0" + cell_tens);
-            3'd4: badge_sym = !cur_valid ? "-" : (cur_cov >= 7'd100) ? "0" : ("0" + cell_ones);
-            3'd5: badge_sym = !cur_valid ? " " : (cur_cov >= 7'd100) ? "0" : "%";
-            3'd6: badge_sym = (!cur_valid || cur_cov < 7'd100) ? " " : "%";
+            3'd3: badge_sym = !cur_valid ? "-" : cell_full ? "1" : ("0" + cell_tens);
+            3'd4: badge_sym = !cur_valid ? "-" : cell_full ? "0" : ("0" + cell_ones);
+            3'd5: badge_sym = !cur_valid ? " " : cell_full ? "0" : "%";
+            3'd6: badge_sym = (!cur_valid || !cell_full) ? " " : "%";
             default: badge_sym = " ";
         endcase
     end

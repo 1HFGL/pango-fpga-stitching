@@ -46,6 +46,7 @@ module calib_param_reg #(
     // 重叠区标称左右边界 (全景 X 坐标, clk_vout 域)
     output wire [10:0] ov_x_start,
     output wire [10:0] ov_x_end,
+    output reg         geometry_changed,
     output wire        param_updated_led
 );
 
@@ -195,6 +196,28 @@ module calib_param_reg #(
             endcase
         end
     end
+    // Report a change only on an accepted live-bank write. Compare the
+    // effective overlap bits, ignoring unused UART word bits. The two-stage
+    // reduction completes in blanking, before the blend pipeline sees VSYNC.
+    wire uart_apply = pop && head[32:28]==COMMIT && !uart_poisoned;
+    wire auto_apply = scan_frame_sof && auto_commit && !auto_preempt && !pop;
+    wire write_live = apply_preset || uart_apply || auto_apply;
+    wire [27:0] next_live [0:19];
+    reg [19:0] word_changed;
+    genvar word_id;
+    generate for(word_id=0;word_id<20;word_id=word_id+1) begin : live_update
+        localparam [27:0] MASK = word_id<18 ? 28'hfffffff : 28'h00007ff;
+        assign next_live[word_id] = apply_preset ? preset_word(word_id,preset_sc,preset_dx,preset_idx) :
+                                    pop ? staging[word_id] : auto_words[28*word_id+:28];
+        always @(posedge clk_vout or negedge rst_vout_n)
+            if (!rst_vout_n) word_changed[word_id]<=1'b0;
+            else word_changed[word_id]<=write_live &&
+                |((next_live[word_id] ^ live[word_id]) & MASK);
+    end endgenerate
+    always @(posedge clk_vout or negedge rst_vout_n)
+        if (!rst_vout_n) geometry_changed<=1'b0;
+        else geometry_changed<=|word_changed;
+
     integer j;
     always @(posedge clk_vout or negedge rst_vout_n) begin
         if(!rst_vout_n) begin
@@ -205,10 +228,11 @@ module calib_param_reg #(
             end
         end else begin
             prev_preset_toggle<=preset_toggle;
+            if (write_live)
+                for(j=0;j<20;j=j+1) live[j]<=next_live[j];
             if (apply_preset) begin
                 for(j=0;j<20;j=j+1) begin
                     staging[j]<=preset_word(j,preset_sc,preset_dx,preset_idx);
-                    live[j]<=preset_word(j,preset_sc,preset_dx,preset_idx);
                 end
                 preset_pending<=1'b0; ack<=!ack;
                 if (staging_dirty) uart_poisoned<=1'b1;
@@ -216,7 +240,6 @@ module calib_param_reg #(
             end else if(pop) begin
                 if(head[32:28]==COMMIT) begin
                     if (!uart_poisoned) begin
-                        for(j=0;j<20;j=j+1) live[j]<=staging[j];
                         ack<=!ack;
                     end
                     staging_dirty<=1'b0; uart_poisoned<=1'b0;
@@ -227,10 +250,9 @@ module calib_param_reg #(
                     staging[head[32:28]]<=head[27:0];
                     staging_dirty<=1'b1;
                 end
-            end else if (scan_frame_sof && auto_commit && !auto_preempt) begin
+            end else if (auto_apply) begin
                 for(j=0;j<20;j=j+1) begin
                     staging[j]<=auto_words[28*j+:28];
-                    live[j]<=auto_words[28*j+:28];
                 end
                 ack<=!ack;
             end

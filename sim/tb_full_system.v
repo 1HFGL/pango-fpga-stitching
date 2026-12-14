@@ -29,7 +29,7 @@ module tb_full_system;
     wire [31:0] mem_dq;
     tri1 hd_sda;
     wire hd_scl;
-    mes50hp_board_top #(.CAM_W(CW),.CAM_H(CH),.PANO_W(PW),.PANO_H(CH),.SKIP_FRAMES(SKIP_F),.ONE_SEC_CYC(1000))
+    mes50hp_board_top #(.CAM_W(CW),.CAM_H(CH),.PANO_W(PW),.PANO_H(CH),.SKIP_FRAMES(SKIP_F),.ONE_SEC_CYC(1000),.VOUT_SEC_CYC(1000))
         dut(.clk_50m(clk),.sys_rst_n(rst),.uart_rx(uart),.uart_tx(tx),
             .key_n(keys),.option_key_n(option_keys),.led(led),.hdmi_rst_n(hd_reset),
             .cam_l_rst_n(cam_reset),.cam_r_rst_n(cam_r_reset),

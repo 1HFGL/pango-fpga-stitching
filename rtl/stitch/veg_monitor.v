@@ -19,6 +19,8 @@ module veg_monitor #(
     input  wire [23:0] blend_rgb,
 
     input  wire [1:0]  view_mode,
+    input  wire        scan_vsync,
+    input  wire        geometry_changed,
     input  wire        auto_busy,
     input  wire        disp_fresh_toggle,
     input  wire        base_confirm,
@@ -46,7 +48,7 @@ module veg_monitor #(
     localparam integer INNER_AREA = INNER_W * INNER_H;
     localparam integer MIN_VALID_V = (INNER_AREA * 9 + 9) / 10;
 
-    localparam [1:0] PHASE_LIVE = 2'd0, PHASE_BASE = 2'd1, PHASE_RUN = 2'd2;
+    localparam [1:0] PHASE_LIVE = 2'd0, PHASE_BASE = 2'd1, PHASE_RUN = 2'd2, PHASE_REBASE = 2'd3;
     localparam [1:0] CS_NORMAL = 2'd0, CS_WATCH = 2'd1, CS_PRIORITY = 2'd2, CS_MISSING = 2'd3;
 
     // -------------------------------------------------------------------------
@@ -58,6 +60,12 @@ module veg_monitor #(
 
     wire view_single = (view_mode == `VIEW_LEFT) || (view_mode == `VIEW_RIGHT);
     assign veg_paused = view_single || auto_busy || no_new_frame;
+
+    // Capture the source selection on the same VSYNC as warp_coord_gen.
+    // Keep the verdict through the delayed end of this frame, including
+    // transitions back to panorama and cancelled calibration probes.
+    reg scan_blocked, discard_frame;
+    wire source_blocked = view_single || auto_busy;
 
     // -------------------------------------------------------------------------
     // 2. Pixel coordinate decode + ExG / luma classification (1 pipeline stage)
@@ -110,6 +118,17 @@ module veg_monitor #(
     wire vs_fall = !blend_vsync && vs_s1;
 
     // -------------------------------------------------------------------------
+    always @(posedge clk_vout or negedge rst_vout_n) begin
+        if (!rst_vout_n) begin
+            scan_blocked <= 1'b1;
+            discard_frame <= 1'b1;
+        end else begin
+            if (scan_vsync) scan_blocked <= source_blocked;
+            if (vs_fall) discard_frame <= scan_blocked || source_blocked;
+            else if (source_blocked || geometry_changed) discard_frame <= 1'b1;
+        end
+    end
+
     // 3. Per-cell V / K accumulators and VBLANK divider + period commit FSM
     // -------------------------------------------------------------------------
     reg [14:0] acc_v [0:17];
@@ -155,7 +174,10 @@ module veg_monitor #(
     reg [20:0] div_rem;
     reg [6:0]  div_q;
     reg        frame_usable_lat, pending_base, sec_armed;
-    reg [31:0] sec_ticks;
+    localparam integer TIMER_BITS = SEC_CYC <= 1 ? 1 : $clog2(SEC_CYC);
+    localparam [TIMER_BITS-1:0] SECOND_LAST = SEC_CYC-1;
+    reg [TIMER_BITS-1:0] sec_ticks;
+    wire collecting = veg_phase==PHASE_BASE || veg_phase==PHASE_RUN;
     reg [3:0]  slot_idx, sort_step, v_cnt;
     reg [6:0]  sort_buf [0:9];
     reg [4:0]  cnt_r, cnt_y, cnt_g;
@@ -272,7 +294,7 @@ module veg_monitor #(
             fsm_state <= ST_IDLE;
             idx <= 5'd0; div_step <= 3'd0; div_den <= 15'd0; div_rem <= 21'd0; div_q <= 7'd0;
             frame_usable_lat <= 1'b0; pending_base <= 1'b0; sec_armed <= 1'b0;
-            sec_ticks <= 32'd0;
+            sec_ticks <= 0;
             slot_idx <= 4'd0; sort_step <= 4'd0; v_cnt <= 4'd0;
             veg_phase <= PHASE_LIVE; veg_period <= 7'd0; veg_sample_idx <= 4'd0;
             {veg_red_cnt, veg_yel_cnt, veg_gry_cnt} <= 0;
@@ -323,26 +345,34 @@ module veg_monitor #(
             // 3. Latch baseline confirm request if FSM is busy
             if (base_confirm && fsm_state != ST_IDLE) pending_base <= 1'b1;
 
-            // 4. 1-second timer (pauses cleanly when paused)
-            if (veg_phase != PHASE_LIVE && !veg_paused && !sec_armed) begin
-                if (sec_ticks >= SEC_CYC - 1) sec_armed <= 1'b1;
-                else sec_ticks <= sec_ticks + 32'd1;
+            // A tick requests one sample. Waiting for a usable frame never
+            // shifts the next deadline. Coalesce missed ticks, never catch up
+            // by counting the same image twice.
+            if (collecting && !veg_paused) begin
+                if (sec_ticks == SECOND_LAST) begin
+                    sec_ticks <= 0;
+                    sec_armed <= 1'b1;
+                end else sec_ticks <= sec_ticks + 1'b1;
             end
 
             // 5. Control FSM
             case (fsm_state)
                 ST_IDLE: begin
-                    if (pending_base || base_confirm) begin
+                    if (geometry_changed || pending_base || base_confirm) begin
+                        // Geometry only changes at input SOF, while the blend
+                        // stream is still idle. Never compare different ROIs.
                         pending_base   <= 1'b0;
-                        veg_phase      <= PHASE_BASE;
+                        veg_phase      <= geometry_changed ?
+                            (veg_phase==PHASE_LIVE ? PHASE_LIVE : PHASE_REBASE) : PHASE_BASE;
                         veg_period     <= 7'd0;
                         veg_sample_idx <= 4'd0;
-                        sec_ticks      <= 32'd0;
-                        sec_armed      <= 1'b1;
+                        sec_ticks      <= 0;
+                        sec_armed      <= !geometry_changed;
+                        if (geometry_changed) veg_gry_cnt <= 5'd18;
                         veg_red_cnt    <= 5'd0;
                         veg_yel_cnt    <= 5'd0;
                         for (i = 0; i < 18; i = i + 1) begin
-                            if (vs_rise) begin
+                            if (vs_rise || geometry_changed) begin
                                 acc_v[i] <= 15'd0;
                                 acc_k[i] <= 15'd0;
                             end
@@ -352,11 +382,14 @@ module veg_monitor #(
                             rec_streak[i]   <= 2'd0;
                             alert_state[i]  <= CS_NORMAL;
                             curr_missing[i] <= 1'b0;
-                            if (!disp_valid[i]) disp_state[i] <= CS_MISSING;
-                            else                disp_state[i] <= CS_NORMAL;
+                            if (geometry_changed) begin
+                                disp_valid[i] <= 1'b0;
+                                disp_cov[i]   <= 7'd0;
+                            end
+                            disp_state[i] <= (geometry_changed || !disp_valid[i]) ? CS_MISSING : CS_NORMAL;
                         end
                     end else if (vs_rise) begin
-                        frame_usable_lat <= !view_single && !auto_busy && cur_frame_fresh;
+                        frame_usable_lat <= !discard_frame && !source_blocked && cur_frame_fresh;
                         idx              <= 5'd0;
                         fsm_state        <= ST_DIV_LOAD;
                     end
@@ -399,14 +432,13 @@ module veg_monitor #(
                 ST_DIV_DONE: begin
                     if (!frame_usable_lat) begin
                         fsm_state <= ST_IDLE;
-                    end else if (veg_phase == PHASE_LIVE) begin
+                    end else if (!collecting) begin
                         idx       <= 5'd0;
                         {cnt_r, cnt_y, cnt_g} <= 0;
                         fsm_state <= ST_LIVE_PUB;
                     end else if (sec_armed) begin
                         idx       <= 5'd0;
                         sec_armed <= 1'b0;
-                        sec_ticks <= 32'd0;
                         fsm_state <= ST_SAMPLE_WR;
                     end else if (veg_phase == PHASE_BASE) begin
                         idx       <= 5'd0;
@@ -532,7 +564,7 @@ module veg_monitor #(
                             if (veg_phase == PHASE_BASE) begin
                                 veg_phase  <= PHASE_RUN;
                                 veg_period <= 7'd0;
-                                sec_ticks  <= 32'd0;
+                                sec_ticks  <= 0;
                                 sec_armed  <= 1'b0;
                             end else begin
                                 veg_period <= (veg_period == 7'd99) ? 7'd99 : (veg_period + 7'd1);

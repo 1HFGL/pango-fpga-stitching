@@ -3,6 +3,9 @@
 `include "stitch_params.vh"
 
 module tb_veg_monitor;
+    wire frames_done, timer_done;
+    veg_frame_checks frame_cases(.done(frames_done));
+    veg_timer_checks timer_cases(.done(timer_done));
     reg clk = 1'b0;
     always #1 clk = ~clk;
 
@@ -41,6 +44,7 @@ module tb_veg_monitor;
         .blend_vsync(f_vs), .blend_de(f_de), .blend_in_pano(f_pano), .blend_valid_mask(f_vmask),
         .blend_pano_x(f_px), .blend_pano_y(f_py), .blend_rgb(f_rgb),
         .view_mode(f_view), .auto_busy(f_auto_busy),
+        .scan_vsync(f_vs), .geometry_changed(1'b0),
         .disp_fresh_toggle(f_fresh), .base_confirm(f_base_confirm),
         .veg_cell_state(f_state), .veg_cell_cov(f_cov), .veg_cell_valid(f_valid),
         .veg_phase(f_phase), .veg_paused(f_paused), .veg_period(f_period), .veg_sample_idx(f_samp),
@@ -98,6 +102,7 @@ module tb_veg_monitor;
         .blend_vsync(s_vs), .blend_de(s_de), .blend_in_pano(s_pano), .blend_valid_mask(s_vmask),
         .blend_pano_x(s_px), .blend_pano_y(s_py), .blend_rgb(s_rgb),
         .view_mode(s_view), .auto_busy(s_auto_busy),
+        .scan_vsync(s_vs), .geometry_changed(1'b0),
         .disp_fresh_toggle(s_fresh), .base_confirm(s_base_confirm),
         .veg_cell_state(s_state), .veg_cell_cov(s_cov), .veg_cell_valid(s_valid),
         .veg_phase(s_phase), .veg_paused(s_paused), .veg_period(s_period), .veg_sample_idx(s_samp),
@@ -518,6 +523,7 @@ module tb_veg_monitor;
         sc_target[14] = 48; run_period(18'd0); // < T0-10? Wait T0=60 => 48+10=58 <= 60 (fails recovery!)
         if (get_state(s_state, 14) !== 2'd2) die("C3 after missing must keep prior RED record when recovery fails");
 
+        wait(frames_done && timer_done);
         $display("tb_veg_monitor PASS full_1024x480_roi=112x112 min_valid=11290 single_15_pano_18=1 median10_8of10=1 sec2_states=all pause_gates=4 osd_bar_hits=%0d osd_border_hits=%0d osd_badge_hits=%0d",
                  full_bar_hits, full_border_hits, full_badge_hits);
         $finish;

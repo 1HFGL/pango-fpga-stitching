@@ -18,7 +18,8 @@ module top_dual_stitch #(
     parameter [3:0]   SKIP_FRAMES = 4'd8,
     parameter integer ONE_SEC_CYC = 50_000_000,
     parameter integer FLAT_PRESET = 0,
-    parameter [0:0]   OSD_DEFAULT = 1'b0
+    parameter [0:0]   OSD_DEFAULT = 1'b0,
+    parameter integer VOUT_SEC_CYC = 49_200_000
 ) (
     // 板载系统时钟、复位与串口
     input  wire        clk_50m,
@@ -189,7 +190,7 @@ module top_dual_stitch #(
     wire signed [`H_COEFF_W-1:0] h_r_20, h_r_21, h_r_22;
     wire [10:0] ov_x_start;
     wire [10:0] ov_x_end;
-    wire        param_updated_led;
+    wire        param_updated_led, geometry_changed;
     wire auto_start, auto_cancel_key, auto_preempt, auto_busy, auto_trial;
     wire auto_commit, auto_raw_capture, auto_geometry_ok;
     wire [1:0] auto_status;
@@ -534,6 +535,7 @@ module top_dual_stitch #(
         .h_r_20 (h_r_20), .h_r_21 (h_r_21), .h_r_22 (h_r_22),
         .ov_x_start        (ov_x_start),
         .ov_x_end          (ov_x_end),
+        .geometry_changed  (geometry_changed),
         .param_updated_led (param_updated_led)
     );
 
@@ -840,7 +842,7 @@ module top_dual_stitch #(
     veg_monitor #(
         .PANO_W            (PANO_W),
         .PANO_H            (PANO_H),
-        .SEC_CYC           (ONE_SEC_CYC)
+        .SEC_CYC           (VOUT_SEC_CYC)
     ) u_veg_monitor (
         .clk_vout          (clk_vout),
         .rst_vout_n        (rst_vout_n),
@@ -852,7 +854,9 @@ module top_dual_stitch #(
         .blend_pano_y      (blend_pano_y),
         .blend_rgb         (blend_rgb),
         .view_mode         (view_mode_vout),
-        .auto_busy         (auto_busy),
+        .scan_vsync        (scan_vsync),
+        .geometry_changed  (geometry_changed),
+        .auto_busy         (auto_busy || use_probe_frame),
         .disp_fresh_toggle (disp_fresh_toggle),
         .base_confirm      (veg_base_confirm_vout),
         .veg_cell_state    (veg_cell_state),
@@ -938,6 +942,7 @@ module top_dual_stitch #(
 
     board_hmi_ctrl #(
         .CLK_FREQ             (ONE_SEC_CYC),
+        .VOUT_FREQ            (VOUT_SEC_CYC),
         .OSD_DEFAULT          (OSD_DEFAULT)
     ) u_board_hmi_ctrl (
         .auto_busy_vout(auto_busy), .auto_start_vout(auto_start), .auto_cancel_vout(auto_cancel_key),

@@ -110,6 +110,15 @@ def check_clocks(sources, ip_files):
     for pin, rate in {"clk_ctrl": 50, "xclk": 24, "clk_vout": Fraction(246,5), "clk_eth_tx": 125,
                       "clk_eth_tx90": 125, "shared_ioclk": 400}.items():
         require(roots.get(pin, (None,))[0] == rate, f"{pin} output frequency")
+    # Accelerated benches override both frequencies. Check the hardware
+    # defaults and the actual signal connections against the decoded PLL.
+    core = re.sub(r"\s+", "", sources[ROOT/"rtl/top_dual_stitch.v"])
+    for signal, clock in (("ONE_SEC_CYC", "clk_ctrl"), ("VOUT_SEC_CYC", "clk_vout")):
+        param = re.search(r"parameterinteger" + signal + r"=([\d_]+)", board)
+        require(param and int(param[1]) == roots[clock][0] * 1_000_000 and
+                f".{signal}({signal})" in board, f"{signal} must track {clock}")
+    require(".SEC_CYC(VOUT_SEC_CYC)" in core and ".VOUT_FREQ(VOUT_SEC_CYC)" in core,
+            "monitor and video button deadlines must use the pixel clock")
     native = {k:int(v) for k,v in re.findall(r"\blocalparam\s+PLL_(IDIV|FDIV|ODIV0|ODIV1)\s*=\s*(\d+)\s*;", wrapper)}
     pfd = Fraction(50,native["IDIV"])
     vco = pfd*native["FDIV"]

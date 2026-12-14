@@ -4,7 +4,7 @@ module tb_flat_preset;
     reg [3:0] option_keys=15;
     wire clk=refclk;
     always #10 refclk=~refclk;
-    mes50hp_board_top #(.ONE_SEC_CYC(1000)) dut(.clk_50m(refclk),.sys_rst_n(rst_n),.uart_rx(uart),
+    mes50hp_board_top #(.ONE_SEC_CYC(1000),.VOUT_SEC_CYC(1000)) dut(.clk_50m(refclk),.sys_rst_n(rst_n),.uart_rx(uart),
         .key_n(3'b111),.option_key_n(option_keys),.cam_l_pclk(refclk),.cam_r_pclk(refclk),
         .cam_l_href(1'b0),.cam_r_href(1'b0),.cam_l_vsync(1'b0),.cam_r_vsync(1'b0),
         .cam_l_data(8'd0),.cam_r_data(8'd0),.uart_tx(),.led(),.cam_l_rst_n(),.cam_r_rst_n(),

@@ -7,7 +7,8 @@ module mes50hp_board_top #(
     parameter [10:0]  PANO_W      = `DEF_PANO_W,
     parameter [9:0]   PANO_H      = `DEF_PANO_H,
     parameter [3:0]   SKIP_FRAMES = 4'd8,
-    parameter integer ONE_SEC_CYC = 50_000_000
+    parameter integer ONE_SEC_CYC = 50_000_000,
+    parameter integer VOUT_SEC_CYC = 49_200_000
 ) (
     // 板载系统时钟、复位与串口 (MES-HDMI-BASE V1.1: 外部 3.3V USB-TTL 接 J16.15/16)
     input  wire        clk_50m,
@@ -115,7 +116,7 @@ module mes50hp_board_top #(
     wire ui_rlast;
     top_dual_stitch #(.CAM_W(CAM_W),.CAM_H(CAM_H),.PANO_W(PANO_W),.PANO_H(PANO_H),
         .SKIP_FRAMES(SKIP_FRAMES),.ONE_SEC_CYC(ONE_SEC_CYC),.FLAT_PRESET(FLAT_PRESET),
-        .OSD_DEFAULT(OSD_DEFAULT)) core(
+        .OSD_DEFAULT(OSD_DEFAULT),.VOUT_SEC_CYC(VOUT_SEC_CYC)) core(
         .clk_50m(ref50_global),.hdmi_configured(hdmi_configured),.hdmi_reinit_pulse(hdmi_reinit_pulse),
         .phy_pll_reset(phy_pll_reset),.phy_ioclk_gate(phy_ioclk_gate),
         .shared_ioclk(shared_ioclk),.shared_locked(shared_locked),

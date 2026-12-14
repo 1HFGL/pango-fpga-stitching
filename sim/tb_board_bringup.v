@@ -29,7 +29,7 @@ module tb_board_bringup #(parameter CW=272, CH=40);
     wire [31:0] mem_dq;
     tri1 hd_sda;
     wire hd_scl;
-    mes50hp_board_top #(.CAM_W(CW),.CAM_H(CH),.PANO_W(PW),.PANO_H(CH),.SKIP_FRAMES(SKIP_F),.ONE_SEC_CYC(1000))
+    mes50hp_board_top #(.CAM_W(CW),.CAM_H(CH),.PANO_W(PW),.PANO_H(CH),.SKIP_FRAMES(SKIP_F),.ONE_SEC_CYC(1000),.VOUT_SEC_CYC(1000))
         dut(.clk_50m(clk),.sys_rst_n(rst),.uart_rx(uart),.uart_tx(tx),
             .key_n(keys),.option_key_n(option_keys),.led(led),.hdmi_rst_n(hd_reset),
             .cam_l_rst_n(cam_reset),.cam_r_rst_n(cam_r_reset),
@@ -485,6 +485,29 @@ module audit_veg_osd(input wire start,output reg done=0);
         input [63:0] badge;
         begin check_text(badge,60,528+16,8,24'h203948); end
     endtask
+    // The pixel mux now reads precomputed frame digits. Cover every legal
+    // percentage on all 18 cells, including the special 100% encoding.
+    task check_coverage_digits;
+        integer first, id, value;
+        reg [7:0] expected;
+        begin
+            for(first=0;first<=100;first=first+1) begin
+                for(id=0;id<18;id=id+1)
+                    veg_cov[7*id+:7]=(first+id)%101;
+                blank(`VIEW_PANO,1);
+                veg_cov=0;
+                @(negedge clk);
+                for(id=0;id<18;id=id+1) begin
+                    value=(first+id)%101;
+                    expected=(value/10)*16+(value%10);
+                    if(dut.veg_digits_r[8*id+:8]!==expected) begin
+                        $display("tb_board_bringup FAIL coverage digit cell=%0d percent=%0d",id,value);
+                        $finish;
+                    end
+                end
+            end
+        end
+    endtask
     task check_top_demo;
         input [8*12-1:0] text12;
         begin check_text(text12,70,16,12,24'h153148); end
@@ -553,6 +576,10 @@ module audit_veg_osd(input wire start,output reg done=0);
         // Top DEMO + bottom VEG / BASE? KEY6 + 4 cell states
         veg_phase=2'd0; veg_paused=0; veg_armed=0;
         blank(`VIEW_PANO,1); check_top_demo("DEMO LIVE   "); check_bot_veg("R00 Y00 G00"); sweep_grid(8'd70);
+
+        veg_phase=2'd3;
+        blank(`VIEW_PANO,1); check_top_demo("DEMO REBASE ");
+        check_coverage_digits;
 
         veg_phase=2'd1; veg_samp=4'd4; veg_armed=1;
         blank(`VIEW_PANO,1); check_top_demo("DEMO BASE S4"); check_bot_veg("BASE? KEY6 ");

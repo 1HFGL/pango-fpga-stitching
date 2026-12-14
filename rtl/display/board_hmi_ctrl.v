@@ -4,7 +4,8 @@
 
 module board_hmi_ctrl #(
     parameter integer CLK_FREQ = 50_000_000,
-    parameter [0:0]   OSD_DEFAULT = 1'b0
+    parameter [0:0]   OSD_DEFAULT = 1'b0,
+    parameter integer VOUT_FREQ = CLK_FREQ
 ) (
     input  wire       clk_ctrl,
     input  wire       rst_ctrl_n,
@@ -121,9 +122,9 @@ module board_hmi_ctrl #(
     // Bit 7 transports the debounced KEY7 level over the same constrained
     // sw2 -> controls1 path as the other options. Classify gestures only
     // after synchronization, so the engine state never crosses to clk_ctrl.
-    localparam integer KEY6_HOLD_CYC=CLK_FREQ>=2 ? CLK_FREQ : 1;
-    localparam integer KEY6_ARM_CYC=CLK_FREQ>=2 ? (CLK_FREQ*3) : 3;
-    localparam integer KEY7_HOLD_CYC=CLK_FREQ>=2 ? CLK_FREQ/2 : 1;
+    localparam integer KEY6_HOLD_CYC=VOUT_FREQ>=2 ? VOUT_FREQ : 1;
+    localparam integer KEY6_ARM_CYC=VOUT_FREQ>=2 ? (VOUT_FREQ*3) : 3;
+    localparam integer KEY7_HOLD_CYC=VOUT_FREQ>=2 ? VOUT_FREQ/2 : 1;
     function integer key7_bits;
         input integer last_count;
         begin
@@ -142,28 +143,37 @@ module board_hmi_ctrl #(
         end else begin
             veg_base_confirm_vout<=0;
             key6_was_down<=controls[6];
-            if(!controls[6]) begin
+            // The deadline runs even during a hold. An overdue second
+            // press must be released before a new gesture can start.
+            if(veg_base_armed_vout && key6_arm_ticks<=1) begin
+                veg_base_armed_vout<=1'b0;
+                key6_arm_ticks<=0;
+                key6_consumed<=controls[6];
                 key6_ticks<=0;
-                key6_consumed<=0;
-                if(key6_was_down && !key6_consumed) begin
-                    if(veg_base_armed_vout) begin
-                        veg_base_confirm_vout<=1'b1;
-                        veg_base_armed_vout<=1'b0;
-                        key6_arm_ticks<=0;
-                        veg_osd_en<=1'b1;
-                    end else begin
-                        veg_osd_en<=!veg_osd_en;
+            end else begin
+                if(veg_base_armed_vout) key6_arm_ticks<=key6_arm_ticks-1'b1;
+                if(!controls[6]) begin
+                    key6_ticks<=0;
+                    key6_consumed<=0;
+                    if(key6_was_down && !key6_consumed) begin
+                        if(veg_base_armed_vout) begin
+                            veg_base_confirm_vout<=1'b1;
+                            veg_base_armed_vout<=1'b0;
+                            key6_arm_ticks<=0;
+                            veg_osd_en<=1'b1;
+                        end else begin
+                            veg_osd_en<=!veg_osd_en;
+                        end
                     end
-                end else if(veg_base_armed_vout) begin
-                    if(key6_arm_ticks==0) veg_base_armed_vout<=1'b0;
-                    else key6_arm_ticks<=key6_arm_ticks-1'b1;
+                end else if(!key6_consumed) begin
+                    if(key6_ticks==KEY6_HOLD_CYC-1) begin
+                        if(!veg_base_armed_vout) begin
+                            veg_base_armed_vout<=1'b1;
+                            key6_arm_ticks<=KEY6_ARM_CYC;
+                        end
+                        key6_consumed<=1'b1;
+                    end else key6_ticks<=key6_ticks+1'b1;
                 end
-            end else if(!key6_consumed) begin
-                if(key6_ticks==KEY6_HOLD_CYC-1) begin
-                    veg_base_armed_vout<=1'b1;
-                    key6_arm_ticks<=KEY6_ARM_CYC;
-                    key6_consumed<=1'b1;
-                end else key6_ticks<=key6_ticks+1'b1;
             end
         end
     end
