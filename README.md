@@ -12,7 +12,7 @@
 
 ## 历史发布参考（2026-12-11 / 2026-12-12）
 
-- `2026-12-12` 自标定修正包：[历史工程 ZIP](https://github.com/1HFGL/pango-fpga-stitching/blob/68665d7df9b9efb84ce5b6c12c41890b403b188b/delivery/MES50HP_A7CE57F7.zip) · [回归结果](delivery/图像回归.csv) · [改动与实板复测方法](docs/online-calib/2026-12-12-calib-fix.md)（位流 `A7CE57F7...` 已由 2026-12-14 植被监测版替代）。
+- `2026-12-12` 自标定修正包：[历史工程 ZIP](delivery/MES50HP_A7CE57F7.zip) · [回归结果](delivery/图像回归.csv) · [改动与实板复测方法](docs/online-calib/2026-12-12-calib-fix.md)（位流 `A7CE57F7...` 已由 2026-12-14 植被监测版替代）。
 
 ## 板上按键与功能
 
@@ -34,7 +34,7 @@
 
 ## 核心文档与入口
 
-- [在线标定验收报告](docs/online-calib/验收报告.md) · [验证报告](docs/验证报告.md) · [视频底板联调结果](docs/video_base_validation_results.md)
+- [植被监测修复与时序验证](docs/veg-monitor/README.md) · [验证报告](docs/验证报告.md) · [视频底板联调结果](docs/video_base_validation_results.md) · [在线标定验收报告](docs/online-calib/验收报告.md)
 - [实板联调与验收手册](docs/实板联调与验收测试手册.md) · [视频底板复测与采集](docs/video_base_verification.md) · [上位机脚本说明](scripts/README.md)
 - [系统实现与交付指南](docs/实现与交付指南.md) · [接口契约与命名字典](docs/接口契约与命名字典.md) · [架构图](docs/工程架构图.html)
 - [PDS 工程](pds_prj/mes50hp_stitch.pds) · [官方冷重建与签收](scripts/verify_and_rebuild_video_base.ps1) · [149 锁脚审计](pds_prj/reports/board_pin_audit.csv) · [标定图集](docs/calibration_chart/)
