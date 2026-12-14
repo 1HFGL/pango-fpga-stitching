@@ -1,12 +1,18 @@
-# MES50HP 双目实时拼接与融合
+# MES50HP 双目植被恢复监测与实时拼接系统
 
-基于紫光同创 **MES50HP V1.0（PGL50H-6FBG484）**、**MES-HDMI-BASE V1.1** 视频底板、双目 **OV5640** 与 **MS7210** 的纯 FPGA 60 fps 双目实时拼接系统。HDMI 输出 `1024×600@60Hz`，有效全景区 `1024×480`，支持脱机片上自标定、1D 动态规划最佳拼接缝、流式双频段融合与一次触发灰世界白平衡。
+基于紫光同创 **MES50HP V1.0（PGL50H-6FBG484）**、**MES-HDMI-BASE V1.1** 视频底板、双目 **OV5640** 与 **MS7210** 的纯 FPGA 60 fps 双目实时拼接与植被恢复监测系统。HDMI 输出 `1024×600@60Hz`，有效全景区 `1024×480`，支持脱机片上自标定、1D 动态规划最佳拼接缝、流式双频段融合、一次触发灰世界白平衡，以及基于超绿指数 `ExG` 的 3×6 分区（`A1..C6`）植被覆盖率实时监测与补植定位。
 
-## 2026-12-12 自标定修正版
+## 2026-12-14 双目植被恢复监测与补植定位版
 
-[下载完整工程 ZIP](delivery/MES50HP_A7CE57F7.zip) · [下载 SRAM 位流](pds_prj/reports/board/ddr_routed/production/mes50hp_board_top.sbit) · [回归结果](delivery/图像回归.csv) · [修正与验证说明](delivery/修正说明.md)
+[下载 SRAM 位流](pds_prj/reports/board/ddr_routed/production/mes50hp_board_top.sbit) · [PDS 签收摘要](pds_prj/reports/board/ddr_routed/production/summary.json) · [IO 时序摘要](pds_prj/reports/board/ddr_routed/production/highspeed_io/summary.json)
 
-[改动与实板复测方法](docs/online-calib/2026-12-12-calib-fix.md) 覆盖了棋盘跳列、俯仰误配和底部裁切。板级编译、布局布线和时序检查已通过，尚未进行实板复测。位流 SHA-256 为 `A7CE57F71E1DABFE99562CF1CFC6A083BE141F0D26441E71FC70B44DA63296A1`。请优先下载上方完整工程包，它保留了 PDS 签收时的文件换行格式。GitHub 自动生成的源码归档可能使用不同的换行格式。
+- **全流程静态、仿真与冷端签收已通过**（`pds_prj/reports/video_base_runs/20261214-072438-36fdbb08f1/flash_confirmation.json`，`bitstream_stale=false`）：ModelSim **12/12 PASS**（`FULL(lossless)`, `0 Errors, 0 Warnings`）、Python **25/25 PASS**、官方 PDS `2022.2-SP6.7.1` 8 角 STA **`All Constraints Met.`**。
+- **时序与资源实测**：`Slow_Setup +0.015 ns`、`Slow_Hold +0.204 ns`、`clk_vout +2.227 ns`（估算 `55.25 MHz` / 0 违例）、`HDMI +5.282 / +9.358 ns`（`188/188` PASS）；PGL50H 资源占用 `LUT 24,648`（48.1%）、`FF 19,294`、`DRM 80.5`（60.1%）、`APM 66`、`IO 149`、`PLL 4`。
+- **位流信息**：正式版 `.sbit` SHA-256 为 `1F85681EDD70888D27CE0101B72542F83E04CD1AD3D3FE6A9F92C12CDE577D9E`；**尚未进行实板烧录与实机场景验收**。
+
+## 历史发布参考（2026-12-11 / 2026-12-12）
+
+- `2026-12-12` 自标定修正包：[历史工程 ZIP](delivery/MES50HP_A7CE57F7.zip) · [回归结果](delivery/图像回归.csv) · [改动与实板复测方法](docs/online-calib/2026-12-12-calib-fix.md)（位流 `A7CE57F7...` 已由 2026-12-14 植被监测版替代）。
 
 ## 板上按键与功能
 
@@ -18,7 +24,7 @@
 | `KEY3` (`U6`) | 系统低有效复位（`sys_rst_n`） |
 | `KEY4` (`T7`) | 开关重叠区 RGB 色彩均衡（`COLOR`，不改写 OV5640 白平衡寄存器） |
 | `KEY5` (`W9`) | 开关 DP 最佳拼接缝（`DP`） |
-| `KEY6` (`Y8`) | 开关 OSD 状态栏叠加（`OSD`） |
+| `KEY6` (`Y8`) | 短按开关植被监测 OSD 叠加（硬件上电默认开启）；长按 `≥ 1 s` 进入建档待确认（底栏显示 `BASE? KEY6` 保持 `3 s`）；`3 s` 内再次短按确认采集 `T0` 基线并强制开启 OSD |
 | `KEY7` (`Y7`) | 短按切换平行双目预设并恢复出厂白平衡；长按 `~0.5 s` 触发片上自标定（`CAL RUN / OK / FAIL`）与一次触发灰世界 AWB；标定中再按取消 |
 
 ## 历史发布状态（2026-12-11）
@@ -38,13 +44,13 @@
 | 分工 | 目录 | 核心模块 |
 |---|---|---|
 | **采集与帧存** | `rtl/clk_rst/`、`rtl/capture/`、`rtl/ddr3_hub/`、`rtl/net/`、`pds_prj/` | `sys_clk_rst`、`sccb_dual_master`、`dvp_rx_channel`、`cam_sync_mon`、`ddr3_frame_hub`、`eth_udp_tx` |
-| **标定与映射** | `rtl/stitch/`、`scripts/` | `auto_calib_engine`（`160×60` Census + `4-px` 梯度）、`auto_calib_geometry`、`calib_param_reg`、`warp_coord_gen`、`strip_cache_4b`、`bilinear_interp` |
+| **标定与监测** | `rtl/stitch/`、`scripts/` | `auto_calib_engine`（`160×60` Census + `4-px` 梯度）、`auto_calib_geometry`、`calib_param_reg`、`warp_coord_gen`、`strip_cache_4b`、`bilinear_interp`、`veg_monitor`（3×6 分区 ExG 植被恢复监测） |
 | **融合与显示** | `rtl/blend/`、`rtl/display/` | `color_equalizer`、`dp_seam_finder`、`alpha_blender`（含 `BLEND 3` 双频段）、`vout_timing_gen`、`osd_overlay`、`hdmi_tx_packer`、`board_hmi_ctrl` |
 
 ## 常用验证与烧录命令
 
 ```powershell
-# 1. ModelSim 11 测试台回归
+# 1. ModelSim 12 测试台回归
 powershell -ExecutionPolicy Bypass -File sim\run_all_tests.ps1 -NoCache
 
 # 2. 官方全套冷重建 + 时序/CDC/IO 签收 + 生成烧录确认单

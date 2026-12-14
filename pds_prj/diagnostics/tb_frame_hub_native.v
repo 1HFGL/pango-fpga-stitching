@@ -53,7 +53,7 @@ module tb_frame_hub_native #(parameter ROW_SWEEP=0);
         $display("FH_INJECT native_read_bit=0 ps=%0t",$time);
     end
     ddr3_frame_hub #(.CAM_W(W),.CAM_H(H)) hub(
-        .clk_ctrl(ref_global),.rst_ctrl_n(reset_n),.pair_commit(),.disp_new_frame(),.pair_fps_val(),.out_fps_val(),
+        .clk_ctrl(ref_global),.rst_ctrl_n(reset_n),.pair_commit(),.disp_new_frame(),.disp_fresh_toggle(),.pair_fps_val(),.out_fps_val(),
         .clk_ddr_ui(ui),.rst_ddr_n(ui_reset),.clk_vout(video),.rst_vout_n(video_reset),
         .cam_l_pclk(pclk[0]),.rst_caml_n(cam_reset[0]),.cam_r_pclk(pclk[1]),.rst_camr_n(cam_reset[1]),
         .rx_l_pix_valid(valid[0]),.rx_l_pix_rgb565(pixel[0]),.rx_l_pix_col(column[0]),.rx_l_pix_row(row[0]),

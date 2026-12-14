@@ -187,22 +187,17 @@ def _peak(values, valid, x, rows):
 
 
 def _osd_geometry(x, y, w, h):
-    # Mirrors osd_overlay.v. Thin guides always cover the scene when OSD is on.
-    # An active blind alert can thicken its box up to three pixels; safely omit
-    # this border even when capture-side chroma subsampling changed its color.
-    left, right = 24*w//1024, 160*w//1024
-    top, bottom = 156*h//480, 300*h//480
-    thick = max(1, min(3, (right-left+1)//2, (bottom-top+1)//2))
-    boxes = np.zeros(x.shape, dtype=bool)
-    for pos in (x, w-1-x):
-        inside = (pos >= left) & (pos <= right) & (y >= top) & (y <= bottom)
-        boxes |= inside & ((pos < left+thick) | (pos > right-thick) |
-                           (y < top+thick) | (y > bottom-thick))
-    rail = 412*w//1024 - ((y*((480*w*65536)//(2048*h))) >> 16)
-    mirror, thick = w-1-rail, max(1, (3*w+512)//1024)
-    across = (y == 232*h//480) | (y == 320*h//480) | (y == 416*h//480)
-    rails = ((x >= rail) & (x < rail+thick)) | ((x <= mirror) & (x+thick > mirror))
-    return boxes | ((y > 160*h//480) & (rails | (across & (x >= rail) & (x <= mirror))))
+    # Mirrors osd_overlay.v 3x6 vegetation grid borders and cell badges.
+    cell_w = 128 if w >= 1024 else 48 if w >= 384 else 24 if w >= 192 else 16
+    cell_h = 128 if h >= 480 else 32 if h >= 120 else 12 if h >= 36 else 4
+    gx0, gy0 = (w - 6*cell_w)//2, (h - 3*cell_h)//2
+    in_g = (x >= gx0) & (x < gx0 + 6*cell_w) & (y >= gy0) & (y < gy0 + 3*cell_h)
+    lx = (x - gx0) % cell_w
+    ly = (y - gy0) % cell_h
+    bw = 3 if cell_w >= 64 else 1
+    borders = (lx < bw) | (lx >= cell_w - bw) | (ly < bw) | (ly >= cell_h - bw)
+    badges = (cell_w >= 64) & (cell_h >= 32) & (lx >= 4) & (lx <= 59) & (ly >= 4) & (ly <= 19)
+    return in_g & (borders | badges)
 
 
 def _measure_seam(frame, trace, region, eyes, osd, marked):
@@ -224,7 +219,8 @@ def _measure_seam(frame, trace, region, eyes, osd, marked):
     if osd or marked:
         for col in (lo, hi):
             pixels = frame[samples, col]
-            colors = [(56, 56, 255), (56, 206, 255), (136, 237, 56)] if osd else []
+            colors = [(56, 56, 255), (56, 206, 255), (136, 237, 56),
+                      (160, 152, 144), (72, 49, 21), (112, 104, 96)] if osd else []
             if osd:
                 valid &= ~_osd_geometry(col, samples, w, h)
             if marked:

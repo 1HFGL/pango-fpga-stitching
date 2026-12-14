@@ -167,10 +167,11 @@ module tb_full_system;
         begin
             @(negedge clk); option_keys=~mask;
             repeat(65) @(negedge clk);
-            if(dut.sw!=={mask[3],expected[2:0]}) die("held option button level or latched settings");
-            option_keys=15; repeat(32) @(negedge clk);
-            if(dut.sw!=={1'b0,expected[2:0]} || dut.core.en_eth_tx_vout!==expected[3])
-                die("debounced option release or KEY7 short toggle");
+            if(dut.sw!=={mask[3:2],expected[1:0]}) die("held option button level or latched settings");
+            option_keys=15; repeat(40) @(negedge clk);
+            if(dut.sw!=={2'b00,expected[1:0]} || dut.core.en_osd_vout!==expected[2] ||
+               dut.core.en_eth_tx_vout!==expected[3])
+                die("debounced option release or KEY6/KEY7 short toggle");
         end
     endtask
     `include "sim/board_uart_tasks.vh"
@@ -309,21 +310,34 @@ module tb_full_system;
             end
         end
     endfunction
-    // Reflect the right half onto the left, then evaluate the design's nominal
-    // geometry with exact integer ratios, independently of its fixed-point slope.
-    function [1:0] marking;
+    // Evaluate the 3x6 vegetation grid border geometry scaled to PW x CH.
+    // MSB [24] is on_border; [23:0] is the border RGB color.
+    function [24:0] veg_border_color;
         input integer x,y;
-        integer rail,nearest,thick,x0,x1,y0,y1;
+        integer cw,ch_v,gx0,gy0,rx,ry,cc,cr,lx,ly,cidx;
+        reg [1:0] st;
+        reg [23:0] rgb_v;
         begin
-            nearest=x<PW-1-x ? x : PW-1-x;
-            rail=412*PW/1024-y*PW*480/(2048*CH);
-            thick=(3*PW+512)/1024; if(thick<1) thick=1;
-            x0=24*PW/1024; x1=160*PW/1024; y0=156*CH/480; y1=300*CH/480;
-            marking=0;
-            if(y>160*CH/480 && nearest>=rail && (nearest<rail+thick ||
-               y==232*CH/480 || y==320*CH/480 || y==416*CH/480)) marking=1;
-            if(nearest>=x0 && nearest<=x1 && y>=y0 && y<=y1 &&
-               (y==y0 || y==y1 || nearest==x0 || nearest==x1)) marking=2;
+            cw=PW>=1024 ? 128 : PW>=384 ? 48 : PW>=192 ? 24 : 16;
+            ch_v=CH>=480 ? 128 : CH>=120 ? 32 : CH>=36 ? 12 : 4;
+            gx0=(PW-6*cw)/2; gy0=(CH-3*ch_v)/2;
+            veg_border_color=25'd0;
+            if(x>=gx0 && x<gx0+6*cw && y>=gy0 && y<gy0+3*ch_v) begin
+                rx=x-gx0; ry=y-gy0;
+                cc=rx/cw; cr=ry/ch_v;
+                lx=rx-cc*cw; ly=ry-cr*ch_v;
+                cidx=cr*6+cc;
+                st=dut.core.u_osd_overlay.veg_state_r[cidx*2 +: 2];
+                if(lx==0 || lx==cw-1 || ly==0 || ly==ch_v-1) begin
+                    case(st)
+                        2'd1: rgb_v=24'hffce38;
+                        2'd2: rgb_v=24'hff3838;
+                        2'd3: rgb_v=24'h9098a0;
+                        default: rgb_v=24'h38ed88;
+                    endcase
+                    veg_border_color={1'b1,rgb_v};
+                end
+            end
         end
     endfunction
     function [7:0] tb_low5;
@@ -374,9 +388,9 @@ module tb_full_system;
                           tb_recon(bm[7:0],ho[7:0],hl[7:0],l0[7:0],r0[7:0])};
         end
     endfunction
-    integer green_guides=0,yellow_guides=0,red_guides=0,box_pixels=0,comp_pixels=0;
+    integer veg_border_pixels=0,comp_pixels=0;
     reg [23:0] before_gain;
-    reg [1:0] mark;
+    reg [24:0] veg_mark;
     integer frame_no,view_sel,mode,fd,col,row,py,seam,weight,stamp,last_stamp=-1;
     integer checked=0,bar_samples=0,ink_samples=0,advances=0,dp_pixels=0;
     reg [8*32-1:0] name;
@@ -453,14 +467,9 @@ module tb_full_system;
                             before_gain=expected;
                             l=corrected(l,0); r=corrected(r,3);
                             expected=lvalid && rvalid ? interpolate(l,r,weight) : lvalid ? l : rvalid ? r : `BG_FILL_RGB;
-                            mark=marking(col,py);
-                            if(mark==0 && expected!=before_gain) comp_pixels=comp_pixels+1;
-                            if(mark==2) begin expected=24'h38ed88; box_pixels=box_pixels+1; end
-                            else if(mark==1) begin
-                                if(py>=380*CH/480) begin expected=24'hff3838; red_guides=red_guides+1; end
-                                else if(py>=270*CH/480) begin expected=24'hffce38; yellow_guides=yellow_guides+1; end
-                                else begin expected=24'h38ed88; green_guides=green_guides+1; end
-                            end
+                            veg_mark=veg_border_color(col,py);
+                            if(!veg_mark[24] && expected!=before_gain) comp_pixels=comp_pixels+1;
+                            if(veg_mark[24]) begin expected=veg_mark[23:0]; veg_border_pixels=veg_border_pixels+1; end
                         end
                         if(debug_line) expected=(lvalid && rvalid && col==seam) ? 24'hff3030 : 24'h00ffc0;
                         if(rgb!==expected) begin
@@ -524,8 +533,8 @@ module tb_full_system;
         option_press(4'b0101,4'b1111); key_press(0);
         view_sel=0; mode=1; check_frame;
         if(!dut.core.en_color_comp_vout || !dut.core.en_osd_vout || comp_pixels<1000 ||
-           green_guides==0 || yellow_guides==0 || red_guides==0 || box_pixels==0)
-            die("color compensation and guidance frame coverage");
+           veg_border_pixels==0)
+            die("color compensation and vegetation grid frame coverage");
         if(!bcd_sweep_done || !sccb_timing_done || diag_captures<TEST_FRAMES+1) die("board control coverage");
         if(!burst_sweep_done) die("native burst sweep did not finish");
         if(!hd_ready || hd_words!=49 || ~hd_crc!==32'hc92f08fa) die("MS7210 complete bus table");
@@ -549,9 +558,9 @@ module tb_full_system;
         if(lh!==1) die("HREF polarity bit did not invert blanking");
         cam_l.polarity[1]=0;
         $display("BOARD_LED startup_samples=%0d short_clears=%0d long_clears=0 heartbeat_div=30 grade_boundaries=24,25,59,60",diagnostic_samples,clears);
-        $display("tb_full_system PASS frames=13 views=4 blends=4 pano_pixels=%0d bar_pixels=%0d glyph_pixels=%0d distinct_changes=%0d bank_changes=%0d bursts64=%0d bursts4=%0d UDP_packets=%0d dp_pixels=%0d UART_crc_commit=1 queued_commits=2 rejected_bad_pair=1 midframe_switches=11 default_raster_clocks=818688 MS7210_writes=49 burst_lengths=64 BCD_values=256 SCCB_kHz=200 diag_snapshots=%0d osd_green=%0d osd_yellow=%0d osd_red=%0d blind_box=%0d balanced_pixels=%0d",
+        $display("tb_full_system PASS frames=13 views=4 blends=4 pano_pixels=%0d bar_pixels=%0d glyph_pixels=%0d distinct_changes=%0d bank_changes=%0d bursts64=%0d bursts4=%0d UDP_packets=%0d dp_pixels=%0d UART_crc_commit=1 queued_commits=2 rejected_bad_pair=1 midframe_switches=11 default_raster_clocks=818688 MS7210_writes=49 burst_lengths=64 BCD_values=256 SCCB_kHz=200 diag_snapshots=%0d veg_borders=%0d balanced_pixels=%0d",
             checked,bar_samples,ink_samples,advances,pair_swaps,b64,bshort,network_bursts,dp_pixels,
-            diag_captures,green_guides,yellow_guides,red_guides,box_pixels,comp_pixels);
+            diag_captures,veg_border_pixels,comp_pixels);
         $finish;
     end
     initial begin #50000000; die("watchdog"); end
@@ -631,24 +640,26 @@ endmodule
 
 module check_run_leds(input wire clk,reset_n,output reg done=0);
     reg pulse=0,ready=0;
-    reg key7=0,cal_busy=0,key2_n=1;
-    wire cal_start,cal_cancel,key7_toggle,hdmi_reinit;
-    integer starts=0,cancels=0,hdmi_reinits=0;
+    reg key7=0,key6=0,cal_busy=0,key2_n=1;
+    wire cal_start,cal_cancel,key7_toggle,hdmi_reinit,veg_armed,veg_confirm,osd_en;
+    integer starts=0,cancels=0,hdmi_reinits=0,veg_confirms=0;
     always @(negedge clk) begin
         if(cal_start) starts=starts+1;
         if(cal_cancel) cancels=cancels+1;
         if(hdmi_reinit) hdmi_reinits=hdmi_reinits+1;
+        if(veg_confirm) veg_confirms=veg_confirms+1;
     end
     reg [7:0] fps=0;
     wire [7:0] lamps;
     board_hmi_ctrl #(.CLK_FREQ(1000)) panel(.clk_ctrl(clk),.rst_ctrl_n(reset_n),
-        .clk_vout(clk),.rst_vout_n(reset_n),.key_n({1'b1,key2_n,2'b11}),.sw({key7,3'b0}),
+        .clk_vout(clk),.rst_vout_n(reset_n),.key_n({1'b1,key2_n,2'b11}),.sw({key7,key6,2'b0}),
         .pll_locked(1'b1),.ddr_init_done(ready),.cam_init_done(1'b1),.cam_sync_ok(1'b1),
         .cam_drop_err_l(1'b1),.cam_drop_err_r(1'b0),.param_updated_led(1'b1),.hdmi_configured(1'b1),
         .cam_fps_val(8'd60),.cam_sync_line_err(8'd0),.out_fps_val(fps),.disp_new_frame(pulse),
         .view_mode_vout(),.blend_mode_vout(),.en_color_comp_vout(),.en_dp_seam_vout(),
         .auto_busy_vout(cal_busy),.auto_start_vout(cal_start),.auto_cancel_vout(cal_cancel),
-        .en_osd_vout(),.en_eth_tx_vout(key7_toggle),.clr_err_pulse_ctrl(),
+        .veg_base_armed_vout(veg_armed),.veg_base_confirm_vout(veg_confirm),
+        .en_osd_vout(osd_en),.en_eth_tx_vout(key7_toggle),.clr_err_pulse_ctrl(),
         .hdmi_reinit_pulse_ctrl(hdmi_reinit),.led(lamps),.seg_sel(),.seg_data());
     integer i;
     reg expected_heartbeat,expected_grade;
@@ -689,7 +700,26 @@ module check_run_leds(input wire clk,reset_n,output reg done=0);
         if(hdmi_reinits!=0) begin $display("tb_full_system FAIL mid-hold HDMI reinit"); $finish; end
         key2_n=1; repeat(64) @(negedge clk);
         if(hdmi_reinits!=1) begin $display("tb_full_system FAIL KEY2 HDMI reinit count=%0d",hdmi_reinits); $finish; end
-        $display("KEY7 gestures and KEY2 2.5s HDMI hot-reinit PASS");
+        // Verify KEY6 gestures: short toggle OSD, >=1s hold arm + 3s timeout auto-cancel, hold + press confirm.
+        if(osd_en!==0 || veg_armed!==0) begin $display("tb_full_system FAIL KEY6 reset state"); $finish; end
+        key6=1; repeat(64) @(negedge clk); key6=0; repeat(16) @(negedge clk);
+        if(osd_en!==1 || veg_armed!==0 || veg_confirms!=0) begin $display("tb_full_system FAIL KEY6 short toggle"); $finish; end
+        key6=1; repeat(950) @(negedge clk);
+        if(veg_armed!==0) begin $display("tb_full_system FAIL early KEY6 arm"); $finish; end
+        repeat(100) @(negedge clk);
+        if(veg_armed!==1) begin $display("tb_full_system FAIL held KEY6 arm"); $finish; end
+        key6=0; repeat(16) @(negedge clk);
+        if(veg_armed!==1 || veg_confirms!=0 || osd_en!==1) begin $display("tb_full_system FAIL KEY6 arm release"); $finish; end
+        repeat(3050) @(negedge clk);
+        if(veg_armed!==0 || veg_confirms!=0) begin $display("tb_full_system FAIL KEY6 arm timeout"); $finish; end
+        // Turn OSD off first, then hold >=1s -> confirm within 3s must force OSD on and pulse veg_confirm once
+        key6=1; repeat(64) @(negedge clk); key6=0; repeat(16) @(negedge clk);
+        if(osd_en!==0) begin $display("tb_full_system FAIL KEY6 toggle off"); $finish; end
+        key6=1; repeat(1050) @(negedge clk); key6=0; repeat(20) @(negedge clk);
+        if(veg_armed!==1) begin $display("tb_full_system FAIL KEY6 re-arm"); $finish; end
+        key6=1; repeat(64) @(negedge clk); key6=0; repeat(16) @(negedge clk);
+        if(veg_confirms!=1 || veg_armed!==0 || osd_en!==1) begin $display("tb_full_system FAIL KEY6 confirm"); $finish; end
+        $display("KEY7 gestures, KEY6 arm/timeout/confirm, and KEY2 2.5s HDMI hot-reinit PASS");
         done=1;
     end
 endmodule

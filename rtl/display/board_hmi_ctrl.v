@@ -3,7 +3,8 @@
 `include "stitch_params.vh"
 
 module board_hmi_ctrl #(
-    parameter integer CLK_FREQ = 50_000_000
+    parameter integer CLK_FREQ = 50_000_000,
+    parameter [0:0]   OSD_DEFAULT = 1'b0
 ) (
     input  wire       clk_ctrl,
     input  wire       rst_ctrl_n,
@@ -15,6 +16,8 @@ module board_hmi_ctrl #(
     input  wire       auto_busy_vout,
     output reg        auto_start_vout,
     output reg        auto_cancel_vout,
+    output reg        veg_base_armed_vout,
+    output reg        veg_base_confirm_vout,
 
     // 系统诊断与以太网状态输入
     input  wire       pll_locked,
@@ -113,9 +116,13 @@ module board_hmi_ctrl #(
             if (controls2==controls3) controls<=controls3;
         end
     end
+    // Bit 6 transports the debounced KEY6 level: short release toggles vegetation OSD,
+    // holding >= 1 s arms baseline capture (BASE?), and a short release within 3 s confirms.
     // Bit 7 transports the debounced KEY7 level over the same constrained
     // sw2 -> controls1 path as the other options. Classify gestures only
     // after synchronization, so the engine state never crosses to clk_ctrl.
+    localparam integer KEY6_HOLD_CYC=CLK_FREQ>=2 ? CLK_FREQ : 1;
+    localparam integer KEY6_ARM_CYC=CLK_FREQ>=2 ? (CLK_FREQ*3) : 3;
     localparam integer KEY7_HOLD_CYC=CLK_FREQ>=2 ? CLK_FREQ/2 : 1;
     function integer key7_bits;
         input integer last_count;
@@ -124,6 +131,42 @@ module board_hmi_ctrl #(
             while(last_count>1) begin key7_bits=key7_bits+1; last_count=last_count>>1; end
         end
     endfunction
+    reg [key7_bits(KEY6_HOLD_CYC-1)-1:0] key6_ticks;
+    reg [key7_bits(KEY6_ARM_CYC)-1:0] key6_arm_ticks;
+    reg key6_was_down,key6_consumed,veg_osd_en;
+    always @(posedge clk_vout or negedge rst_vout_n) begin
+        if(!rst_vout_n) begin
+            {key6_ticks,key6_arm_ticks,key6_was_down,key6_consumed}<=0;
+            {veg_base_armed_vout,veg_base_confirm_vout}<=0;
+            veg_osd_en<=OSD_DEFAULT;
+        end else begin
+            veg_base_confirm_vout<=0;
+            key6_was_down<=controls[6];
+            if(!controls[6]) begin
+                key6_ticks<=0;
+                key6_consumed<=0;
+                if(key6_was_down && !key6_consumed) begin
+                    if(veg_base_armed_vout) begin
+                        veg_base_confirm_vout<=1'b1;
+                        veg_base_armed_vout<=1'b0;
+                        key6_arm_ticks<=0;
+                        veg_osd_en<=1'b1;
+                    end else begin
+                        veg_osd_en<=!veg_osd_en;
+                    end
+                end else if(veg_base_armed_vout) begin
+                    if(key6_arm_ticks==0) veg_base_armed_vout<=1'b0;
+                    else key6_arm_ticks<=key6_arm_ticks-1'b1;
+                end
+            end else if(!key6_consumed) begin
+                if(key6_ticks==KEY6_HOLD_CYC-1) begin
+                    veg_base_armed_vout<=1'b1;
+                    key6_arm_ticks<=KEY6_ARM_CYC;
+                    key6_consumed<=1'b1;
+                end else key6_ticks<=key6_ticks+1'b1;
+            end
+        end
+    end
     reg [key7_bits(KEY7_HOLD_CYC-1)-1:0] key7_ticks;
     reg key7_was_down,key7_consumed,preset_toggle;
     always @(posedge clk_vout or negedge rst_vout_n) begin
@@ -146,7 +189,8 @@ module board_hmi_ctrl #(
     end
     // Legacy simulation exposes the preset toggle as the virtual UDP enable.
     assign en_eth_tx_vout=preset_toggle;
-    assign {en_osd_vout,en_dp_seam_vout}=controls[6:5];
+    assign en_osd_vout=veg_osd_en;
+    assign en_dp_seam_vout=controls[5];
     assign en_color_comp_vout=controls[4] && view_mode_vout!=`VIEW_LEFT && view_mode_vout!=`VIEW_RIGHT;
     assign {blend_mode_vout,view_mode_vout}=controls[3:0];
     wire [7:0] diagnostic_led={hdmi_configured,param_updated_led,cam_drop_err_r,cam_drop_err_l,

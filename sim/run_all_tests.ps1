@@ -2,7 +2,7 @@
 param(
     [string]$ModelSimBin = 'C:/Library/modelsim/win64',
     [string]$Python = '',
-    [ValidateSet('all','tb_top_skeleton','tb_dvp_sync_mon','tb_warp_bilinear','tb_dp_color_blend','tb_eth_udp_tx','tb_full_system','tb_production_stress','tb_uart_calibration','tb_board_bringup','tb_flat_preset','tb_auto_calib')]
+    [ValidateSet('all','tb_top_skeleton','tb_dvp_sync_mon','tb_warp_bilinear','tb_dp_color_blend','tb_eth_udp_tx','tb_full_system','tb_production_stress','tb_uart_calibration','tb_board_bringup','tb_flat_preset','tb_auto_calib','tb_veg_monitor')]
     [string]$Test = 'all',
     [ValidateRange(-1,14)][int]$BringupCase = -1,
     [ValidateSet('none','warp','blend','uart','redisplay')][string]$Fault = 'none',
@@ -218,7 +218,7 @@ function Write-LibIni([string]$Path, [string]$SimLibPath, [string[]]$OptTops, [s
     [IO.File]::WriteAllLines($Path, $lines)
 }
 
-$benches = @('tb_top_skeleton','tb_dvp_sync_mon','tb_warp_bilinear','tb_dp_color_blend','tb_eth_udp_tx','tb_full_system','tb_production_stress','tb_uart_calibration','tb_board_bringup','tb_flat_preset','tb_auto_calib')
+$benches = @('tb_top_skeleton','tb_dvp_sync_mon','tb_warp_bilinear','tb_dp_color_blend','tb_eth_udp_tx','tb_full_system','tb_production_stress','tb_uart_calibration','tb_board_bringup','tb_flat_preset','tb_auto_calib','tb_veg_monitor')
 if ($Test -ne 'all') { $benches = @($Test) }
 
 Push-Location -LiteralPath $runDir
@@ -266,13 +266,13 @@ try {
     }
 
     # Build list of top-level simulation targets to vopt and execute.
-    $splitBlind = ($benches -contains 'tb_board_bringup') -and ($BringupCase -lt 0)
+    $splitVegOsd = ($benches -contains 'tb_board_bringup') -and ($BringupCase -lt 0)
     $optTargets = [Collections.Generic.List[string]]::new()
     foreach ($b in $benches) {
         if ($b -eq 'tb_board_bringup') {
             if ($BringupCase -lt 0 -or $BringupCase -ne 11) { $optTargets.Add('tb_board_bringup') }
             if ($BringupCase -lt 0 -or $BringupCase -eq 11) { $optTargets.Add('tb_vga_polarity') }
-            if ($splitBlind) { $optTargets.Add('tb_blind_zones') }
+            if ($splitVegOsd) { $optTargets.Add('tb_veg_osd') }
         } else {
             $optTargets.Add($b)
         }
@@ -515,19 +515,19 @@ try {
     }
 
     # Order longest tasks first so the critical path starts immediately.
-    $orderedBenches = @('tb_auto_calib','tb_flat_preset','tb_production_stress','tb_full_system','tb_board_bringup','tb_dvp_sync_mon','tb_uart_calibration','tb_eth_udp_tx','tb_warp_bilinear','tb_dp_color_blend','tb_top_skeleton')
+    $orderedBenches = @('tb_auto_calib','tb_flat_preset','tb_veg_monitor','tb_production_stress','tb_full_system','tb_board_bringup','tb_dvp_sync_mon','tb_uart_calibration','tb_eth_udp_tx','tb_warp_bilinear','tb_dp_color_blend','tb_top_skeleton')
     foreach ($bench in $orderedBenches) {
         if ($benches -notcontains $bench) { continue }
         if ($bench -eq 'tb_board_bringup') {
-            if ($splitBlind) {
+            if ($splitVegOsd) {
                 $simTasks.Add(@{
-                    Name = 'vsim_tb_blind_zones'
+                    Name = 'vsim_tb_veg_osd'
                     Program = $vsimExe
-                    Args = (New-SimArgs 'tb_blind_zones')
+                    Args = (New-SimArgs 'tb_veg_osd')
                     Cwd = $runDir
                     PostCheck = {
                         param($log)
-                        if (!($log -match 'tb_blind_zones PASS')) { throw 'Missing tb_blind_zones PASS' }
+                        if (!($log -match 'tb_veg_osd PASS')) { throw 'Missing tb_veg_osd PASS' }
                     }
                 })
             }
@@ -537,7 +537,7 @@ try {
                 $caseDir = Join-Path $runDir "bringup_$case"
                 [void][IO.Directory]::CreateDirectory($caseDir)
                 $extra = @("+AUDIT=$case")
-                if ($splitBlind -and $case -eq 0) { $extra += '+NO_BLIND' }
+                if ($splitVegOsd -and $case -eq 0) { $extra += '+NO_VEG_OSD' }
                 $followUp = @()
                 if (($case -ge 5 -and $case -le 10) -or $case -eq 14) {
                     $followUp += @{

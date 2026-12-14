@@ -73,7 +73,7 @@ module ddr3_frame_hub #(
     input wire ui_rlast,
     output wire        ddr_init_done,
     input wire clk_ctrl,rst_ctrl_n,
-    output wire pair_commit,disp_new_frame,
+    output wire pair_commit,disp_new_frame,disp_fresh_toggle,
     output reg [7:0] pair_fps_val,out_fps_val,
     output wire capture_overflow_l,capture_overflow_r
 );
@@ -169,6 +169,7 @@ module ddr3_frame_hub #(
     (* ASYNC_REG="TRUE" *) reg [1:0] event_meta,event_sync;
     reg [1:0] event_history;
     assign {disp_new_frame,pair_commit}=event_sync ^ event_history;
+    assign disp_fresh_toggle=event_toggle[1];
     reg [31:0] rate_ticks;
     reg [7:0] pair_count,out_count;
     wire [7:0] next_pair=pair_count+{7'd0,pair_commit && !(&pair_count)};

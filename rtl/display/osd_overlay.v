@@ -4,50 +4,60 @@
 
 module osd_overlay #(
     parameter [11:0] BOTTOM_Y=`UI_BOT_Y0,
-    parameter integer PANO_W=`DEF_PANO_W,PANO_H=`DEF_PANO_H,
-    parameter [11:0] BLIND_THRESH=12'd112,
-    parameter integer BLIND_HOLD_FRAMES=16
+    parameter integer PANO_W=`DEF_PANO_W,PANO_H=`DEF_PANO_H
 ) (
-    input  wire        clk_ctrl,rst_ctrl_n,
-    input  wire        clk_vout,
-    input  wire        rst_vout_n,
-    input  wire        en_osd,
+    input  wire         clk_ctrl,rst_ctrl_n,
+    input  wire         clk_vout,
+    input  wire         rst_vout_n,
+    input  wire         en_osd,
 
-    input  wire [1:0]  view_mode,
-    input  wire [1:0]  blend_mode,
-    input  wire        en_color_comp,
-    input  wire [1:0]  auto_status_vout,
-    input  wire        eth_link_up,
+    input  wire [1:0]   view_mode,
+    input  wire [1:0]   blend_mode,
+    input  wire         en_color_comp,
+    input  wire [1:0]   auto_status_vout,
+    input  wire         eth_link_up,
 
-    input  wire [7:0]  cam_fps_val,
-    input  wire [7:0]  pair_fps_val,out_fps_val,
-    input  wire [7:0]  cam_sync_line_err,
-    input  wire        cam_sync_ok,
-    input  wire [7:0]  stat_luma_diff,
+    input  wire [7:0]   cam_fps_val,
+    input  wire [7:0]   pair_fps_val,out_fps_val,
+    input  wire [7:0]   cam_sync_line_err,
+    input  wire         cam_sync_ok,
+    input  wire [7:0]   stat_luma_diff,
 
-    input  wire        blend_vsync,
-    input  wire        blend_hsync,
-    input  wire        blend_de,
-    input  wire [11:0] blend_x,
-    input  wire [11:0] blend_y,
-    input  wire        blend_in_pano,
-    input  wire [10:0] blend_pano_x,
-    input  wire [9:0]  blend_pano_y,
-    input  wire [23:0] blend_rgb,
-    input  wire [23:0] blend_l_rgb,
-    input  wire [23:0] blend_r_rgb,
-    input  wire        blend_valid_mask,
-    input  wire        blend_on_seam,
-    input  wire        blend_dp_used,
+    input  wire [35:0]  veg_cell_state,
+    input  wire [125:0] veg_cell_cov,
+    input  wire [17:0]  veg_cell_valid,
+    input  wire [1:0]   veg_phase,
+    input  wire         veg_paused,
+    input  wire         veg_base_armed,
+    input  wire [6:0]   veg_period,
+    input  wire [3:0]   veg_sample_idx,
+    input  wire [4:0]   veg_red_cnt,
+    input  wire [4:0]   veg_yel_cnt,
+    input  wire [4:0]   veg_gry_cnt,
 
-    output reg         osd_vsync,
-    output reg         osd_hsync,
-    output reg         osd_de,
-    output reg  [23:0] osd_rgb,
-    output reg  [23:0] osd_l_rgb,
-    output reg  [23:0] osd_r_rgb,
-    output reg         osd_valid_mask,
-    output reg         osd_on_seam
+    input  wire         blend_vsync,
+    input  wire         blend_hsync,
+    input  wire         blend_de,
+    input  wire [11:0]  blend_x,
+    input  wire [11:0]  blend_y,
+    input  wire         blend_in_pano,
+    input  wire [10:0]  blend_pano_x,
+    input  wire [9:0]   blend_pano_y,
+    input  wire [23:0]  blend_rgb,
+    input  wire [23:0]  blend_l_rgb,
+    input  wire [23:0]  blend_r_rgb,
+    input  wire         blend_valid_mask,
+    input  wire         blend_on_seam,
+    input  wire         blend_dp_used,
+
+    output reg          osd_vsync,
+    output reg          osd_hsync,
+    output reg          osd_de,
+    output reg  [23:0]  osd_rgb,
+    output reg  [23:0]  osd_l_rgb,
+    output reg  [23:0]  osd_r_rgb,
+    output reg          osd_valid_mask,
+    output reg          osd_on_seam
 );
 
     wire [1:0] frame_view,frame_blend;
@@ -101,8 +111,35 @@ module osd_overlay #(
                 "W": glyph=35'h4631ad6aa;
                 "X": glyph=35'h462a22a31;
                 "Y": glyph=35'h462a21084;
+                "-": glyph=35'h0000f8000;
+                "%": glyph=35'h674222173;
+                "?": glyph=35'h3a2221004;
                 default: glyph=0;
             endcase
+        end
+    endfunction
+
+    function [3:0] bcd_tens;
+        input [6:0] val;
+        begin
+            if      (val >= 7'd90) bcd_tens = 4'd9;
+            else if (val >= 7'd80) bcd_tens = 4'd8;
+            else if (val >= 7'd70) bcd_tens = 4'd7;
+            else if (val >= 7'd60) bcd_tens = 4'd6;
+            else if (val >= 7'd50) bcd_tens = 4'd5;
+            else if (val >= 7'd40) bcd_tens = 4'd4;
+            else if (val >= 7'd30) bcd_tens = 4'd3;
+            else if (val >= 7'd20) bcd_tens = 4'd2;
+            else if (val >= 7'd10) bcd_tens = 4'd1;
+            else                   bcd_tens = 4'd0;
+        end
+    endfunction
+
+    function [3:0] bcd_ones;
+        input [6:0] val;
+        input [3:0] tens;
+        begin
+            bcd_ones = val - (({3'd0, tens} << 3) + ({3'd0, tens} << 1));
         end
     endfunction
     // One request per blank; the source captures all 33 bits together and
@@ -122,16 +159,30 @@ module osd_overlay #(
     reg [7:0] fps,pair_fps,cap_fps,delta,lines;
     reg healthy,link;
     reg [1:0] cal_status;
+    reg [35:0]  veg_state_r;
+    reg [125:0] veg_cov_r;
+    reg [17:0]  veg_valid_r;
+    reg [1:0]   veg_phase_r;
+    reg         veg_paused_r,veg_armed_r;
+    reg [6:0]   veg_period_r;
+    reg [3:0]   veg_sample_r;
+    reg [4:0]   veg_red_r,veg_yel_r,veg_gry_r;
     always @(posedge clk_vout or negedge rst_vout_n) begin
         if(!rst_vout_n) begin
             {fps,pair_fps,cap_fps,delta,lines,healthy,link,request,ack_video,seen_ack,vs_d}<=0;
             cal_status<=0;
+            {veg_state_r,veg_cov_r,veg_valid_r,veg_phase_r,veg_paused_r,veg_armed_r,
+             veg_period_r,veg_sample_r,veg_red_r,veg_yel_r,veg_gry_r}<=0;
         end else begin
             vs_d<=blend_vsync; ack_video<={ack_video[0],ack};
             if(blend_vsync && !vs_d && request==ack_video[1]) request<=!request;
             if(blend_vsync) begin
                 cal_status<=auto_status_vout;
                 delta<=stat_luma_diff; link<=eth_link_up;
+                veg_state_r<=veg_cell_state; veg_cov_r<=veg_cell_cov; veg_valid_r<=veg_cell_valid;
+                veg_phase_r<=veg_phase; veg_paused_r<=veg_paused; veg_armed_r<=veg_base_armed;
+                veg_period_r<=veg_period; veg_sample_r<=veg_sample_idx;
+                veg_red_r<=veg_red_cnt; veg_yel_r<=veg_yel_cnt; veg_gry_r<=veg_gry_cnt;
                 if(ack_video[1]!=seen_ack) begin
                     {fps,pair_fps,cap_fps,lines,healthy}<=mailbox; seen_ack<=ack_video[1];
                 end
@@ -146,128 +197,85 @@ module osd_overlay #(
     stitch_bcd8 sync_digits(clk_vout,rst_vout_n,blend_vsync,lines,lines_bcd);
     stitch_bcd8 diff_digits(clk_vout,rst_vout_n,blend_vsync,delta,delta_bcd);
 
-    localparam LAST_X=PANO_W-1;
-    localparam BOX_LEFT=24*PANO_W/1024, BOX_RIGHT=160*PANO_W/1024;
-    localparam BOX_TOP=156*PANO_H/480, BOX_BOTTOM=300*PANO_H/480;
-    localparam RIGHT_LEFT=LAST_X-BOX_RIGHT, RIGHT_RIGHT=LAST_X-BOX_LEFT;
-    localparam INNER_W=BOX_RIGHT-BOX_LEFT-1, INNER_H=BOX_BOTTOM-BOX_TOP-1;
-    localparam CELL_X1=BOX_LEFT+1+INNER_W/4, CELL_X2=BOX_LEFT+1+INNER_W/2;
-    localparam CELL_X3=BOX_LEFT+1+3*INNER_W/4;
-    localparam CELL_Y1=BOX_TOP+1+INNER_H/4, CELL_Y2=BOX_TOP+1+INNER_H/2;
-    localparam CELL_Y3=BOX_TOP+1+3*INNER_H/4;
+    // 3x6 vegetation grid geometry matching veg_monitor.v
+    localparam integer CELL_W  = (PANO_W >= 1024) ? 128 : ((PANO_W >= 384) ? 48 : ((PANO_W >= 192) ? 24 : 16));
+    localparam integer CELL_H  = (PANO_H >= 480)  ? 128 : ((PANO_H >= 120) ? 32 : ((PANO_H >= 36)  ? 12 : 4));
+    localparam integer GRID_X0 = (PANO_W - 6 * CELL_W) / 2;
+    localparam integer GRID_Y0 = (PANO_H - 3 * CELL_H) / 2;
+    localparam integer BADGE_EN = (CELL_W >= 64) && (CELL_H >= 32);
 
-    function integer ceil_log2;
-        input integer value;
-        integer remaining;
-        begin
-            ceil_log2=0;
-            for(remaining=value-1;remaining>0;remaining=remaining>>1)
-                ceil_log2=ceil_log2+1;
-        end
-    endfunction
-    localparam MAX_CELL_AREA=((INNER_W+3)/4)*((INNER_H+3)/4);
-    localparam AREA_SHIFT=ceil_log2(MAX_CELL_AREA), SUM_BITS=AREA_SHIFT+8;
-    localparam SIG_SHIFT=AREA_SHIFT+3;
-    localparam [3:0] SIG_GAIN=MAX_CELL_AREA>0 ? (1<<SIG_SHIFT)/MAX_CELL_AREA : 8;
-    localparam HOLD_BITS=BLIND_HOLD_FRAMES<2 ? 1 : ceil_log2(BLIND_HOLD_FRAMES+1);
+    wire [10:0] px = blend_pano_x;
+    wire [9:0]  py = blend_pano_y;
+    wire in_gx = (px >= GRID_X0) && (px < GRID_X0 + 6 * CELL_W);
+    wire in_gy = (py >= GRID_Y0) && (py < GRID_Y0 + 3 * CELL_H);
+    wire in_grid = in_gx && in_gy;
+    wire [10:0] rx = px - GRID_X0;
+    wire [9:0]  ry = py - GRID_Y0;
 
-    function [7:0] signature;
-        input [SUM_BITS-1:0] total;
-        reg [SUM_BITS+2:0] extended,scaled;
-        begin
-            extended={3'b0,total};
-            scaled=(extended<<3)+(SIG_GAIN[2] ? extended<<2 : 0)
-                                +(SIG_GAIN[1] ? extended<<1 : 0)
-                                +(SIG_GAIN[0] ? extended : 0);
-            signature=scaled[SIG_SHIFT+:8];
-        end
-    endfunction
-
-    wire [10:0] px=blend_pano_x;
-    wire [9:0] py=blend_pano_y;
-    wire blind_enabled=frame_osd && frame_view!=`VIEW_LEFT && frame_view!=`VIEW_RIGHT;
-    wire box_sample=blind_enabled && blend_de && blend_in_pano && !blend_vsync && py>BOX_TOP && py<BOX_BOTTOM;
-    wire sample_l=box_sample && px>BOX_LEFT && px<BOX_RIGHT;
-    wire sample_r=box_sample && px>RIGHT_LEFT && px<RIGHT_RIGHT;
-    wire [1:0] cell_row=py<CELL_Y1 ? 2'd0 : py<CELL_Y2 ? 2'd1 : py<CELL_Y3 ? 2'd2 : 2'd3;
-    wire [1:0] cell_col_l=px<CELL_X1 ? 2'd0 : px<CELL_X2 ? 2'd1 : px<CELL_X3 ? 2'd2 : 2'd3;
-    wire [1:0] cell_col_r=px>LAST_X-CELL_X1 ? 2'd0 : px>LAST_X-CELL_X2 ? 2'd1 : px>LAST_X-CELL_X3 ? 2'd2 : 2'd3;
-    wire [9:0] luma_sum={2'b0,blend_rgb[23:16]}+{1'b0,blend_rgb[15:8],1'b0}+{2'b0,blend_rgb[7:0]};
-    wire [7:0] y8=luma_sum[9:2];
-
-    reg [SUM_BITS-1:0] curr_l [0:15],curr_r [0:15];
-    reg [7:0] prev_sig_l [0:15],prev_sig_r [0:15];
-    reg have_prev,sampled,compare_busy;
-    reg [3:0] cell_idx;
-    reg [11:0] sad_l,sad_r;
-    reg [HOLD_BITS-1:0] hold_l,hold_r;
-    reg [2:0] blink_cnt;
-    wire alert_l=hold_l!=0,alert_r=hold_r!=0;
-    wire alert_blink=blink_cnt[2];
-    wire frame_blank=blend_vsync && !vs_d;
-    wire [3:0] bank_l={cell_row,cell_col_l};
-    wire [3:0] bank_r={cell_row,cell_col_r};
-    wire [SUM_BITS-1:0] cmp_sum_l=curr_l[cell_idx],cmp_sum_r=curr_r[cell_idx];
-    wire [7:0] sig_l=signature(cmp_sum_l),sig_r=signature(cmp_sum_r);
-    wire [7:0] old_l=prev_sig_l[cell_idx],old_r=prev_sig_r[cell_idx];
-    wire rising_l=sig_l>=old_l,rising_r=sig_r>=old_r;
-    wire [7:0] abs_l=(rising_l ? sig_l : old_l)-(rising_l ? old_l : sig_l);
-    wire [7:0] abs_r=(rising_r ? sig_r : old_r)-(rising_r ? old_r : sig_r);
-    wire [11:0] next_sad_l=sad_l+abs_l,next_sad_r=sad_r+abs_r;
-    wire [SUM_BITS-1:0] pixel_sum_l=curr_l[bank_l]+y8,pixel_sum_r=curr_r[bank_r]+y8;
-
-    genvar slot;
-    generate for(slot=0;slot<16;slot=slot+1) begin : blind_cells
-        always @(posedge clk_vout or negedge rst_vout_n) begin
-            if(!rst_vout_n) begin
-                curr_l[slot]<=0; curr_r[slot]<=0;
-                prev_sig_l[slot]<=0; prev_sig_r[slot]<=0;
-            end else if(!blind_enabled) begin
-                curr_l[slot]<=0; curr_r[slot]<=0;
-            end else if(compare_busy) begin
-                if(cell_idx==slot) begin
-                    curr_l[slot]<=0; curr_r[slot]<=0;
-                    prev_sig_l[slot]<=sig_l; prev_sig_r[slot]<=sig_r;
-                end
-            end else begin
-                if(sample_l && bank_l==slot) curr_l[slot]<=pixel_sum_l;
-                if(sample_r && bank_r==slot) curr_r[slot]<=pixel_sum_r;
-            end
-        end
-    end endgenerate
-    always @(posedge clk_vout or negedge rst_vout_n) begin
-        if(!rst_vout_n) begin
-            {have_prev,sampled,compare_busy,cell_idx,sad_l,sad_r,hold_l,hold_r,blink_cnt}<=0;
-        end else begin
-            if(frame_blank) blink_cnt<=blink_cnt+1'b1;
-            if(!blind_enabled) begin
-                {have_prev,sampled,compare_busy,hold_l,hold_r}<=0;
-            end else if(compare_busy) begin
-                sad_l<=next_sad_l; sad_r<=next_sad_r;
-                cell_idx<=cell_idx+1'b1;
-                if(cell_idx==4'd15) begin
-                    compare_busy<=0; have_prev<=1;
-                    if(have_prev && next_sad_l>=BLIND_THRESH) hold_l<=BLIND_HOLD_FRAMES[HOLD_BITS-1:0];
-                    else if(alert_l) hold_l<=hold_l-1'b1;
-                    if(have_prev && next_sad_r>=BLIND_THRESH) hold_r<=BLIND_HOLD_FRAMES[HOLD_BITS-1:0];
-                    else if(alert_r) hold_r<=hold_r-1'b1;
-                end
-            end else if(frame_blank) begin
-                sampled<=0; compare_busy<=sampled;
-                {cell_idx,sad_l,sad_r}<=0;
-                if(!sampled) begin
-                    have_prev<=0;
-                    if(alert_l) hold_l<=hold_l-1'b1;
-                    if(alert_r) hold_r<=hold_r-1'b1;
-                end
-            end else if(sample_l || sample_r) sampled<=1;
-        end
+    reg [2:0] cell_col;
+    reg [7:0] lx;
+    always @* begin
+        if (rx < CELL_W)          begin cell_col = 3'd0; lx = rx[7:0]; end
+        else if (rx < 2 * CELL_W) begin cell_col = 3'd1; lx = rx - CELL_W; end
+        else if (rx < 3 * CELL_W) begin cell_col = 3'd2; lx = rx - 2 * CELL_W; end
+        else if (rx < 4 * CELL_W) begin cell_col = 3'd3; lx = rx - 3 * CELL_W; end
+        else if (rx < 5 * CELL_W) begin cell_col = 3'd4; lx = rx - 4 * CELL_W; end
+        else                      begin cell_col = 3'd5; lx = rx - 5 * CELL_W; end
     end
+
+    reg [1:0] cell_row;
+    reg [7:0] ly;
+    always @* begin
+        if (ry < CELL_H)          begin cell_row = 2'd0; ly = ry[7:0]; end
+        else if (ry < 2 * CELL_H) begin cell_row = 2'd1; ly = ry - CELL_H; end
+        else                      begin cell_row = 2'd2; ly = ry - 2 * CELL_H; end
+    end
+
+    wire [4:0] row_x6   = {1'b0, cell_row, 2'b00} + {2'b00, cell_row, 1'b0};
+    wire [4:0] cell_idx = row_x6 + {2'b00, cell_col};
+
+    reg [1:0] cur_state;
+    reg [6:0] cur_cov;
+    reg       cur_valid;
+    always @* begin
+        case (cell_idx)
+            5'd0:  begin cur_state=veg_state_r[1:0];   cur_cov=veg_cov_r[6:0];     cur_valid=veg_valid_r[0];  end
+            5'd1:  begin cur_state=veg_state_r[3:2];   cur_cov=veg_cov_r[13:7];    cur_valid=veg_valid_r[1];  end
+            5'd2:  begin cur_state=veg_state_r[5:4];   cur_cov=veg_cov_r[20:14];   cur_valid=veg_valid_r[2];  end
+            5'd3:  begin cur_state=veg_state_r[7:6];   cur_cov=veg_cov_r[27:21];   cur_valid=veg_valid_r[3];  end
+            5'd4:  begin cur_state=veg_state_r[9:8];   cur_cov=veg_cov_r[34:28];   cur_valid=veg_valid_r[4];  end
+            5'd5:  begin cur_state=veg_state_r[11:10]; cur_cov=veg_cov_r[41:35];   cur_valid=veg_valid_r[5];  end
+            5'd6:  begin cur_state=veg_state_r[13:12]; cur_cov=veg_cov_r[48:42];   cur_valid=veg_valid_r[6];  end
+            5'd7:  begin cur_state=veg_state_r[15:14]; cur_cov=veg_cov_r[55:49];   cur_valid=veg_valid_r[7];  end
+            5'd8:  begin cur_state=veg_state_r[17:16]; cur_cov=veg_cov_r[62:56];   cur_valid=veg_valid_r[8];  end
+            5'd9:  begin cur_state=veg_state_r[19:18]; cur_cov=veg_cov_r[69:63];   cur_valid=veg_valid_r[9];  end
+            5'd10: begin cur_state=veg_state_r[21:20]; cur_cov=veg_cov_r[76:70];   cur_valid=veg_valid_r[10]; end
+            5'd11: begin cur_state=veg_state_r[23:22]; cur_cov=veg_cov_r[83:77];   cur_valid=veg_valid_r[11]; end
+            5'd12: begin cur_state=veg_state_r[25:24]; cur_cov=veg_cov_r[90:84];   cur_valid=veg_valid_r[12]; end
+            5'd13: begin cur_state=veg_state_r[27:26]; cur_cov=veg_cov_r[97:91];   cur_valid=veg_valid_r[13]; end
+            5'd14: begin cur_state=veg_state_r[29:28]; cur_cov=veg_cov_r[104:98];  cur_valid=veg_valid_r[14]; end
+            5'd15: begin cur_state=veg_state_r[31:30]; cur_cov=veg_cov_r[111:105]; cur_valid=veg_valid_r[15]; end
+            5'd16: begin cur_state=veg_state_r[33:32]; cur_cov=veg_cov_r[118:112]; cur_valid=veg_valid_r[16]; end
+            5'd17: begin cur_state=veg_state_r[35:34]; cur_cov=veg_cov_r[125:119]; cur_valid=veg_valid_r[17]; end
+            default: begin cur_state=2'd0; cur_cov=7'd0; cur_valid=1'b0; end
+        endcase
+    end
+
+    wire [6:0] per_clamped = (veg_period_r > 7'd99) ? 7'd99 : veg_period_r;
+    wire [3:0] per_tens = bcd_tens(per_clamped), per_ones = bcd_ones(per_clamped, per_tens);
+    wire [3:0] samp_clamped = (veg_sample_r > 4'd9) ? 4'd9 : veg_sample_r;
+    wire [6:0] r_clamped = {2'd0, (veg_red_r > 5'd18) ? 5'd18 : veg_red_r};
+    wire [6:0] y_clamped = {2'd0, (veg_yel_r > 5'd18) ? 5'd18 : veg_yel_r};
+    wire [6:0] g_clamped = {2'd0, (veg_gry_r > 5'd18) ? 5'd18 : veg_gry_r};
+    wire [3:0] r_tens = bcd_tens(r_clamped), r_ones = bcd_ones(r_clamped, r_tens);
+    wire [3:0] y_tens = bcd_tens(y_clamped), y_ones = bcd_ones(y_clamped, y_tens);
+    wire [3:0] g_tens = bcd_tens(g_clamped), g_ones = bcd_ones(g_clamped, g_tens);
+    wire [6:0] cell_cov_c = (cur_cov > 7'd99) ? 7'd99 : cur_cov;
+    wire [3:0] cell_tens = bcd_tens(cell_cov_c), cell_ones = bcd_ones(cell_cov_c, cell_tens);
 
     wire top_bar=blend_y<`UI_TOP_H;
     wire [11:0] text_y=top_bar ? blend_y-12'd16 : blend_y-BOTTOM_Y-12'd16;
     wire [7:0] cell_no=blend_x[10:3];
-    wire alert_badge=blind_enabled && (alert_l || alert_r);
     reg [7:0] symbol;
     always @* begin
         symbol=" ";
@@ -315,13 +323,17 @@ module osd_overlay #(
                 64: symbol="0"+cap_bcd[11:8];
                 65: symbol="0"+cap_bcd[7:4];
                 66: symbol="0"+cap_bcd[3:0];
-                70: if(alert_badge) symbol="B";
-                71: if(alert_badge) symbol="L";
-                72: if(alert_badge) symbol="I";
-                73: if(alert_badge) symbol="N";
-                74: if(alert_badge) symbol="D";
-                76: if(alert_badge) symbol=alert_l ? "L" : "R";
-                77: if(alert_badge && alert_l && alert_r) symbol="R";
+                70: symbol="D";
+                71: symbol="E";
+                72: symbol="M";
+                73: symbol="O";
+                75: symbol=veg_paused_r ? "P" : veg_phase_r==2'd0 ? "L" : veg_phase_r==2'd1 ? "B" : "P";
+                76: symbol=veg_paused_r ? "A" : veg_phase_r==2'd0 ? "I" : veg_phase_r==2'd1 ? "A" : ("0"+per_tens);
+                77: symbol=veg_paused_r ? "U" : veg_phase_r==2'd0 ? "V" : veg_phase_r==2'd1 ? "S" : ("0"+per_ones);
+                78: symbol=veg_paused_r ? "S" : veg_phase_r==2'd0 ? "E" : veg_phase_r==2'd1 ? "E" : " ";
+                79: symbol=veg_paused_r ? "E" : veg_phase_r==2'd0 ? " " : veg_phase_r==2'd1 ? " " : ("0"+samp_clamped);
+                80: symbol=veg_paused_r ? " " : veg_phase_r==2'd0 ? " " : veg_phase_r==2'd1 ? "S" : "S";
+                81: symbol=(!veg_paused_r && veg_phase_r==2'd1) ? ("0"+samp_clamped) : " ";
                 default: symbol=" ";
             endcase
         end else begin
@@ -369,44 +381,75 @@ module osd_overlay #(
                     1: symbol="N"; 3: symbol="I"; default: symbol=" ";
                 endcase
                 67: if(cal_status==3) symbol="L";
+                70: symbol=veg_armed_r ? "B" : "R";
+                71: symbol=veg_armed_r ? "A" : ("0"+r_tens);
+                72: symbol=veg_armed_r ? "S" : ("0"+r_ones);
+                73: symbol=veg_armed_r ? "E" : " ";
+                74: symbol=veg_armed_r ? "?" : "Y";
+                75: symbol=veg_armed_r ? " " : ("0"+y_tens);
+                76: symbol=veg_armed_r ? "K" : ("0"+y_ones);
+                77: symbol=veg_armed_r ? "E" : " ";
+                78: symbol=veg_armed_r ? "Y" : "G";
+                79: symbol=veg_armed_r ? "6" : ("0"+g_tens);
+                80: symbol=veg_armed_r ? " " : ("0"+g_ones);
                 default: symbol=" ";
             endcase
         end
     end
-    wire [34:0] face=glyph(symbol);
-    wire [2:0] xbit=blend_x[2:0],ybit=text_y[3:1];
-    reg ink;
+
+    // Cell badge (lx in 4..59, ly in 4..19) shares the single 5x7 glyph ROM with bar text.
+    wire [7:0] bx = lx - 8'd4;
+    wire [7:0] by_rel = ly - 8'd4;
+    wire [2:0] bchar = bx[5:3];
+    wire [2:0] bxbit = bx[2:0];
+    wire [2:0] bybit = by_rel[3:1];
+    wire on_badge = (BADGE_EN != 0) && in_grid && (lx >= 8'd4) && (lx <= 8'd59) && (ly >= 8'd4) && (ly <= 8'd19);
+    reg [7:0] badge_sym;
     always @* begin
-        ink=0;
-        if(text_y<14 && xbit>=1 && xbit<=5) ink=face[(6-ybit)*5+5-xbit];
+        case (bchar)
+            3'd0: badge_sym = "A" + {6'd0, cell_row};
+            3'd1: badge_sym = "1" + {5'd0, cell_col};
+            3'd2: badge_sym = " ";
+            3'd3: badge_sym = !cur_valid ? "-" : (cur_cov >= 7'd100) ? "1" : ("0" + cell_tens);
+            3'd4: badge_sym = !cur_valid ? "-" : (cur_cov >= 7'd100) ? "0" : ("0" + cell_ones);
+            3'd5: badge_sym = !cur_valid ? " " : (cur_cov >= 7'd100) ? "0" : "%";
+            3'd6: badge_sym = (!cur_valid || cur_cov < 7'd100) ? " " : "%";
+            default: badge_sym = " ";
+        endcase
     end
-    wire [23:0] bar_rgb=ink ? 24'hffffff : top_bar ? 24'h153148 : 24'h203948;
-    wire bar=blend_de && (top_bar || blend_y>=BOTTOM_Y);
-    localparam RAIL_TOP=412*PANO_W/1024;
-    localparam [23:0] RAIL_SLOPE=(64'd480*PANO_W*65536)/(2048*PANO_H);
-    localparam THICK=(3*PANO_W+512)/1024>0 ? (3*PANO_W+512)/1024 : 1;
-    localparam GUIDE_TOP=160*PANO_H/480, LINE1=232*PANO_H/480, LINE2=320*PANO_H/480, LINE3=416*PANO_H/480;
-    localparam YELLOW_Y=270*PANO_H/480, RED_Y=380*PANO_H/480;
-    localparam BLIND_W_LIMIT=(BOX_RIGHT-BOX_LEFT+1)/2, BLIND_H_LIMIT=(BOX_BOTTOM-BOX_TOP+1)/2;
-    localparam BLIND_LIMIT=BLIND_W_LIMIT<BLIND_H_LIMIT ? BLIND_W_LIMIT : BLIND_H_LIMIT;
-    localparam BLIND_THICK=BLIND_LIMIT>=3 ? 3 : BLIND_LIMIT>=1 ? BLIND_LIMIT : 1;
-    wire [33:0] incline=py*RAIL_SLOPE;
-    wire [10:0] rail=RAIL_TOP-(incline>>16),mirror=LAST_X-rail;
-    wire guides=py>GUIDE_TOP && ((px>=rail && px<rail+THICK) || (px<=mirror && px+THICK>mirror) ||
-               ((py==LINE1 || py==LINE2 || py==LINE3) && px>=rail && px<=mirror));
-    wire box_y=py>=BOX_TOP && py<=BOX_BOTTOM;
-    wire edge_y=py==BOX_TOP || py==BOX_BOTTOM;
-    wire bold_y=py<BOX_TOP+BLIND_THICK || py>BOX_BOTTOM-BLIND_THICK;
-    wire blind_l=box_y && px>=BOX_LEFT && px<=BOX_RIGHT &&
-               (edge_y || px==BOX_LEFT || px==BOX_RIGHT ||
-                (alert_l && (bold_y || px<BOX_LEFT+BLIND_THICK || px>BOX_RIGHT-BLIND_THICK)));
-    wire blind_r=box_y && px>=RIGHT_LEFT && px<=RIGHT_RIGHT &&
-               (edge_y || px==RIGHT_LEFT || px==RIGHT_RIGHT ||
-                (alert_r && (bold_y || px<RIGHT_LEFT+BLIND_THICK || px>RIGHT_RIGHT-BLIND_THICK)));
-    wire [23:0] alert_rgb=alert_blink ? 24'hffce38 : 24'hff3838;
-    wire [23:0] blind_rgb=(blind_l && alert_l) || (blind_r && alert_r) ? alert_rgb : 24'h38ed88;
-    wire [23:0] guide_rgb=py>=RED_Y ? 24'hff3838 : py>=YELLOW_Y ? 24'hffce38 : 24'h38ed88;
-    wire [23:0] scene=blend_in_pano && frame_osd ? (blind_l || blind_r ? blind_rgb : guides ? guide_rgb : blend_rgb) : blend_rgb;
+
+    wire bar = blend_de && (top_bar || blend_y >= BOTTOM_Y);
+    wire [2:0] xbit_bar = blend_x[2:0], ybit_bar = text_y[3:1];
+    wire [7:0] glyph_ch = bar ? symbol : badge_sym;
+    wire [2:0] gxbit    = bar ? xbit_bar : bxbit;
+    wire [2:0] gybit    = bar ? ybit_bar : bybit;
+    wire       glyph_y_ok = bar ? (text_y < 14) : (by_rel < 14);
+    wire [34:0] face = glyph(glyph_ch);
+    reg         ink;
+    always @* begin
+        ink = 1'b0;
+        if (glyph_y_ok && (gxbit >= 3'd1) && (gxbit <= 3'd5))
+            ink = face[(6 - gybit) * 5 + 5 - gxbit];
+    end
+
+    wire [23:0] bar_rgb = ink ? 24'hffffff : top_bar ? 24'h153148 : 24'h203948;
+
+    wire [2:0] border_w = (cur_state == 2'd0) ? 3'd1 : ((CELL_W >= 64) ? 3'd3 : 3'd1);
+    wire on_border = in_grid && (
+        (lx < {5'd0, border_w}) || (lx >= CELL_W - border_w) ||
+        (ly < {5'd0, border_w}) || (ly >= CELL_H - border_w)
+    );
+    wire [23:0] border_rgb = (cur_state == 2'd2) ? 24'hff3838 :
+                             (cur_state == 2'd1) ? 24'hffce38 :
+                             (cur_state == 2'd3) ? 24'h9098a0 : 24'h38ed88;
+    wire [23:0] badge_bg   = (cur_state == 2'd2) ? 24'hff3838 :
+                             (cur_state == 2'd1) ? 24'hffce38 :
+                             (cur_state == 2'd3) ? 24'h606870 : 24'h153148;
+    wire [23:0] badge_fg   = (cur_state == 2'd1) ? 24'h152028 : 24'hffffff;
+    wire [23:0] badge_rgb  = ink ? badge_fg : badge_bg;
+    wire [23:0] scene = (blend_in_pano && frame_osd) ?
+                        (on_border ? border_rgb : (on_badge ? badge_rgb : blend_rgb)) :
+                        blend_rgb;
     always @(posedge clk_vout or negedge rst_vout_n) begin
         if (!rst_vout_n) begin
             {osd_vsync,osd_hsync,osd_de,osd_rgb,osd_l_rgb,osd_r_rgb,osd_valid_mask,osd_on_seam}<=0;

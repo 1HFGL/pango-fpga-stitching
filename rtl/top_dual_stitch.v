@@ -17,7 +17,8 @@ module top_dual_stitch #(
     parameter [9:0]   PANO_H      = `DEF_PANO_H,
     parameter [3:0]   SKIP_FRAMES = 4'd8,
     parameter integer ONE_SEC_CYC = 50_000_000,
-    parameter integer FLAT_PRESET = 0
+    parameter integer FLAT_PRESET = 0,
+    parameter [0:0]   OSD_DEFAULT = 1'b0
 ) (
     // 板载系统时钟、复位与串口
     input  wire        clk_50m,
@@ -112,7 +113,7 @@ module top_dual_stitch #(
     wire [7:0]  cam_sync_line_err;
     wire [7:0]  cam_fps_val;
     wire [7:0]  pair_fps_val,out_fps_val;
-    wire        pair_commit,disp_new_frame;
+    wire        pair_commit,disp_new_frame,disp_fresh_toggle;
     wire        cam_drop_err_l;
     wire        cam_drop_err_r;
     wire        clr_err_pulse_ctrl;
@@ -259,6 +260,16 @@ module top_dual_stitch #(
     wire [23:0] osd_rgb, osd_l_rgb, osd_r_rgb;
     wire        osd_valid_mask, osd_on_seam;
 
+    wire [35:0]  veg_cell_state;
+    wire [125:0] veg_cell_cov;
+    wire [17:0]  veg_cell_valid;
+    wire [1:0]   veg_phase;
+    wire         veg_paused;
+    wire [6:0]   veg_period;
+    wire [3:0]   veg_sample_idx;
+    wire [4:0]   veg_red_cnt, veg_yel_cnt, veg_gry_cnt;
+    wire         veg_base_armed_vout, veg_base_confirm_vout;
+
     //==========================================================================
     // 例化区 1: 成员 A (时钟复位、并行SCCB、双目采集、同步监测、DDR3枢纽、UDP上传)
     //==========================================================================
@@ -382,7 +393,7 @@ module top_dual_stitch #(
         .ONE_SEC_CYC    (ONE_SEC_CYC)
     ) u_ddr3_frame_hub (
         .clk_ctrl(clk_ctrl),.rst_ctrl_n(rst_ctrl_n),
-        .pair_commit(pair_commit),.disp_new_frame(disp_new_frame),
+        .pair_commit(pair_commit),.disp_new_frame(disp_new_frame),.disp_fresh_toggle(disp_fresh_toggle),
         .capture_overflow_l(capture_overflow_l),.capture_overflow_r(capture_overflow_r),
         .pair_fps_val(pair_fps_val),.out_fps_val(out_fps_val),
         .ddr_calibrated(ddr_calibrated),
@@ -826,6 +837,36 @@ module top_dual_stitch #(
         .blend_on_seam    (blend_on_seam)
     );
 
+    veg_monitor #(
+        .PANO_W            (PANO_W),
+        .PANO_H            (PANO_H),
+        .SEC_CYC           (ONE_SEC_CYC)
+    ) u_veg_monitor (
+        .clk_vout          (clk_vout),
+        .rst_vout_n        (rst_vout_n),
+        .blend_vsync       (blend_vsync),
+        .blend_de          (blend_de),
+        .blend_in_pano     (blend_in_pano),
+        .blend_valid_mask  (blend_valid_mask),
+        .blend_pano_x      (blend_pano_x),
+        .blend_pano_y      (blend_pano_y),
+        .blend_rgb         (blend_rgb),
+        .view_mode         (view_mode_vout),
+        .auto_busy         (auto_busy),
+        .disp_fresh_toggle (disp_fresh_toggle),
+        .base_confirm      (veg_base_confirm_vout),
+        .veg_cell_state    (veg_cell_state),
+        .veg_cell_cov      (veg_cell_cov),
+        .veg_cell_valid    (veg_cell_valid),
+        .veg_phase         (veg_phase),
+        .veg_paused        (veg_paused),
+        .veg_period        (veg_period),
+        .veg_sample_idx    (veg_sample_idx),
+        .veg_red_cnt       (veg_red_cnt),
+        .veg_yel_cnt       (veg_yel_cnt),
+        .veg_gry_cnt       (veg_gry_cnt)
+    );
+
     osd_overlay #(.PANO_W(PANO_W),.PANO_H(PANO_H)) u_osd_overlay (
         .auto_status_vout(auto_status),
         .pair_fps_val(pair_fps_val),.out_fps_val(out_fps_val),
@@ -841,6 +882,17 @@ module top_dual_stitch #(
         .cam_sync_line_err (cam_sync_line_err),
         .cam_sync_ok       (cam_sync_ok),
         .stat_luma_diff    (stat_luma_diff),
+        .veg_cell_state    (veg_cell_state),
+        .veg_cell_cov      (veg_cell_cov),
+        .veg_cell_valid    (veg_cell_valid),
+        .veg_phase         (veg_phase),
+        .veg_paused        (veg_paused),
+        .veg_base_armed    (veg_base_armed_vout),
+        .veg_period        (veg_period),
+        .veg_sample_idx    (veg_sample_idx),
+        .veg_red_cnt       (veg_red_cnt),
+        .veg_yel_cnt       (veg_yel_cnt),
+        .veg_gry_cnt       (veg_gry_cnt),
         .blend_vsync       (blend_vsync),
         .blend_hsync       (blend_hsync),
         .blend_de          (blend_de),
@@ -885,9 +937,11 @@ module top_dual_stitch #(
     );
 
     board_hmi_ctrl #(
-        .CLK_FREQ             (ONE_SEC_CYC)
+        .CLK_FREQ             (ONE_SEC_CYC),
+        .OSD_DEFAULT          (OSD_DEFAULT)
     ) u_board_hmi_ctrl (
         .auto_busy_vout(auto_busy), .auto_start_vout(auto_start), .auto_cancel_vout(auto_cancel_key),
+        .veg_base_armed_vout(veg_base_armed_vout), .veg_base_confirm_vout(veg_base_confirm_vout),
         .disp_new_frame(disp_new_frame),.out_fps_val(out_fps_val),
         .clk_ctrl             (clk_ctrl),
         .rst_ctrl_n           (rst_ctrl_n),

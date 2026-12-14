@@ -23,7 +23,7 @@ if (!$NoCache) {throw 'wrong regression mode: must be cold (-NoCache)'}
 if ($env:HDL_CASE -eq 'full' -and $Fast) {throw 'expected FULL(lossless) without -Fast'}
 if ($env:HDL_CASE -ne 'full' -and !$Fast) {throw 'expected FAST(cold) with -Fast'}
 if ($env:HDL_CASE -eq 'failed') {exit 3}
-if ($env:HDL_CASE -eq 'partial') {Write-Host ($env:HDL_PASS -replace '^PASS 11 ', 'PASS 10 '); exit 0}
+if ($env:HDL_CASE -eq 'partial') {Write-Host ($env:HDL_PASS -replace '^PASS 12 ', 'PASS 11 '); exit 0}
 if ($env:HDL_CASE -eq 'changed') {Add-Content -LiteralPath (Join-Path $PSScriptRoot '../rtl/test.v') 'changed'}
 Write-Host $env:HDL_BENCH_LOG
 Write-Host $env:HDL_PASS
@@ -45,7 +45,7 @@ foreach ($item in (Get-ChildItem -LiteralPath $env:MOCK_EVIDENCE -Force)) {
                    HDL_BENCH_LOG="\n".join("# " + marker for marker in gate.HDL_PASS_MARKERS), HDL_CASE=case)
         ok_case = case in ("passed", "full")
         run([*PS, "-File", wrapper, "-Python", sys.executable, "-OutputRoot", out, "-PyJobs", 3, *extra], root, env,
-            ok=ok_case, marker="READY_FOR_PROGRAMMING" if ok_case else "hdl" if case == "failed" else "cold 11-bench")
+            ok=ok_case, marker="READY_FOR_PROGRAMMING" if ok_case else "hdl" if case == "failed" else "cold 12-bench")
         if ok_case:
             receipt, = out.glob("*/flash_confirmation.json")
             conf = gate.load(receipt)

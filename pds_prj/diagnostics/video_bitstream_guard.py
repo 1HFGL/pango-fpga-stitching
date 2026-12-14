@@ -25,7 +25,7 @@ TOOL = "2022.2-SP6.7.1"
 HDL_PASS_MARKERS = ("SKELETON_COMPILE_AND_ELAB_PASS", "tb_dvp_sync_mon PASS", "tb_warp_bilinear PASS",
                     "tb_dp_color_blend PASS", "tb_eth_udp_tx PASS", "tb_full_system PASS",
                     "tb_production_stress PASS", "tb_uart_calibration PASS", "tb_board_bringup PASS",
-                    "tb_flat_preset PASS", "tb_auto_calib PASS")
+                    "tb_flat_preset PASS", "tb_auto_calib PASS", "tb_veg_monitor PASS")
 HDL_BENCH_COUNT = len(HDL_PASS_MARKERS)
 PRODUCTION = Path("pds_prj/reports/board/ddr_routed/production")
 REPORTS = ("summary.json", "pds_reports.zip", "highspeed_io/summary.json",

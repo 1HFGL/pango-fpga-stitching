@@ -60,27 +60,32 @@ module mes50hp_board_top #(
     wire ref50_global,phy_pll_reset,phy_ioclk_gate,shared_ioclk,shared_locked;
     // Diagnostic LED8 reports completion of the MS7210 acknowledged write sequence.
     wire clk_ddr_ui_in,ddr_calibrated,clk_ctrl,rst_ctrl_n,hdmi_configured,hdmi_reinit_pulse;
-    wire [2:0] option_press;
-    reg [2:0] latched_options;
-    wire key7_down;
-    wire [3:0] sw={key7_down,latched_options};
+    wire [1:0] option_press;
+    reg [1:0] latched_options;
+    wire key6_down,key7_down;
+    wire [3:0] sw={key7_down,key6_down,latched_options};
     genvar k;
-    generate for(k=0;k<3;k=k+1) begin : option_buttons
+    generate for(k=0;k<2;k=k+1) begin : option_buttons
         stitch_key_press #(ONE_SEC_CYC) filter(clk_ctrl,rst_ctrl_n,option_key_n[k],option_press[k]);
     end endgenerate
+    stitch_key_state #(ONE_SEC_CYC) osd_key(.clk(clk_ctrl),.rst_n(rst_ctrl_n),
+        .key_n(option_key_n[2]),.press(),.down(key6_down));
     stitch_key_state #(ONE_SEC_CYC) calib_key(.clk(clk_ctrl),.rst_n(rst_ctrl_n),
         .key_n(option_key_n[3]),.press(),.down(key7_down));
 `ifdef SIM
-    localparam [3:0] SW_DEFAULT = 4'b0000;
+    localparam [1:0] SW_DEFAULT = 2'b00;
+    localparam [0:0] OSD_DEFAULT = 1'b0;
     localparam integer FLAT_PRESET = 0;
 `else
-    // Video board boots with color equalization (KEY4) and DP seam (KEY5) active,
-    // KEY7 short release cycles presets; hold starts calibration; press again cancels.
-    localparam [3:0] SW_DEFAULT = 4'b0011;
+    // Video board boots with color equalization (KEY4), DP seam (KEY5), and
+    // vegetation monitoring OSD (KEY6) active. KEY6 short toggles OSD, hold>=1s+press
+    // confirms baseline capture; KEY7 short cycles presets, hold>=0.5s calibrates.
+    localparam [1:0] SW_DEFAULT = 2'b11;
+    localparam [0:0] OSD_DEFAULT = 1'b1;
     localparam integer FLAT_PRESET = 1;
 `endif
     always @(posedge clk_ctrl or negedge rst_ctrl_n)
-        if (!rst_ctrl_n) latched_options<=SW_DEFAULT[2:0]; else latched_options<=latched_options^option_press;
+        if (!rst_ctrl_n) latched_options<=SW_DEFAULT; else latched_options<=latched_options^option_press;
     assign cam_r_rst_n=cam_l_rst_n;
     // The board example holds the common MS7200/MS7210 reset for 1 ms.
     localparam HDMI_RESET_TICKS=ONE_SEC_CYC>=1000 ? ONE_SEC_CYC/1000 : 1;
@@ -109,7 +114,8 @@ module mes50hp_board_top #(
     wire ui_rvalid;
     wire ui_rlast;
     top_dual_stitch #(.CAM_W(CAM_W),.CAM_H(CAM_H),.PANO_W(PANO_W),.PANO_H(PANO_H),
-        .SKIP_FRAMES(SKIP_FRAMES),.ONE_SEC_CYC(ONE_SEC_CYC),.FLAT_PRESET(FLAT_PRESET)) core(
+        .SKIP_FRAMES(SKIP_FRAMES),.ONE_SEC_CYC(ONE_SEC_CYC),.FLAT_PRESET(FLAT_PRESET),
+        .OSD_DEFAULT(OSD_DEFAULT)) core(
         .clk_50m(ref50_global),.hdmi_configured(hdmi_configured),.hdmi_reinit_pulse(hdmi_reinit_pulse),
         .phy_pll_reset(phy_pll_reset),.phy_ioclk_gate(phy_ioclk_gate),
         .shared_ioclk(shared_ioclk),.shared_locked(shared_locked),

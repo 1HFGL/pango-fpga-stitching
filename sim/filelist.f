@@ -18,6 +18,7 @@
 ../rtl/stitch/warp_coord_gen.v
 ../rtl/stitch/strip_cache_4b.v
 ../rtl/stitch/bilinear_interp.v
+../rtl/stitch/veg_monitor.v
 ../rtl/display/vout_timing_gen.v
 ../rtl/blend/color_equalizer.v
 ../rtl/blend/dp_seam_finder.v

@@ -70,9 +70,9 @@ module tb_board_bringup #(parameter CW=272, CH=40);
     // Exercise both OV5640 polarity interpretations independently on each eye.
     wire model_l,model_r,raw_l,raw_r;
     integer test_case;
-    reg run_blind=0;
-    wire blind_done;
-    audit_blind_zones blind_zones(run_blind,blind_done);
+    reg run_veg_osd=0;
+    wire veg_osd_done;
+    audit_veg_osd veg_osd_audit(run_veg_osd,veg_osd_done);
     reg extra_l=0,extra_r=0;
     reg [1:0] masked_eye=0,expected_drop;
     wire [1:0] drops={dut.core.cam_drop_err_r,dut.core.cam_drop_err_l};
@@ -227,7 +227,7 @@ module tb_board_bringup #(parameter CW=272, CH=40);
     endtask
     initial begin
         if(!$value$plusargs("AUDIT=%d",test_case)) test_case=0;
-        run_blind=(test_case==0 && !$test$plusargs("NO_BLIND"));
+        run_veg_osd=(test_case==0 && !$test$plusargs("NO_VEG_OSD"));
         hd_enable=(test_case!=4);
         repeat(8) @(negedge clk); rst=1;
         wait(cam_reset && dut.core.rst_ctrl_n);
@@ -354,24 +354,33 @@ module tb_board_bringup #(parameter CW=272, CH=40);
         if({pol_l,pol_r,mul_l,mul_r,div_l,div_r,sys_l,sys_r}!==64'h20205a5a03033131) begin
             $display("tb_board_bringup FAIL unexpected SCCB registers %h %h %h %h %h %h",pol_l,pol_r,mul_l,mul_r,div_l,div_r); $finish;
         end
-        if(run_blind) wait(blind_done);
+        if(run_veg_osd) wait(veg_osd_done);
         $display("tb_board_bringup PASS case=%0d",test_case); $finish;
     end
     initial begin #(CW==640 ? 400000000 : 45000000); $display("tb_board_bringup FAIL watchdog"); $finish; end
 endmodule
 
-module audit_blind_zones(input wire start,output reg done=0);
+module audit_veg_osd(input wire start,output reg done=0);
 `ifdef FAST_SIM
     localparam integer PW_B=256, PH_B=120;
 `else
     localparam integer PW_B=1024, PH_B=480;
 `endif
-    localparam integer BL=24*PW_B/1024, BR=160*PW_B/1024, BT=156*PH_B/480, BB=300*PH_B/480;
-    localparam integer IW=BR-BL-1, IH=BB-BT-1;
-    localparam integer MID_X=(BL+BR)/2;
+    localparam integer CELL_WB=(PW_B>=1024) ? 128 : ((PW_B>=384) ? 48 : ((PW_B>=192) ? 24 : 16));
+    localparam integer CELL_HB=(PH_B>=480)  ? 128 : ((PH_B>=120) ? 32 : ((PH_B>=36)  ? 12 : 4));
+    localparam integer GX0_B=(PW_B-6*CELL_WB)/2, GY0_B=(PH_B-3*CELL_HB)/2;
+    localparam integer BADGE_B=(CELL_WB>=64) && (CELL_HB>=32);
     reg clk=0,rst_n=0,vs=0,de=0,pano=0,en_osd=0;
     reg [1:0] view_mode=`VIEW_PANO;
     reg [1:0] cal_status=0;
+    reg [35:0] veg_state=0;
+    reg [125:0] veg_cov=0;
+    reg [17:0] veg_valid=18'h3ffff;
+    reg [1:0] veg_phase=0;
+    reg veg_paused=0, veg_armed=0;
+    reg [6:0] veg_period=0;
+    reg [3:0] veg_samp=0;
+    reg [4:0] veg_rc=0, veg_yc=0, veg_gc=0;
     reg [11:0] x=0,y=0;
     reg [9:0] py=0;
     reg [7:0] luma=0;
@@ -385,6 +394,10 @@ module audit_blind_zones(input wire start,output reg done=0);
         .en_osd(en_osd),.view_mode(view_mode),.blend_mode(2'd0),.en_color_comp(1'b0),.auto_status_vout(cal_status),
         .eth_link_up(1'b0),.cam_fps_val(8'd0),.pair_fps_val(8'd0),.out_fps_val(8'd0),
         .cam_sync_line_err(8'd0),.cam_sync_ok(1'b0),.stat_luma_diff(8'd0),
+        .veg_cell_state(veg_state),.veg_cell_cov(veg_cov),.veg_cell_valid(veg_valid),
+        .veg_phase(veg_phase),.veg_paused(veg_paused),.veg_base_armed(veg_armed),
+        .veg_period(veg_period),.veg_sample_idx(veg_samp),
+        .veg_red_cnt(veg_rc),.veg_yel_cnt(veg_yc),.veg_gry_cnt(veg_gc),
         .blend_vsync(vs),.blend_hsync(1'b0),.blend_de(de),.blend_x(x),.blend_y(y),
         .blend_in_pano(pano),.blend_pano_x(x[10:0]),.blend_pano_y(py),
         .blend_rgb({luma,luma,luma}),.blend_l_rgb(LEFT_RGB),.blend_r_rgb(RIGHT_RGB),
@@ -408,33 +421,48 @@ module audit_blind_zones(input wire start,output reg done=0);
         input [7:0] letter;
         begin
             case(letter)
+                "0": badge_face=35'h3a33ae62e;
+                "1": badge_face=35'h11842108e;
+                "2": badge_face=35'h3a211111f;
+                "3": badge_face=35'h78217043e;
+                "4": badge_face=35'h8ca97c42;
+                "6": badge_face=35'h3a10f462e;
+                "9": badge_face=35'h3a317842e;
                 "A": badge_face=35'h3a31fc631;
                 "B": badge_face=35'h7a31f463e;
                 "C": badge_face=35'h3e108420f;
+                "D": badge_face=35'h7a318c63e;
+                "E": badge_face=35'h7e10f421f;
                 "F": badge_face=35'h7e10f4210;
+                "G": badge_face=35'h3e10bc62f;
+                "I": badge_face=35'h38842108e;
                 "K": badge_face=35'h4654c5251;
                 "L": badge_face=35'h42108421f;
-                "I": badge_face=35'h38842108e;
+                "M": badge_face=35'h4775ac631;
                 "N": badge_face=35'h4739ace71;
-                "D": badge_face=35'h7a318c63e;
                 "O": badge_face=35'h3a318c62e;
+                "P": badge_face=35'h7a31f4210;
                 "R": badge_face=35'h7a31f5251;
+                "S": badge_face=35'h3e107043e;
                 "U": badge_face=35'h46318c62e;
+                "V": badge_face=35'h46318c544;
+                "Y": badge_face=35'h462a21084;
+                "?": badge_face=35'h3a2221004;
                 default: badge_face=0;
             endcase
         end
     endfunction
     task check_text;
-        input [63:0] badge;
-        input integer cell0,y0;
+        input [8*12-1:0] badge;
+        input integer cell0,y0,chars;
         input [23:0] background;
         integer cell_num,glyph_x,glyph_y;
         reg [34:0] face;
         reg [23:0] expected;
         begin
             de=1; pano=0;
-            for(cell_num=0;cell_num<8;cell_num=cell_num+1) begin
-                face=badge_face(badge[(7-cell_num)*8+:8]);
+            for(cell_num=0;cell_num<chars;cell_num=cell_num+1) begin
+                face=badge_face(badge[(chars-1-cell_num)*8+:8]);
                 for(glyph_y=0;glyph_y<16;glyph_y=glyph_y+1) begin
                     y=y0+glyph_y;
                     for(glyph_x=0;glyph_x<8;glyph_x=glyph_x+1) begin
@@ -453,52 +481,66 @@ module audit_blind_zones(input wire start,output reg done=0);
             de=0;
         end
     endtask
-    task check_badge;
-        input [63:0] badge;
-        begin check_text(badge,70,16,24'h153148); end
-    endtask
     task check_cal;
         input [63:0] badge;
-        begin check_text(badge,60,528+16,24'h203948); end
+        begin check_text(badge,60,528+16,8,24'h203948); end
     endtask
-    task sweep;
-        input [7:0] base;
-        input [1:0] motion,alerts;
-        integer row,col,near_x,edge_distance;
-        reg side,check_pixel;
-        reg [23:0] expected,alert_color;
+    task check_top_demo;
+        input [8*12-1:0] text12;
+        begin check_text(text12,70,16,12,24'h153148); end
+    endtask
+    task check_bot_veg;
+        input [8*11-1:0] text11;
+        begin check_text(text11,70,528+16,11,24'h203948); end
+    endtask
+    task sweep_grid;
+        input [7:0] base_luma;
+        integer row,col,cc,cr,lx,ly,cidx,bw;
+        reg [1:0] st;
+        reg [23:0] expected;
+        reg check_pixel;
         begin
-            if({dut.alert_r,dut.alert_l}!==alerts) begin
-                $display("tb_board_bringup FAIL blind state blank=%0d got=%b%b expected=%b",blanks,dut.alert_r,dut.alert_l,alerts);
-                $finish;
-            end
-            alert_color=blanks[2] ? 24'hffce38 : 24'hff3838;
+            luma=base_luma;
             de=1; pano=1;
             for(row=0;row<PH_B;row=row+1) begin
                 py=row; y=48+row;
                 for(col=0;col<PW_B;col=col+1) begin
-                    x=col; side=col>=(PW_B/2); near_x=side ? (PW_B-1)-col : col;
-                    luma=(motion[side] && near_x>=BL+1 && near_x<=BL+1+IW/2 && row>=BT+1 && row<=BT+1+IH/2) ? base+8'd40 : base;
+                    x=col;
                     check_pixel=1;
                     if(view_mode==`VIEW_LEFT) expected=LEFT_RGB;
                     else if(view_mode==`VIEW_RIGHT) expected=RIGHT_RGB;
-                    else if((near_x==MID_X && row>=BT && row<=BT+3) || (row==BT+4 && near_x>=BL && near_x<=BL+3)) begin
-                        edge_distance=row==BT+4 ? near_x-BL : row-BT;
-                        if(alerts[side] && edge_distance<3) expected=alert_color;
-                        else if(edge_distance==0) expected=24'h38ed88;
-                        else expected={luma,luma,luma};
-                    end else check_pixel=0;
+                    else if(!en_osd) expected={base_luma,base_luma,base_luma};
+                    else if(col>=GX0_B && col<GX0_B+6*CELL_WB && row>=GY0_B && row<GY0_B+3*CELL_HB) begin
+                        cc=(col-GX0_B)/CELL_WB; cr=(row-GY0_B)/CELL_HB;
+                        lx=(col-GX0_B)-cc*CELL_WB; ly=(row-GY0_B)-cr*CELL_HB;
+                        cidx=cr*6+cc;
+                        st=veg_state[cidx*2 +: 2];
+                        bw=(st==2'd0) ? 1 : (CELL_WB>=64 ? 3 : 1);
+                        if(lx<bw || lx>=CELL_WB-bw || ly<bw || ly>=CELL_HB-bw) begin
+                            case(st)
+                                2'd1: expected=24'hffce38;
+                                2'd2: expected=24'hff3838;
+                                2'd3: expected=24'h9098a0;
+                                default: expected=24'h38ed88;
+                            endcase
+                        end else if(BADGE_B && lx>=4 && lx<=59 && ly>=4 && ly<=19) begin
+                            check_pixel=0;
+                        end else begin
+                            expected={base_luma,base_luma,base_luma};
+                        end
+                    end else begin
+                        expected={base_luma,base_luma,base_luma};
+                    end
                     @(negedge clk);
                     if(check_pixel && rgb!==expected) begin
-                        $display("tb_board_bringup FAIL blind pixel blank=%0d view=%0d x=%0d py=%0d got=%h expected=%h",
-                            blanks,view_mode,x,py,rgb,expected); $finish;
+                        $display("tb_board_bringup FAIL veg_osd blank=%0d view=%0d osd=%b x=%0d py=%0d got=%h expected=%h",
+                            blanks,view_mode,en_osd,x,py,rgb,expected); $finish;
                     end
                 end
             end
             de=0; pano=0;
         end
     endtask
-    integer frame;
     initial begin
         wait(start); repeat(4) @(negedge clk); rst_n=1;
         blank(`VIEW_LEFT,0); check_cal("        ");
@@ -507,24 +549,26 @@ module audit_blind_zones(input wire start,output reg done=0);
         cal_status=3; blank(`VIEW_PANO,0); check_cal("CAL FAIL");
         cal_status=0; blank(`VIEW_PANO,0); check_cal("        ");
         $display("CAL OSD idle/run/ok/err, bottom-bar pixels and frame boundary PASS");
-        blank(`VIEW_PANO,1); check_badge("        "); sweep(64,0,0);
-        blank(`VIEW_PANO,1); check_badge("        "); sweep(64,0,0);
-        blank(`VIEW_PANO,1); check_badge("        "); sweep(66,0,0);
-        blank(`VIEW_PANO,1); check_badge("        "); sweep(66,1,0);
-        blank(`VIEW_PANO,1); check_badge("BLIND L "); sweep(66,1,1);
-        blank(`VIEW_LEFT,1); sweep(128,3,0);
-        blank(`VIEW_RIGHT,1); sweep(64,3,0);
-        blank(`VIEW_DEBUG,1); check_badge("        "); sweep(66,0,0);
-        blank(`VIEW_DEBUG,1); check_badge("        "); sweep(66,2,0);
-        blank(`VIEW_DEBUG,1); check_badge("BLIND R "); sweep(66,2,2);
-        blank(`VIEW_PANO,0);
-        blank(`VIEW_PANO,1); check_badge("        "); sweep(66,0,0);
-        blank(`VIEW_PANO,1); check_badge("        "); sweep(66,3,0);
-        for(frame=0;frame<16;frame=frame+1) begin
-            blank(`VIEW_PANO,1); check_badge("BLIND LR"); sweep(66,3,3);
-        end
-        blank(`VIEW_PANO,1); check_badge("        "); sweep(66,3,0);
-        $display("BLIND_ZONES production geometry, luma drift, side badges, blink, hold and raw-eye PASS");
+
+        // Top DEMO + bottom VEG / BASE? KEY6 + 4 cell states
+        veg_phase=2'd0; veg_paused=0; veg_armed=0;
+        blank(`VIEW_PANO,1); check_top_demo("DEMO LIVE   "); check_bot_veg("R00 Y00 G00"); sweep_grid(8'd70);
+
+        veg_phase=2'd1; veg_samp=4'd4; veg_armed=1;
+        blank(`VIEW_PANO,1); check_top_demo("DEMO BASE S4"); check_bot_veg("BASE? KEY6 ");
+
+        // Period 03, sample 9, B4(9)=RED(2), C5(16)=YEL(1), C2(13)=GRY(3), others=GRN(0)
+        veg_phase=2'd2; veg_period=7'd3; veg_samp=4'd9; veg_armed=0;
+        veg_state[19:18]=2'd2; veg_state[33:32]=2'd1; veg_state[27:26]=2'd3;
+        veg_valid[13]=1'b0; veg_cov[9*7 +: 7]=7'd22; veg_cov[16*7 +: 7]=7'd42;
+        veg_rc=5'd1; veg_yc=5'd1; veg_gc=5'd1;
+        blank(`VIEW_PANO,1); check_top_demo("DEMO P03 9S "); check_bot_veg("R01 Y01 G01"); sweep_grid(8'd64);
+
+        veg_paused=1;
+        blank(`VIEW_LEFT,1);  check_top_demo("DEMO PAUSE  "); sweep_grid(8'd64);
+        blank(`VIEW_RIGHT,1); check_top_demo("DEMO PAUSE  "); sweep_grid(8'd64);
+        blank(`VIEW_PANO,0);  sweep_grid(8'd80);
+        $display("VEG_OSD DEMO states, bottom counts, 3x6 grid borders and raw-eye bypass PASS");
         done=1;
     end
 endmodule
@@ -554,12 +598,12 @@ module audit_snoop(input wire scl,sda,reset_n,output reg [7:0] polarity,multipli
 endmodule
 
 `timescale 1ns/1ps
-module tb_blind_zones;
+module tb_veg_osd;
     wire done;
-    audit_blind_zones dut(1'b1,done);
+    audit_veg_osd dut(1'b1,done);
     initial begin
         wait(done);
-        $display("tb_blind_zones PASS");
+        $display("tb_veg_osd PASS");
         $finish;
     end
 endmodule

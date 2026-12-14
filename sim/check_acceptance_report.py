@@ -67,8 +67,8 @@ def check(out):
     mask[3, trace[3]] = (52, 52, 250)  # compressed marker, fails strict palette test
     shown = flat.copy()
     shown[6, trace[6]-1] = (56, 56, 255)
-    # The compressed rail below carries no exact OSD color.
-    guide_y = 232*h//480
+    # The compressed grid border below carries no exact OSD color.
+    guide_y = 18
     shown[guide_y, trace[guide_y]-1] = (67, 74, 228)
     partial = analyze_frame(shown, debug_bgr=mask, **dict(kwargs, osd_enabled=True), **common)
     assert partial["seam"]["status"] == "partial"

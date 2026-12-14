@@ -133,7 +133,7 @@ if cv2.__version__ != "4.13.0": raise SystemExit("loaded cv2 does not match lock
     Invoke-Logged 'hdl-regression' $shell $hdlArgs
     $hdlLog = Join-Path $run 'hdl-regression.log'
     $hdlModeTag = if ($FullHdl) { 'FULL(lossless)' } else { 'FAST(cold)' }
-    $hdlBenchCount = 11
+    $hdlBenchCount = 12
     $hdlPattern = '^PASS ' + $hdlBenchCount + ' testbench\(es\) \[' + [regex]::Escape($hdlModeTag) + ', jobs=\d+\] in [\d.,]+s\. Temporary library and transcript removed\.$'
     $hdlSummary = @(Select-String -LiteralPath $hdlLog -Pattern $hdlPattern)
     if ($hdlSummary.Count -ne 1 -or (Get-VideoFingerprint $Python $guard $repo).build_inputs_sha256 -ne $hdlInputs) {

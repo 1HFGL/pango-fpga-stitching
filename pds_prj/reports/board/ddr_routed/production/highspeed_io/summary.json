@@ -2,7 +2,7 @@
   "profile": "board",
   "target": "mes50hp_board_top",
   "tool_version": "Fabric Compiler (version 2022.2-SP6.7.1 <build 188940>)",
-  "routed_db_sha256": "02ffcde2918ab63c08095663bf609347709f119fd15096286dae9d267d8f3e60",
+  "routed_db_sha256": "c68aed96d80511839f6f08db6dcdccc29559fab670fc6b6b06cc7efd5e30403b",
   "post_route_status": "All Constraints Met.",
   "physical_io_bits": 47,
   "edge_corner_checks": 188,
@@ -110,28 +110,28 @@
   "interface": {
     "DVP_l": {
       "bits": 10,
-      "setup_ns": 2.704,
-      "hold_ns": 0.838,
-      "common_from_ns": -5.838,
-      "common_to_ns": 11.704,
+      "setup_ns": 2.484,
+      "hold_ns": 0.915,
+      "common_from_ns": -5.915,
+      "common_to_ns": 11.484,
       "setup_failing_bits": 0,
       "hold_failing_bits": 0
     },
     "DVP_r": {
       "bits": 10,
-      "setup_ns": 2.984,
-      "hold_ns": 0.261,
-      "common_from_ns": -5.261,
-      "common_to_ns": 11.984,
+      "setup_ns": 2.779,
+      "hold_ns": 0.378,
+      "common_from_ns": -5.378,
+      "common_to_ns": 11.779,
       "setup_failing_bits": 0,
       "hold_failing_bits": 0
     },
     "HDMI": {
       "bits": 27,
-      "setup_ns": 5.111,
-      "hold_ns": 9.544,
-      "common_from_ns": -9.544,
-      "common_to_ns": 5.111,
+      "setup_ns": 5.282,
+      "hold_ns": 9.358,
+      "common_from_ns": -9.358,
+      "common_to_ns": 5.282,
       "setup_failing_bits": 0,
       "hold_failing_bits": 0
     }
@@ -140,22 +140,22 @@
     "setup_slow": {
       "launch_clock": "clk_ddr_ui",
       "capture_clock": "clk_50m",
-      "slack_ns": 0.131
+      "slack_ns": 0.015
     },
     "hold_slow": {
       "launch_clock": "clk_ddr_ui",
       "capture_clock": "clk_ddr_ui",
-      "slack_ns": 0.207
+      "slack_ns": 0.204
     },
     "setup_fast": {
       "launch_clock": "clk_50m",
       "capture_clock": "ddr_gate_clk",
-      "slack_ns": 1.369
+      "slack_ns": 1.366
     },
     "hold_fast": {
-      "launch_clock": "clk_ddr_ui",
-      "capture_clock": "clk_ddr_ui",
-      "slack_ns": 0.165
+      "launch_clock": "clk_vout",
+      "capture_clock": "clk_vout",
+      "slack_ns": 0.155
     }
   },
   "constraint_diagnostic_source": "pds_prj/constraint_check/constraint_check.ccr",
