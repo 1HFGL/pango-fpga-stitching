@@ -1,0 +1,15 @@
+MODE x=256 y=168 panel_hz=1000 veg_sec_cyc=1000
+HOLD held=4600 since_prompt>3500 armed=1 remaining=3000
+HOLD late_confirm=1 phase=1
+RELEASE control armed=0 confirms=0
+MAP preset=0 l00=61440 l02=-6160384 phase=2 P=0 A1_valid=1 base=63 coverage=63 state=0 red=0
+MAP preset=1 l00=43200 l02=0 phase=2 P=1 A1_valid=1 base=63 coverage=63 state=0 red=0
+MAP preset=1 l00=43200 l02=0 phase=2 P=2 A1_valid=1 base=63 coverage=14 state=1 red=0
+MAP preset=1 l00=43200 l02=0 phase=2 P=3 A1_valid=1 base=63 coverage=14 state=1 red=0
+MAP preset=1 l00=43200 l02=0 phase=2 P=4 A1_valid=1 base=63 coverage=14 state=2 red=1
+VIEW mode_change=0 phase=2 A1_valid=1 A1_cov=63 A1_state=0
+VIEW active_view=2 live_request=3 before_slot=2 A1_pixels=6272 paused=0
+VIEW after_slot=3 memory_slot_2_valid=0
+VIEW mode_change=1 phase=2 A1_valid=0 A1_cov=0 A1_state=3
+VIEW one_good_period_later P=1 A1_valid=0 state=3
+REVIEW_COMPLETE

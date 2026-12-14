@@ -1,0 +1,14 @@
+SAMPLE P=1 slot=0 f=1179 delta_frames=62
+SAMPLE P=1 slot=1 f=1241 delta_frames=62
+SAMPLE P=1 slot=2 f=1303 delta_frames=62
+SAMPLE P=1 slot=3 f=1365 delta_frames=62
+SAMPLE P=1 slot=4 f=1427 delta_frames=62
+SAMPLE P=1 slot=5 f=1489 delta_frames=62
+SAMPLE P=1 slot=6 f=1551 delta_frames=62
+SAMPLE P=1 slot=7 f=1613 delta_frames=62
+SAMPLE P=1 slot=8 f=1675 delta_frames=62
+SAMPLE P=1 slot=9 f=1737 delta_frames=62
+SAMPLE P=2 slot=0 f=1799 delta_frames=62
+STEADY f=1799 delta_frames=620 period_seconds=10.316800
+TIME_COMPLETE
+Errors: 0, Warnings: 0

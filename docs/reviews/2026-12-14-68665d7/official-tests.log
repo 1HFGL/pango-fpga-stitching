@@ -1,0 +1,66 @@
+STATIC PASS rtl=24 runtime_divmod=0 ddr_ref=clk_50m ddr_pads=15 root=mes50hp_board_top artifacts=0
+tb_eth_udp_tx PASS packets=6 payload=1032 FCS_ok=6 input_pixels=7168 overflow_recovered=1 reset_ticks=1500000 reset_ms=12 fpga_txc_delay_ns=0 phy_sample_delay_ns=2
+tb_veg_osd PASS
+tb_warp_bilinear PASS pixels=24192 valid_eye_samples=21843 max_rgb_lsb=0 tilt_span=27 tilt_samples=1669 black_holes=0
+tb_dp_color_blend PASS signs=2 raw_luma_delta=82 residual=0 max_gray_jump=0 DP_ghost=0 alpha_ghost=1536 twoband_ghost=0 tb_mid=400 tb_overshoot=0 disparity_samples=1536 rows=64 seam_range=126..130 fallback=48837 wide_span=260 exact_pixels=261 q8_holds=4 wb_cdc_stagger=1 wb_cone_guard=1 wb_reset=1
+tb_vga_polarity PASS
+tb_veg_monitor PASS full_1024x480_roi=112x112 min_valid=11290 single_15_pano_18=1 median10_8of10=1 sec2_states=all pause_gates=4 osd_bar_hits=1634 osd_border_hits=2 osd_badge_hits=250
+SKELETON_COMPILE_AND_ELAB_PASS
+tb_board_bringup PASS case=12
+tb_board_bringup PASS case=1
+tb_board_bringup PASS case=13
+tb_uart_calibration PASS bytes=168 registers=20 bad_crc_rejected=1 idle_and_full_rollback=1 clean_partial=1 pixels=491520 valid_l=306081 valid_r=328373
+tb_board_bringup PASS case=0
+tb_dvp_sync_mon PASS RGB565_patches=12 skipped=8 each_pixels=35 tested_offsets=0,1,2 both_leads=1 drop_latch_clear=2 zero_line_skew_cycles=5 glitches=0 timeout_recovered=1 stopped_pair_recovered=1 VBLANK_500x480=8
+tb_board_bringup PASS case=8
+tb_board_bringup PASS case=7
+tb_board_bringup PASS case=3
+tb_board_bringup PASS case=5
+tb_board_bringup PASS case=6
+tb_board_bringup PASS case=2
+tb_board_bringup PASS case=9
+tb_board_bringup PASS case=14
+tb_board_bringup PASS case=10
+tb_board_bringup PASS case=4
+tb_flat_preset PASS full banks, physical KEY7, concurrent COMMIT/ABORT, mid-txn preemption
+KEY7 gestures, KEY6 arm/timeout/confirm, and KEY2 2.5s HDMI hot-reinit PASS
+tb_full_system PASS frames=13 views=4 blends=4 pano_pixels=216320 bar_pixels=432640 glyph_pixels=22296 distinct_changes=13 bank_changes=22 bursts64=4625 bursts4=4625 UDP_packets=960 dp_pixels=14859 UART_crc_commit=1 queued_commits=2 rejected_bad_pair=1 midframe_switches=11 default_raster_clocks=818688 MS7210_writes=49 burst_lengths=64 BCD_values=256 SCCB_kHz=200 diag_snapshots=26 veg_borders=2088 balanced_pixels=14072
+tb_production_stress PASS
+tb_auto_calib PASS 160x60, four phases, gain-mismatch, near/mid-tilt/far/360px, keep-OK, dark/periodic refusal, cancel, UART and KEY7
+STATIC PASS rtl=24 runtime_divmod=0 ddr_ref=clk_50m ddr_pads=15 root=mes50hp_board_top artifacts=0
+PASS 12 testbench(es) [FULL(lossless), jobs=24] in 91.29s. Temporary library and transcript removed.
+[check_camera_profile] PASS (0.14s)
+[check_rtl] PASS (0.21s)
+[check_cdc_paths] PASS (0.40s)
+[check_blend_reference] PASS (0.56s)
+[uart_push_params] PASS (0.18s)
+[fixed_golden_model] PASS (0.36s)
+[check_bitstream_guard] PASS (1.17s)
+[calib_stereo_h] PASS (1.43s)
+[check_hdmi_capture_geometry] PASS (0.93s)
+[prepare_calibration_flow] PASS (3.11s)
+[check_calibration_gate] PASS (2.77s)
+[check_acceptance_report] PASS (0.53s)
+[check_auto_calib_geometry] PASS (4.21s)
+[check_calibration_quality] PASS (3.40s)
+[check_udp_loopback] PASS (0.91s)
+[check_report_entrypoints] PASS (1.95s)
+[check_host_loopback] PASS (3.80s)
+[check_capture_session] PASS (10.04s)
+[check_bringup_host] PASS (4.13s)
+[pc_host_terminal] PASS (3.04s)
+[pc_host_gui-hdmi] PASS (3.35s)
+[pc_host_gui] PASS (9.36s)
+[check_release_flow] PASS (19.86s)
+[check_host_preview] PASS (19.77s)
+[check_flash_flow] PASS (38.27s)
+All 25 Python verification checks passed in parallel in 42.54s (concurrency=5).
+Post-PnR [endpoints] passed in 51.8s.
+Post-PnR [bitstream] passed in 94.0s.
+Post-PnR [routes] passed in 71.7s.
+Post-PnR [gray] passed in 205.0s.
+Post-PnR [gate] passed in 26.7s.
+Post-PnR [io_paths] passed in 261.7s.
+Post-PnR [io_audit] passed in 0.4s.
+[DRY-RUN] Generated Tcl (hardware identity is checked only at execution; no JTAG access):
+DRY_RUN PASS (0.57s).
