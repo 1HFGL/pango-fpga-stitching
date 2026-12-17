@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>纯 FPGA 双目图像实时拼接与融合系统 — 工程架构 (盘古50 · 方案2定稿)</title>
+  <title>纯 FPGA 双目实时拼接与植被恢复监测系统 — 工程架构 (MES50HP · 7D71F186)</title>
   <style>
     :root {
       --background: #f5f6f8;
@@ -533,20 +533,20 @@
       <div>
         <div class="badges">
           <span class="badge badge-accent">2026 华南理工 · 紫光同创杯</span>
-          <span class="badge">盘古50 (PGL50H) · 路线 A · 方案 2 定稿</span>
-          <span class="badge">7寸 CLB7INH 1024×600@60.096Hz (49.20MHz) + 千兆网 UDP</span>
-          <span class="badge">三人并行 · 17 类纯空壳已冻结</span>
+          <span class="badge">盘古50 (PGL50H) · MES-HDMI-BASE V1.1 视频底板</span>
+          <span class="badge">MS7210 HDMI 1024×600@60.096Hz (有效全景 1024×480)</span>
+          <span class="badge">24 个可综合 RTL 模块 · 7D71F186 签收基线</span>
         </div>
-        <h1>双目图像实时拼接与融合系统 · 可视化工程架构</h1>
+        <h1>双目植被恢复监测与实时拼接系统 · 可视化工程架构</h1>
         <p class="subtitle">
-          1:1 满宽直显 7 寸横屏 + 车载盲区/安防场景 OSD + RGMII 千兆网旁路上传上位机，理论覆盖全 100 分（基础45 + 性能25 + 提高2/3/4/5共20 + 文档答辩10）。
+          纯 FPGA 60 fps 双目实时拼接 + 片上 Census/梯度自标定 + 1D DP 最佳缝与流式双频段融合 + 3×6 ExG 植被恢复监测（基础 45 + 性能 25 + 提高 1~5 全覆盖上限 20 + 文档答辩 10）。
         </p>
       </div>
 
       <div class="header-actions" role="tablist">
         <button data-tab="arch" class="btn tab-btn active">1. 系统架构与 CDC 图</button>
-        <button data-tab="budget" class="btn tab-btn">2. 带宽 / 延迟 / 资源核算</button>
-        <button data-tab="roadmap" class="btn tab-btn">3. 工程目录与 S0–S4 路线</button>
+        <button data-tab="budget" class="btn tab-btn">2. 带宽 / 延迟 / 实测资源</button>
+        <button data-tab="roadmap" class="btn tab-btn">3. 工程目录与验证进度</button>
         <button id="theme-toggle" class="btn" title="切换浅色/深色主题">切换深色</button>
       </div>
     </header>
@@ -602,8 +602,8 @@
             <text x="524" y="52" fill="var(--muted-foreground)" font-size="11" class="mono">clk_vout = 49.20MHz (CLB7INH 1024×600@60.096Hz, 1:1 满宽)</text>
 
             <rect x="16" y="432" width="1128" height="176" rx="10" fill="var(--content)" stroke="var(--chart-3)" stroke-opacity="0.45" stroke-dasharray="6,4" stroke-width="1.2" />
-            <text x="28" y="452" fill="var(--chart-3)" font-size="12" font-weight="700">时钟域 D · 系统控制、离线标定参数与同步诊断域</text>
-            <text x="28" y="468" fill="var(--muted-foreground)" font-size="11" class="mono">clk_ctrl = 50.00MHz (PLL 源钟 · 2-FF 复位管理 · UART 115200bps)</text>
+            <text x="28" y="452" fill="var(--chart-3)" font-size="12" font-weight="700">时钟域 D · 系统控制、片上自标定参数与同步诊断域</text>
+            <text x="28" y="468" fill="var(--muted-foreground)" font-size="11" class="mono">clk_ctrl = 50.00MHz (PLL 源钟 · 2-FF 复位管理 · 双路 200kHz SCCB + MS7210 I2C)</text>
 
             <!-- Orthogonal Edges -->
             <path class="svg-edge" data-tags="base ddr cdc teamA" d="M 232 116 L 284 116" fill="none" stroke="var(--chart-1)" stroke-width="2" marker-end="url(#arr-main)" />
@@ -615,8 +615,9 @@
             <path class="svg-edge" data-tags="base bonus teamC" d="M 822 192 L 822 232" fill="none" stroke="var(--chart-1)" stroke-width="2" marker-end="url(#arr-main)" />
             <path class="svg-edge" data-tags="base teamB teamC" d="M 712 328 L 736 328 L 736 296 L 758 296" fill="none" stroke="var(--muted-foreground)" stroke-width="1.5" stroke-dasharray="4,3" marker-end="url(#arr-muted)" />
             <path class="svg-edge" data-tags="base bonus teamC" d="M 886 310 L 908 310" fill="none" stroke="var(--chart-1)" stroke-width="2" marker-end="url(#arr-main)" />
-            <!-- OSD/Display -> Eth UDP Bypass -->
-            <path class="svg-edge" data-tags="bonus cdc teamA teamC" d="M 966 232 L 966 178" fill="none" stroke="var(--chart-2)" stroke-width="1.9" stroke-dasharray="5,3" marker-end="url(#arr-main)" />
+            <!-- Blend -> Veg Monitor -> OSD Overlay (same clk_vout domain) -->
+            <path class="svg-edge" data-tags="bonus teamB teamC" d="M 860 232 L 860 212 L 1016 212 L 1016 194" fill="none" stroke="var(--chart-2)" stroke-width="1.9" marker-end="url(#arr-main)" />
+            <path class="svg-edge" data-tags="bonus teamB teamC" d="M 1072 192 L 1072 230" fill="none" stroke="var(--chart-2)" stroke-width="1.9" stroke-dasharray="5,3" marker-end="url(#arr-main)" />
 
             <!-- Control domain upward connections (zero crossing) -->
             <path class="svg-edge" data-tags="base teamA" d="M 76 492 L 76 380" fill="none" stroke="var(--chart-3)" stroke-width="1.6" marker-end="url(#arr-ctrl)" />
@@ -664,14 +665,14 @@
               <text x="294" y="193" fill="var(--muted-foreground)" font-size="11">· 封装全部读写 AFIFO</text>
               <text x="294" y="210" fill="var(--muted-foreground)" font-size="11">· 响应 pf_*_req 顺序吐行</text>
               <text x="294" y="227" fill="var(--muted-foreground)" font-size="11">· 端到端延迟稳控 ~27ms</text>
-              <text x="294" y="248" fill="var(--warning)" font-size="11" font-weight="600">Burst=64 · 带宽仅占 7.5%</text>
+              <text x="294" y="248" fill="var(--warning)" font-size="11" font-weight="600">有效带宽 147.6MB/s (仅占4.6%)</text>
             </g>
 
             <g class="svg-node" data-id="ddr_phy" data-tags="base ddr bonus teamA">
               <rect class="node-box" x="284" y="310" width="192" height="72" rx="8" fill="var(--card)" stroke="var(--border)" stroke-width="1.5" />
               <text x="294" y="332" fill="var(--foreground)" font-size="13" font-weight="700">板载双片 DDR3 (32-bit)</text>
-              <text x="294" y="350" fill="var(--muted-foreground)" font-size="11" class="mono">HMSS IP · 800Mbps · 峰值3.2GB/s</text>
-              <text x="294" y="368" fill="var(--muted-foreground)" font-size="11">6 帧槽 × 4MB · row&lt;&lt;11 零乘寻址</text>
+              <text x="294" y="350" fill="var(--muted-foreground)" font-size="11" class="mono">DDR3_50H · 800MT/s · 3.2GB/s</text>
+              <text x="294" y="368" fill="var(--muted-foreground)" font-size="11">256b原生AXI · 6帧槽零乘寻址</text>
             </g>
 
             <g class="svg-node" data-id="linebuf_interp" data-tags="base ddr bonus teamB">
@@ -705,48 +706,48 @@
               <text x="766" y="172" fill="var(--muted-foreground)" font-size="10.5">VBLANK 算增益±2EV + IIR平滑</text>
             </g>
 
-            <g class="svg-node" data-id="eth_udp" data-tags="bonus cdc teamA">
+            <g class="svg-node" data-id="veg_mon" data-tags="bonus teamB">
               <rect class="node-box" x="960" y="74" width="168" height="118" rx="8" fill="var(--card)" stroke="var(--chart-2)" stroke-width="1.6" />
               <rect x="968" y="84" width="132" height="18" rx="3" fill="var(--secondary)" />
-              <text x="974" y="96" fill="var(--chart-2)" font-size="10" font-weight="700">成员A · 上传 + 提高5</text>
-              <text x="968" y="118" fill="var(--foreground)" font-size="12.5" font-weight="700">千兆网 UDP 推流</text>
-              <text x="968" y="136" fill="var(--muted-foreground)" font-size="11" class="mono">eth_udp_tx (RGMII)</text>
-              <text x="968" y="154" fill="var(--muted-foreground)" font-size="10.5">旁路只读抓帧 · 零反压</text>
-              <text x="968" y="172" fill="var(--muted-foreground)" font-size="10.5">半行分片→Python上位机</text>
+              <text x="974" y="96" fill="var(--chart-2)" font-size="10" font-weight="700">成员B · 提高5 (5分)</text>
+              <text x="968" y="118" fill="var(--foreground)" font-size="12.5" font-weight="700">双目植被恢复监测</text>
+              <text x="968" y="136" fill="var(--muted-foreground)" font-size="11" class="mono">veg_monitor (ExG)</text>
+              <text x="968" y="154" fill="var(--muted-foreground)" font-size="10.5">3×6分区 A1..C6 · 10帧中位数</text>
+              <text x="968" y="172" fill="var(--muted-foreground)" font-size="10.5">三阶告警 / REBASE防误报</text>
             </g>
 
             <g class="svg-node" data-id="blend_seam" data-tags="base bonus teamC">
               <rect class="node-box" x="758" y="232" width="128" height="156" rx="8" fill="var(--card)" stroke="var(--success)" stroke-width="1.8" />
               <rect x="766" y="242" width="112" height="18" rx="3" fill="var(--secondary)" />
               <text x="771" y="254" fill="var(--success)" font-size="10" font-weight="700">成员C · 基础13+提高3</text>
-              <text x="766" y="276" fill="var(--foreground)" font-size="12.5" font-weight="700">DP 缝合线 &amp;</text>
-              <text x="766" y="293" fill="var(--foreground)" font-size="12.5" font-weight="700">Alpha 融合引擎</text>
+              <text x="766" y="276" fill="var(--foreground)" font-size="12.5" font-weight="700">DP 最佳缝 &amp;</text>
+              <text x="766" y="293" fill="var(--foreground)" font-size="12.5" font-weight="700">双频段融合引擎</text>
               <text x="766" y="312" fill="var(--muted-foreground)" font-size="10.5" class="mono">dp_seam + alpha</text>
-              <text x="766" y="330" fill="var(--muted-foreground)" font-size="10.5">· 2×2降采样DP (~6块)</text>
-              <text x="766" y="346" fill="var(--muted-foreground)" font-size="10.5">· 模式0/1/2 可切换</text>
-              <text x="766" y="362" fill="var(--muted-foreground)" font-size="10.5">· ±16px 窄带羽化</text>
+              <text x="766" y="330" fill="var(--muted-foreground)" font-size="10.5">· 2×2降采样DP (6.5DRM)</text>
+              <text x="766" y="346" fill="var(--muted-foreground)" font-size="10.5">· BLEND 0..3 四档切换</text>
+              <text x="766" y="362" fill="var(--muted-foreground)" font-size="10.5">· 流式双频段防振铃钳位</text>
               <text x="766" y="378" fill="var(--success)" font-size="10.5" font-weight="600">Δ亮 &lt;= 5阶 · 消鬼影</text>
             </g>
 
             <g class="svg-node" data-id="display_tx" data-tags="base bonus teamC">
               <rect class="node-box" x="908" y="232" width="220" height="156" rx="8" fill="var(--card)" stroke="var(--border)" stroke-width="1.5" />
-              <rect x="916" y="242" width="144" height="18" rx="3" fill="var(--secondary)" />
+              <rect x="916" y="242" width="152" height="18" rx="3" fill="var(--secondary)" />
               <text x="922" y="254" fill="var(--secondary-foreground)" font-size="10" font-weight="600">成员C · 提高4(60fps)+提高5</text>
-              <text x="916" y="276" fill="var(--foreground)" font-size="12.5" font-weight="700">时序基准 / 车载 OSD / HDMI 输出</text>
-              <text x="916" y="295" fill="var(--muted-foreground)" font-size="10.5" class="mono">vout_timing_gen + osd_overlay + hdmi_tx</text>
+              <text x="916" y="276" fill="var(--foreground)" font-size="12.5" font-weight="700">时序基准 / 植被 OSD / MS7210</text>
+              <text x="916" y="295" fill="var(--muted-foreground)" font-size="10.5" class="mono">vout_timing + osd_overlay + hdmi_tx</text>
               <text x="916" y="315" fill="var(--muted-foreground)" font-size="10.5">· 1024×600@60.1Hz 3分区 1:1 满宽直显</text>
-              <text x="916" y="332" fill="var(--muted-foreground)" font-size="10.5">· 顶栏状态 + 全景车载盲区标尺 + 底栏徽章</text>
+              <text x="916" y="332" fill="var(--muted-foreground)" font-size="10.5">· 顶底状态栏 + 3×6 植被网格/百分比角标</text>
               <text x="916" y="349" fill="var(--muted-foreground)" font-size="10.5">· 4视图切换: 全景 / 真左原 / 真右原 / 调试</text>
-              <text x="916" y="366" fill="var(--muted-foreground)" font-size="10.5">· CLB7INH 实屏极性适配: HS低 / VS高</text>
+              <text x="916" y="366" fill="var(--muted-foreground)" font-size="10.5">· 场消隐十进制预计算 · Fmax 59.09MHz</text>
             </g>
 
             <!-- Control Domain Nodes -->
             <g class="svg-node" data-id="ctrl_i2c" data-tags="base teamA">
               <rect class="node-box" x="32" y="492" width="224" height="96" rx="8" fill="var(--card)" stroke="var(--border)" stroke-width="1.5" />
-              <text x="42" y="514" fill="var(--foreground)" font-size="13" font-weight="700">成员A · 并行 I2C SCCB 主机</text>
-              <text x="42" y="532" fill="var(--muted-foreground)" font-size="11" class="mono">sccb_dual_master (50MHz)</text>
-              <text x="42" y="550" fill="var(--muted-foreground)" font-size="11">同时配双 OV5640 (640×480@60, 关AEC/AWB)</text>
-              <text x="42" y="568" fill="var(--muted-foreground)" font-size="11">兼管 HDMI TX 芯片初始化 · 同拍启动流</text>
+              <text x="42" y="514" fill="var(--foreground)" font-size="13" font-weight="700">成员A · 并行 SCCB 与 MS7210 I2C</text>
+              <text x="42" y="532" fill="var(--muted-foreground)" font-size="11" class="mono">sccb_dual_master + ms7210_init</text>
+              <text x="42" y="550" fill="var(--muted-foreground)" font-size="11">200kHz双路并行配OV5640 + 7寄存器直写AWB</text>
+              <text x="42" y="568" fill="var(--muted-foreground)" font-size="11">49笔ACK初始化MS7210 · KEY2长按热复位</text>
             </g>
 
             <g class="svg-node" data-id="sync_mon" data-tags="base cdc teamA">
@@ -754,23 +755,23 @@
               <text x="286" y="514" fill="var(--foreground)" font-size="13" font-weight="700">成员A · 同步与丢帧诊断</text>
               <text x="286" y="532" fill="var(--muted-foreground)" font-size="11" class="mono">cam_sync_mon</text>
               <text x="286" y="550" fill="var(--muted-foreground)" font-size="11">2-FF 监测 VSYNC/HREF 相位行差</text>
-              <text x="286" y="568" fill="var(--muted-foreground)" font-size="11">实测真 60FPS、左右帧号一致与丢帧锁存</text>
+              <text x="286" y="568" fill="var(--muted-foreground)" font-size="11">实测 CAP/PAIR/OUT 60FPS 与邮箱上报</text>
             </g>
 
-            <g class="svg-node" data-id="param_loader" data-tags="base cdc teamB">
-              <rect class="node-box" x="508" y="492" width="262" height="96" rx="8" fill="var(--card)" stroke="var(--border)" stroke-width="1.5" />
-              <text x="518" y="514" fill="var(--foreground)" font-size="13" font-weight="700">成员B · 参数 ROM + UART 热更新</text>
-              <text x="518" y="532" fill="var(--muted-foreground)" font-size="11" class="mono">calib_param_reg (signed Q12.16)</text>
-              <text x="518" y="550" fill="var(--muted-foreground)" font-size="11">上电读 ROM 默认 H⁻¹ 矩阵即可离线演示</text>
-              <text x="518" y="568" fill="var(--muted-foreground)" font-size="11">现场重标定经 UART 8B帧 1秒无撕裂热刷</text>
+            <g class="svg-node" data-id="param_loader" data-tags="base bonus cdc teamB">
+              <rect class="node-box" x="508" y="492" width="262" height="96" rx="8" fill="var(--card)" stroke="var(--primary)" stroke-width="1.5" />
+              <text x="518" y="514" fill="var(--foreground)" font-size="13" font-weight="700">成员B · 片上自标定 + 参数寄存器</text>
+              <text x="518" y="532" fill="var(--muted-foreground)" font-size="11" class="mono">auto_calib_engine + calib_param_reg</text>
+              <text x="518" y="550" fill="var(--muted-foreground)" font-size="11">提高1: 160×60 4相位Census + 4级梯度精搜</text>
+              <text x="518" y="568" fill="var(--muted-foreground)" font-size="11">KEY7触发原子更新 + geometry_changed→REBASE</text>
             </g>
 
             <g class="svg-node" data-id="board_hmi" data-tags="base bonus cdc teamC">
               <rect class="node-box" x="790" y="492" width="338" height="96" rx="8" fill="var(--card)" stroke="var(--border)" stroke-width="1.5" />
-              <text x="800" y="514" fill="var(--foreground)" font-size="13" font-weight="700">成员C · 板载按键 / 拨码 / LED / 数码管交互</text>
-              <text x="800" y="532" fill="var(--muted-foreground)" font-size="11" class="mono">board_hmi_ctrl</text>
-              <text x="800" y="550" fill="var(--muted-foreground)" font-size="11">key[0..2] 切视图/融合/清告警 · sw[0..3] 控亮补/DP/OSD/UDP</text>
-              <text x="800" y="568" fill="var(--muted-foreground)" font-size="11">2-FF 同步到 clk_vout · 数码管显 FPS 与同步行差</text>
+              <text x="800" y="514" fill="var(--foreground)" font-size="13" font-weight="700">成员C · 视频底板 KEY0..KEY7 与 LED 交互</text>
+              <text x="800" y="532" fill="var(--muted-foreground)" font-size="11" class="mono">board_hmi_ctrl (MES-HDMI-BASE V1.1)</text>
+              <text x="800" y="550" fill="var(--muted-foreground)" font-size="11">KEY0/1/2/3:视图/融合/清错重连/复位 · KEY4/5:亮补/DP</text>
+              <text x="800" y="568" fill="var(--muted-foreground)" font-size="11">KEY6:植被叠加与建档(3s确认) · KEY7:预设与自标定</text>
             </g>
 
             <!-- CDC Badges & Wire Labels -->
@@ -785,10 +786,6 @@
             <g class="cdc-badge" data-tags="cdc">
               <rect x="482" y="137" width="42" height="24" rx="4" fill="var(--error)" />
               <text x="503" y="153" text-anchor="middle" fill="#ffffff" font-size="10" font-weight="700" class="mono">AFIFO</text>
-            </g>
-            <g class="cdc-badge" data-tags="cdc">
-              <rect x="945" y="198" width="42" height="22" rx="4" fill="var(--error)" />
-              <text x="966" y="213" text-anchor="middle" fill="#ffffff" font-size="10" font-weight="700" class="mono">AFIFO</text>
             </g>
             <g class="cdc-badge" data-tags="cdc">
               <rect x="596" y="421" width="52" height="20" rx="4" fill="var(--error)" />
@@ -810,7 +807,8 @@
             <text x="142" y="418" fill="var(--muted-foreground)" font-size="10" class="mono">XCLK</text>
             <text x="388" y="292" fill="var(--warning)" font-size="10" class="mono">AXI Burst</text>
             <text x="716" y="138" fill="var(--muted-foreground)" font-size="10" class="mono">RGB888</text>
-            <text x="992" y="213" fill="var(--chart-2)" font-size="10">旁路不反压</text>
+            <text x="870" y="207" fill="var(--chart-2)" font-size="10" class="mono">blend_rgb</text>
+            <text x="1078" y="216" fill="var(--chart-2)" font-size="10" class="mono">veg_*</text>
 
             <!-- Bottom Legend -->
             <g transform="translate(16, 622)">
@@ -819,17 +817,17 @@
               <text x="28" y="19" fill="var(--muted-foreground)" font-size="11">主像素流水线 (49.20MHz)</text>
 
               <circle cx="192" cy="15" r="5" fill="var(--warning)" />
-              <text x="202" y="19" fill="var(--muted-foreground)" font-size="11">DDR3 突发通道 (AXI Burst=64)</text>
+              <text x="202" y="19" fill="var(--muted-foreground)" font-size="11">DDR3 突发通道 (256b AXI / 100MHz)</text>
 
-              <circle cx="394" cy="15" r="5" fill="var(--chart-2)" />
-              <text x="404" y="19" fill="var(--muted-foreground)" font-size="11">千兆网 UDP 旁路推流 (125MHz RGMII)</text>
+              <circle cx="408" cy="15" r="5" fill="var(--chart-2)" />
+              <text x="418" y="19" fill="var(--muted-foreground)" font-size="11">植被监测同域统计与角标通路 (49.20MHz)</text>
 
-              <circle cx="634" cy="15" r="5" fill="var(--chart-3)" />
-              <text x="644" y="19" fill="var(--muted-foreground)" font-size="11">控制 / 标定 / 诊断通路 (50MHz)</text>
+              <circle cx="654" cy="15" r="5" fill="var(--chart-3)" />
+              <text x="664" y="19" fill="var(--muted-foreground)" font-size="11">控制 / 标定 / 诊断通路 (50MHz)</text>
 
-              <rect x="836" y="7" width="38" height="16" rx="3" fill="var(--error)" />
-              <text x="855" y="18" text-anchor="middle" fill="#ffffff" font-size="9.5" font-weight="700" class="mono">CDC</text>
-              <text x="880" y="19" fill="var(--muted-foreground)" font-size="11">显式跨时钟域隔离 (AFIFO / 2-FF / VSYNC锁存)</text>
+              <rect x="850" y="7" width="38" height="16" rx="3" fill="var(--error)" />
+              <text x="869" y="18" text-anchor="middle" fill="#ffffff" font-size="9.5" font-weight="700" class="mono">CDC</text>
+              <text x="894" y="19" fill="var(--muted-foreground)" font-size="11">显式跨时钟域隔离 (AFIFO / 2-FF / VSYNC锁存)</text>
             </g>
           </svg>
         </div>
@@ -867,7 +865,7 @@
         <div>
           <label class="section-label" style="display:block;">目标紫光同创 FPGA 平台</label>
           <select id="cfg-chip">
-            <option value="pgl50h" selected>盘古50 · PGL50H (51.2K LUT / 134 BRAM / 84 DSP)</option>
+            <option value="pgl50h" selected>盘古50 · PGL50H (42.8K LUT4 / 134 DRM / 84 APM)</option>
             <option value="pg2l100h">盘古676 · PG2L100H (100K LUT / 270 BRAM / 160 DSP)</option>
           </select>
         </div>
@@ -875,17 +873,17 @@
         <div>
           <label class="section-label" style="display:block;">输入 / 屏幕输出方案档位</label>
           <select id="cfg-res">
-            <option value="plan2" selected>★ 方案2定稿(提高4-60fps)：双路 640×480@60 → 1024×600@60.1Hz (49.2MHz)</option>
+            <option value="plan2" selected>★ 7D71F186 签收配置：双路 640×480@60 → 1024×600@60.1Hz (49.2MHz)</option>
             <option value="vga30">基线保底：双路 640×480@30 → 1024×480 (1024×600@60Hz)</option>
-            <option value="hd30_opt">紧凑720p(备用)：双路 1280×720@30 → 1920×720 (20行窗+2×DP)</option>
-            <option value="hd60">极限挑战：双路 1280×720@60 → 1920×720@60 (148.5MHz)</option>
+            <option value="hd30_opt">紧凑720p(理论估算)：双路 1280×720@30 → 1920×720 (20行窗+2×DP)</option>
+            <option value="hd60">极限挑战(理论估算)：双路 1280×720@60 → 1920×720@60 (148.5MHz)</option>
           </select>
         </div>
 
         <div class="check-col">
           <label class="check-label">
             <input id="cfg-linebuf" type="checkbox" checked />
-            <span>启用 32行 4-Bank 滑动行缓存</span>
+            <span>启用 32行 4-Bank 滑动行缓存 (40 DRM)</span>
           </label>
           <span class="muted">关闭可对比直接随机读 DDR3 的带宽塌陷</span>
         </div>
@@ -893,17 +891,17 @@
         <div class="check-col">
           <label class="check-label">
             <input id="cfg-dp" type="checkbox" checked />
-            <span>启用提高2(亮补) + 提高3(2×2 DP)</span>
+            <span>启用亮色均衡 + DP缝 + 流式双频段</span>
           </label>
-          <span class="muted">含 128×240×2b 回溯表与均值均衡</span>
+          <span class="muted">含 6.5 DRM DP 回溯与单次灰世界 AWB</span>
         </div>
 
         <div class="check-col">
           <label class="check-label">
-            <input id="cfg-eth" type="checkbox" checked />
-            <span>启用千兆网 UDP 上传 (eth_udp_tx)</span>
+            <input id="cfg-veg" type="checkbox" checked />
+            <span>启用片上自标定 + 植被监测 (提高1/5)</span>
           </label>
-          <span class="muted">旁路 1 行 AFIFO (~6 BRAM / ~3K LUT)</span>
+          <span class="muted">含 15 DRM 4相位缩略图 + 0.5 DRM 样本 RAM</span>
         </div>
       </div>
 
@@ -933,8 +931,8 @@
       <div class="two-col">
         <div class="card">
           <div class="card-title-row">
-            <h3>FPGA 片上资源估算（工程预算，非综合报告）</h3>
-            <span class="muted">PDS 推荐红线 &lt; 75%</span>
+            <h3 id="res-panel-title">FPGA 片上资源（7D71F186 默认档为 PDS 实测值）</h3>
+            <span class="muted">PDS 2022.2-SP6.7.1 签收</span>
           </div>
           <div id="res-bars"></div>
           <div id="res-advice" class="advice-box"></div>
@@ -960,95 +958,94 @@
     <section id="tab-roadmap" class="roadmap-grid hidden">
       <div class="card">
         <div class="card-title-row">
-          <h3>当前磁盘真实工程结构（17 类空壳已就位）</h3>
+          <h3>当前仓库真实工程结构（24 个可综合 RTL 模块）</h3>
           <span class="muted mono">紫光同创/</span>
         </div>
         <pre class="tree mono">紫光同创/
-├── README.md
-├── 赛题要求.md
+├── README.md                            # 7D71F186 签收摘要与按键速查
+├── 00_打开说明.md                       # 工程打开、指纹核验与签收入口
+├── 赛题要求.md                          # 赛题指标与百分制评分标准
+├── dev_fast_flow.ps1 / .bat             # DevFast 快速仿真/增量编译/SRAM 烧录
 ├── docs/
-│   ├── 实现与交付指南.md                # astra6.2/团队核心交接规范
-│   ├── 接口契约与命名字典.md            # 冻结5大跨模块边界与UART协议
-│   └── 工程架构图.html
+│   ├── 系统设计报告.md                  # 完整参赛系统设计报告（含 DDR3 带宽）
+│   ├── 验证报告.md                      # ModelSim 12/12 + PDS 8角 STA 签收汇总
+│   ├── veg-monitor/README.md            # 7D71F186 植被监测修复与时序验证
+│   ├── 实现与交付指南.md                # 硬件基线、算法分工与验证流程
+│   ├── 实板联调与验收测试手册.md        # 实板按键操作与现场验收步骤
+│   ├── 接口契约与命名字典.md            # 冻结跨模块边界与定点规格
+│   ├── video_base_verification.md       # USB HDMI 采集卡复测与验收脚本指南
+│   ├── calibration_chart/               # A3 / 40×30cm / A4 / 防混叠标定图
+│   └── 工程架构图.html                  # 本交互式架构与资源核算页
 ├── pds_prj/
-│   └── constraints/
-│       └── mes50hp_timing_template.fdc  # 50M/49.2M/125M 时钟与CDC约束模板
+│   ├── mes50hp_stitch.pds               # 官方 PDS 2022.2-SP6.7.1 工程
+│   ├── constraints/                     # 149 锁脚、CDC、DVP、DDR RCF 约束
+│   ├── ip/DDR3_50H/                     # 32-bit 800MT/s DDR3 PHY IP
+│   └── reports/board/ddr_routed/production/ # 7D71F186 位流与公开签收证据
 ├── rtl/
-│   ├── include/stitch_params.vh         # [冻结] 1024x600@49.2MHz / Q12.16 契约
-│   ├── top_dual_stitch.v                # [冻结] 17 类子模块顶层全互连
-│   ├── clk_rst/   [成员A]
-│   │   └── sys_clk_rst.v                # PLL(50/49.2/24MHz) + ODDR XCLK + 复位桥
-│   ├── capture/   [成员A]
-│   │   ├── sccb_dual_master.v           # 双路并行SCCB(关AEC/AWB) + HDMI I2C
-│   │   ├── dvp_rx_channel.v             # (×2) 8→16b拼包 + 跳8帧 + 像素数校验
-│   │   └── cam_sync_mon.v               # 2-FF行偏测量 + 帧号校验 + 真60FPS统计
-│   ├── ddr3_hub/  [成员A]
-│   │   └── ddr3_frame_hub.v             # 4-Port AXI + 绑定三缓冲 + pf_*行预取
-│   ├── net/       [成员A]
-│   │   └── eth_udp_tx.v                 # 旁路只读抓帧 → RGMII UDP 6102推流
-│   ├── stitch/    [成员B]
-│   │   ├── calib_param_reg.v            # Q12.16 ROM + UART热更新 + VSYNC锁存
-│   │   ├── warp_coord_gen.v             # 增量H⁻¹ + 牛顿1/w + 真原图旁路
-│   │   ├── strip_cache_4b.v             # (×2) 32行 4-Bank 奇偶BRAM滑动窗
-│   │   └── bilinear_interp.v            # (×2) RGB565→RGB888 3级双线性插值
-│   ├── blend/     [成员C]
-│   │   ├── color_equalizer.v            # [提高2] 重叠区均值±2EV与IIR平滑
-│   │   ├── dp_seam_finder.v             # [提高3] 2×2降采样流式DP + VBLANK回溯
-│   │   └── alpha_blender.v              # 硬拼 / 全羽化 / DP±16px窄带羽化
-│   └── display/   [成员C]
-│       ├── vout_timing_gen.v            # 1024×600 CVT (1312×624 @ 49.20MHz)
-│       ├── osd_overlay.v                # [提高5] 顶栏状态 + 车载盲区标尺 + 底栏
-│       ├── hdmi_tx_packer.v             # 4视图切换 + HS低/VS高极性适配
-│       └── board_hmi_ctrl.v             # 20ms消抖 / 2-FF模式同步 / 数码管LED
-├── sim/
-│   ├── filelist.f
-│   ├── tb_top_skeleton.v                # ModelSim 0 Error 联编验证通过
-│   └── run_compile_check.ps1
-└── scripts/                             # [成员B+系统上位机]
-    └── README.md                        # calib_stereo_h / fixed_golden / uart / pc_host</pre>
+│   ├── include/stitch_params.vh         # 1024×600@49.2MHz / Q12.16 冻结参数
+│   ├── common/stitch_primitives.v       # 共享延迟线、AFIFO、消抖、串行 BCD
+│   ├── board/
+│   │   ├── mes50hp_board_top.v          # 视频底板综合顶层 (149 pin, 无 RGMII)
+│   │   └── mes50hp_ms7210_init.v        # MS7210 49 笔 ACK I2C 初始化
+│   ├── top_dual_stitch.v                # 核心处理顶层 (18 类功能模块互连)
+│   ├── clk_rst/   sys_clk_rst.v         # 4 PLL 时钟树 + 同步释放复位桥
+│   ├── capture/   sccb_dual_master.v / dvp_rx_channel.v / cam_sync_mon.v
+│   ├── ddr3_hub/  ddr3_frame_hub.v      # 256b AXI / 64b 桥 + 绑定三缓冲
+│   ├── net/       eth_udp_tx.v          # 兼容保留模块 (仿真/旧底板 UDP)
+│   ├── stitch/
+│   │   ├── auto_calib_engine.v          # [提高1] 4相位 Census + 4级梯度自标定
+│   │   ├── auto_calib_geometry.v        # 受限仿射安全几何投影生成
+│   │   ├── calib_param_reg.v            # Q12.16 预设/自标定/UART 原子更新
+│   │   ├── warp_coord_gen.v             # 增量 H⁻¹ + 牛顿 1/w + 真原图旁路
+│   │   ├── strip_cache_4b.v / bilinear_interp.v # 32行 4-Bank + 双线性插值
+│   │   └── veg_monitor.v                # [提高5] 3×6 ExG 植被监测与 REBASE
+│   ├── blend/     color_equalizer.v / dp_seam_finder.v / alpha_blender.v
+│   └── display/   vout_timing_gen.v / osd_overlay.v / hdmi_tx_packer.v / board_hmi_ctrl.v
+├── sim/                                 # 12 个 ModelSim 测试台 + 25 项 Python 核验
+└── scripts/                             # HDMI 采集、离线标定、黄金模型与烧录脚本</pre>
       </div>
 
       <div class="stack">
         <div class="card">
           <div class="card-title-row">
-            <h3>S0–S4 分阶段 Bring-up 与得分锁定计划</h3>
-            <span class="muted">先稳拿基线，再逐项叠加提高分</span>
+            <h3>项目交付里程碑与当前状态（7D71F186）</h3>
+            <span class="muted">仿真与 PDS 签收已闭环，待实板终验</span>
           </div>
 
           <div class="milestone">
             <div class="milestone-head">
-              <span class="milestone-title">S0（已完成）· 纯空壳冻结框架与 ModelSim 0 Error 联编</span>
-              <span class="badge badge-accent">当前检查点</span>
+              <span class="milestone-title">阶段 1（已完成）· 24 模块 Verilog-2001 实现与 12/12 仿真回归</span>
+              <span class="badge badge-accent">PASS</span>
             </div>
-            <p>17 类子模块端口、位宽、时钟域与顶层连线全冻结；<code>run_compile_check.ps1</code> 严格 Verilog-2001 编译与例化 0 Error 0 Warning。</p>
-            <div class="milestone-gate mono">交付交接：把 docs/实现与交付指南.md + 接口契约与命名字典.md + stitch_params.vh 交给 astra6.2 分工填肉。</div>
+            <p>全部 24 个可综合 RTL 通过 <code>vlog -vlog01compat -pedanticerrors -lint</code> 零告警编译；ModelSim 12/12 <code>FULL(lossless)</code> 回归（含 37 组自标定用例与 <code>-VegFull</code> 全分辨率植被监测）与 25/25 Python 核验全通过。</p>
+            <div class="milestone-gate mono">验证摘要：runtime_divmod=0 · 149 物理锁脚审计通过 · 37 组自标定回归 100% PASS。</div>
           </div>
 
           <div class="milestone">
             <div class="milestone-head">
-              <span class="milestone-title">S1 · 双目硬件同步 + 7寸 1024×600 直显 + UDP 通路打通</span>
-              <span class="badge badge-accent">锁定采集显示 20 分</span>
+              <span class="milestone-title">阶段 2（已完成）· PDS 2022.2-SP6.7.1 八角 STA 与高速 I/O 签收</span>
+              <span class="badge badge-accent">PASS · 7D71F186</span>
             </div>
-            <p>双 OV5640 去板载晶振改共源 24MHz XCLK、并行 I2C 关独立 AEC/AWB；成员 C 点亮 CLB7INH (HS低/VS高, 49.20MHz = 60.096Hz)；成员 A 调通 DDR3 三缓冲双屏直显与千兆网 UDP 6102 发包。</p>
-            <div class="milestone-gate mono">验收门槛：cam_sync_line_err &lt;= 1 且帧计数一致，手摇物体无撕裂，Python pc_host_terminal.py 收到完整帧。</div>
+            <p>基于 <code>gplace_seed=3</code> 独立冷重建，慢/快角 8 项检查全部 <code>All Constraints Met.</code>：<code>Slow_Setup +0.480 ns</code>、<code>clk_vout +3.401 ns (59.09 MHz)</code>、高速 I/O <code>188/188</code>、SDF 反标 CDC 与 10 组 Gray FIFO 全过。</p>
+            <div class="milestone-gate mono">位流指纹：7D71F18679EA4C97DAD6DDFA79A3059EE2F8E107A7049F1EF00A6E055D57F739 (LUT 25,347 / DRM 80.5 / APM 66)。</div>
           </div>
 
           <div class="milestone">
             <div class="milestone-head">
-              <span class="milestone-title">S2 · 离线标定 + 4-Bank 行缓存反向映射 + Alpha 羽化 + 真原图切换</span>
-              <span class="badge badge-accent">累计锁定 70 分基本盘</span>
+              <span class="milestone-title">阶段 3（历史已通）· 视频底板首次 SRAM 烧录验证</span>
+              <span class="badge badge-accent">历史 PASS</span>
             </div>
-            <p>先用 <code>fixed_golden_model.py</code> 在实拍图上核对 Q12.16/Q12.4 定点误差，再上板闭环 <code>warp_coord_gen + strip_cache_4b + bilinear + alpha_blender</code>，接通 UART 1 秒热更新与 <code>VIEW_LEFT/RIGHT</code> 真原图旁路。</p>
-            <div class="milestone-gate mono">验收门槛：测试墙直线无折断，行对齐 &lt;= 2px，Alpha 灰阶跳变 &lt;= 5，端到端实测延迟 &lt;= 40ms。</div>
+            <p>2026-12-11 旧版自标定位流 <code>88c1374d</code> 已在物理板上完成 JTAG SRAM 烧录（<code>done bit = 1</code>，29.85 s），确认 JTAG 下载链路与 <code>MES-HDMI-BASE V1.1</code> 锁脚基线有效。</p>
+            <div class="milestone-gate mono">历史对照归档：docs/online-calib/验收报告.md 与 delivery/修正说明.md。</div>
           </div>
 
           <div class="milestone">
             <div class="milestone-head">
-              <span class="milestone-title">S3–S4 · 提高 2/3/4/5 全满配与赛场答辩铁证包</span>
-              <span class="badge" style="color:var(--primary); font-weight:700;">冲刺 95–100 分</span>
+              <span class="milestone-title">阶段 4（当前待执行）· 7D71F186 上板终验、实拍量化取证与 3 分钟视频</span>
+              <span class="badge" style="color:var(--warning); font-weight:700;">当前检查点</span>
             </div>
-            <p>上线 <code>color_equalizer</code>（±2EV 亮色平衡）、<code>dp_seam_finder</code>（2×2 降采样去鬼影）、车载盲区 <code>osd_overlay</code>；上位机现场抓拍“接缝局部放大 + 横截面灰阶跳变曲线”，结合 7 寸便携双目小基线支架完成 3 分钟演示。</p>
-            <div class="milestone-gate mono">验收门槛：49.20MHz Slack &gt; 0，BRAM ~52%，烤机 1h 零丢帧，备齐 5 组实测图入报告。</div>
+            <p>将 <code>7D71F186</code> 烧录至 SRAM（不改写借用板卡 Flash），通过 USB HDMI 采集卡完成上电/反复复位核查、行对齐误差、接缝灰阶跳变、±2EV 亮色补偿对比、毫秒秒表实拍延迟与真实绿植/育苗板 <code>ExG</code> 告警恢复录像。</p>
+            <div class="milestone-gate mono">验收闭环：将实测数据填入 docs/系统设计报告.md 第 7 章占位表并录制 ≤3 min 演示视频。</div>
           </div>
         </div>
 
@@ -1164,26 +1161,26 @@
         title: '4-Port AXI 读写仲裁与双目三缓冲',
         mod: 'rtl/ddr3_hub/ddr3_frame_hub.v (u_ddr3_frame_hub)',
         clk: 'cam_* → 100M → 49.2M',
-        iface: 'IN : rx_l/r_pix_*, scan_frame_sof, pf_l/r_req, pf_l/r_row_idx[9:0]\nOUT: pf_l/r_ack, pf_l/r_pix_valid, pf_l/r_pix_rgb565[15:0], pf_l/r_pix_col/row[9:0], pf_l/r_row_done, ddr_init_done',
+        iface: 'IN : rx_l/r_pix_*, scan_frame_sof, pf_l/r_req, pf_l/r_row_idx[9:0]\nOUT: pf_l/r_ack, pf_l/r_pix_valid, pf_l/r_pix_rgb565[15:0], pf_l/r_pix_col/row[9:0], pf_l/r_row_done, disp_fresh_toggle',
         points: [
-          '内部封装全部写/读异步 FIFO（16b↔64b），对成员 B 统一暴露 clk_vout 单时钟域顺序行预取接口。',
-          '左右写入绑定同一 wr_bank，仅当 W_L 与 W_R 双双写完当前帧才原子推进 latest_bank，然后在 scan_frame_sof 处切换读端 rd_bank。',
-          '写优先于读、Burst Len=64，顺序预取下 DDR3 带宽仅占 ~7.5%，端到端延迟稳控 ~27ms。'
+          '内部封装 64-bit 桥接与读写异步 FIFO，通过 pgl50h_hmss_axi64 对接 256-bit 原生 DDR3 AXI（100 MHz）。',
+          '左右写入绑定同一 wr_bank，仅当 W_L 与 W_R 双双写完当前帧才原子推进 latest_bank，并输出 disp_fresh_toggle 供 veg_monitor 检测新帧。',
+          '双路 640×480@60fps 写 + 双路 60.096Hz 顺序行预取读，稳态有效负载 147.6 MB/s（仅占 3.2 GB/s 物理峰值的 4.6%）。'
         ],
         pitfall: '严禁左右目独立切页！否则运动物体横跨接缝时左半边是第 N 帧、右半边是第 N-1 帧，会直接撕裂成鬼影。'
       },
       ddr_phy: {
         badge: '成员 A · 外部帧存储',
         title: '盘古50 板载双片 DDR3 (32-bit)',
-        mod: 'IP Core: Pango HMSS DDR3 Controller',
-        clk: '400MHz DDR (800Mbps)',
-        iface: '物理位宽: 32-bit DQ | 安全突发可用带宽: ~2.1 GB/s | 实需: ~158.5 MB/s (7.5%)',
+        mod: 'IP Core: DDR3_50H (32-bit DQ, 800 MT/s)',
+        clk: '400MHz DDR (clk_ddr_ui=100MHz)',
+        iface: '物理位宽: 32-bit DQ | 物理峰值: 3.20 GB/s | 64b 桥峰值: 800 MB/s | 稳态有效负载: 147.6 MB/s',
         points: [
-          'stitch_params.vh 冻结了 6 个 4MB 对齐帧槽（L0..L2 + R0..R2）。',
-          '640×2B=1280B 按 2048B 行对齐，物理字节地址直接用 {bank_base, row[9:0], col[9:0], 1\'b0} 位拼接，零乘法消耗。',
-          '保留 ddr_init_done 接入系统复位门控与板载 LED 指示灯。'
+          '每行 640 像素（1,280 B）打包为 160 个 64-bit 字，按 64+64+32（即原生 256-bit 16+16+8 = 40 拍）顺序突发传输。',
+          '3 组双目帧槽共占 3.52 MiB 有效空间，行步距对齐实现位拼接零乘法寻址。',
+          '160 路 DDC + 128 路 ISERDES 复位与 8 支路 RCF 专用路由已通过 PDS 审计。'
         ],
-        pitfall: 'PDS 生成 HMSS IP 后记得把生成的管脚与时序约束并入工程，并核对上板校准状态信号。'
+        pitfall: 'Slow Removal 最窄复位撤销裕量位于 clk_50m → ddr_ioclk0 (+0.046 ns)，实板上电与反复按键复位需重点复核。'
       },
       linebuf_interp: {
         badge: '成员 B · 核心性能架构',
@@ -1224,57 +1221,57 @@
         ],
         pitfall: '不要把统计结果直接无平滑套给下一帧，灯光轻微晃动会让画面呼吸闪烁；答辩用手电照单侧可拨码对比补偿前后效果。'
       },
-      eth_udp: {
-        badge: '成员 A · 上传 + 提高 5 核心',
-        title: '旁路只读千兆网 UDP 图像上传',
-        mod: 'rtl/net/eth_udp_tx.v (u_eth_udp_tx)',
-        clk: '49.2M → RGMII 125MHz',
-        iface: 'IN : en_eth_tx, osd_vsync, osd_hsync, osd_de, osd_rgb[23:0]\nOUT: eth_rst_n, eth_txc, eth_tx_ctl, eth_txd[3:0], eth_link_up',
+      veg_mon: {
+        badge: '成员 B · 提高 5 场景化应用 (5分)',
+        title: '双目植被恢复监测与补植定位',
+        mod: 'rtl/stitch/veg_monitor.v (u_veg_monitor)',
+        clk: 'clk_vout (49.20MHz)',
+        iface: 'IN : blend_*, view_mode, geometry_changed, auto_busy, disp_fresh_toggle, base_confirm\nOUT: veg_cell_state[35:0], veg_cell_cov[125:0], veg_cell_valid[17:0], veg_phase[1:0], veg_paused, veg_red/yel/gry_cnt',
         points: [
-          '严格旁路只读抓帧（仅需 ~6 块 BRAM 做 1 行 AFIFO），FIFO 满则丢弃该帧绝不反压主屏显示。',
-          '按半行 512px = 1032B 定长载荷经 UDP 6102 发包（小于 1500B MTU 零 IP 分片），支持 20~30fps 抽帧推流。',
-          '配合 Python pc_host_terminal.py 实现车载/安防远程监控、接缝局部放大与灰阶曲线质检。'
+          '在 1024×480 全景区居中划分 3×6 网格 A1..C6（每格 128×128，内缩 8 px 为 112×112），基于超绿指数 ExG (2G-R-B ≥ 24 && G>R && G>B) 统计覆盖率。',
+          '49.2 MHz 相位累加器驱动无漂移 10 s 演示周期（稳态 601 帧 ≈ 10.00064 s），10 次采样至少 8 次有效取中位数，单口 512×8 RAM 仅占 0.5 DRM18K。',
+          '支持三阶告警（绿正常 / 黄观察 / 红优先补植 / 灰缺测）与连续 2 期恢复解除；换预设、自标定或串口改参触发 geometry_changed 后自动进入 REBASE 防误报。'
         ],
-        pitfall: '盘古50 上板时注意 RGMII PHY (如 RTL8211F) 需正确约束 125MHz 中心/边沿对齐延时及复位保持时间。'
+        pitfall: '单眼视图、自标定期间及连续 2 帧无新输入自动暂停采样，并随坐标变换锁存帧来源防止单眼切全景污染样本。'
       },
       blend_seam: {
         badge: '成员 C · 基础 13分 + 提高 3',
-        title: '2×2 降采样 DP 缝合线 & Alpha 融合',
+        title: '1D DP 最佳缝 & 流式双频段融合',
         mod: 'rtl/blend/dp_seam_finder.v + alpha_blender.v',
         clk: 'clk_vout (49.20MHz)',
         iface: 'IN : blend_mode[1:0], en_dp_seam, ov_x_start/end, eq_*, eq_l/r_rgb, eq_in_ov\nOUT: blend_*, blend_rgb[23:0], blend_l/r_rgb, blend_valid_mask, blend_on_seam',
         points: [
-          'dp_seam_finder 在 2×2 降采样网格 (128×240) 跑流式 DP：仅 1 行 18b 累计代价 + 2b 三向回溯指针，仅占约 6 块 BRAM！',
-          'VBLANK 期间花 240 拍回溯生成整帧 seam_lut[y] 并做帧间滞回平滑防抖动。',
-          'alpha_blender 支持 模式0-硬拼 / 模式1-全重叠羽化 / 模式2-DP 缝合线 ±16px 窄带羽化，无效边填 BG_FILL_RGB。'
+          'dp_seam_finder 在 2×2 降采样网格 (128×240) 上结合亮度差与梯度差做 ±16 px 滑动最大值膨胀、1D DP 回溯与帧间 ±2 px 滞回防抖（实测占 6.5 DRM18K）。',
+          'alpha_blender 支持 4 档融合：BLEND 0 硬切 / BLEND 1 宽羽化 / BLEND 2 DP 窄羽化 / BLEND 3 流式双频段融合。',
+          'BLEND 3 采用 5-tap [1,2,2,2,1]/8 水平低通分离高低频，低频沿 DP 缝 ±16 px 羽化，高频硬切并施加 [min(L,R), max(L,R)] 防振铃钳位。'
         ],
-        pitfall: '仅做多频段融合消不掉大视差重影，先用 DP 绕开运动目标差异区再用 ±16px 窄带抹平亮差，效果最稳且最省 BRAM。'
+        pitfall: '仅做羽化消不掉大视差重影，先用 DP 绕开差异区再用双频段抹平亮差并保留高频细节，现场按 KEY1 可四档实时对比。'
       },
       display_tx: {
-        badge: '成员 C · CLB7INH 1024×600 直显 + 提高 5',
-        title: '1024×600 时序、车载 OSD 与 HDMI 输出',
+        badge: '成员 C · MS7210 HDMI 60fps + 提高 5',
+        title: '1024×600 时序、植被 OSD 与 HDMI 输出',
         mod: 'rtl/display/vout_timing_gen.v + osd_overlay.v + hdmi_tx_packer.v',
-        clk: 'clk_vout (49.20MHz)',
-        iface: 'IN : view_mode, blend_*, en_osd, cam_fps_val, cam_sync_line_err, stat_luma_diff, eth_link_up\nOUT: hdmi_pclk, hdmi_vsync(高), hdmi_hsync(低), hdmi_de, hdmi_rgb[23:0], scan_*',
+        clk: 'clk_vout (49.20MHz · Fmax 59.09MHz)',
+        iface: 'IN : view_mode, blend_*, en_osd, veg_*, cam_fps_val, pair/out_fps_val, cam_sync_line_err\nOUT: hdmi_pclk, hdmi_vsync, hdmi_hsync, hdmi_de, hdmi_rgb[23:0], scan_*',
         points: [
-          '采用集创实屏验证的 CLB7INH CVT 时序 (1312×624 @ 49.20MHz = 60.096Hz)，全景区 1024×480 1:1 满宽居中 (y=48..527)。',
-          '顶栏 (y=0..47) 用轻量 8×16 ASCII 显 FPS/SYNC/DIFF/ETH；全景区按 en_osd 叠车载距离标尺与盲区警示框；底栏 (y=528..599) 显模式徽章。',
-          'hdmi_tx_packer 始终保留顶/底栏可见，切到 VIEW_LEFT/RIGHT 时无缝展示真实原生单目画面。'
+          '1024×600@60.096Hz（1312×624 @ 49.20 MHz），全景区 1024×480 居中（y=48..527），HDMI 27 pin 实测建立/保持裕量 +5.067 / +9.788 ns。',
+          '顶栏显示 OUT/PAIR/CAP 帧率、同步状态与 DEMO LIVE/BASE/Pxx/PAUSE/REBASE；全景区按 KEY6 叠加 3×6 植被网格、状态框与百分比角标；底栏显示模式与 R/Y/G 计数或 BASE? KEY6。',
+          'osd_overlay 在场消隐期预计算 18 格十进制数字，视频域建立裕量由 +2.227 ns 提升至 +3.401 ns（Fmax 59.09 MHz）。'
         ],
-        pitfall: 'CLB7INH 实屏极性要求 HS 低有效 (~osd_hsync)、VS 高有效 (osd_vsync)，极性反了会显示偏移或黑屏。'
+        pitfall: '单眼视图 VIEW 1/2 下自动隐藏植被网格，确保左右原图对比及采集卡抓图无叠加干扰。'
       },
       ctrl_i2c: {
         badge: '成员 A · 初始化核心',
-        title: '双路并行 I2C/SCCB 与 HDMI TX 配置',
-        mod: 'rtl/capture/sccb_dual_master.v',
+        title: '双路并行 SCCB 与 MS7210 I2C 配置',
+        mod: 'rtl/capture/sccb_dual_master.v + rtl/board/mes50hp_ms7210_init.v',
         clk: 'clk_ctrl (50.00MHz)',
-        iface: 'IN : clk_ctrl, rst_ctrl_n, cam_rst_n_sync\nOUT: cam_l_scl/sda, cam_r_scl/sda, cam_init_done',
+        iface: 'IN : clk_ctrl, rst_ctrl_n, cam_rst_n_sync, wb_req_toggle, wb_r/b_gain, hdmi_reinit_pulse\nOUT: cam_l/r_scl/sda, cam_init_done, hdmi_i2c_scl/sda, hdmi_configured',
         points: [
-          '同时例化两路独立 I2C 状态机并行向左右 OV5640 写 640×480@60fps RGB565 配置表。',
-          '最后一条启动出流指令（0x3008=0x02）双路同拍触发，把初始行差压在 1 行以内。',
-          '盘古50 板载 HDMI TX 芯片 (MS7210/Sil9134) 也需经 I2C 初始化后方可正常输出。'
+          '200 kHz 双路并行 SCCB 严格双目 ACK 启动，配置双 OV5640 输出 640×480@60fps RGB565 与出厂中性手动 WB（R=0x560/G=0x400/B=0x410）。',
+          '接收 color_equalizer 的单次灰世界 AWB 请求，经交错 CDC 直写 0x3406=0x01 与 0x3400..0x3405（禁用与内部 AEC 冲突的 0x3212 Group 0）。',
+          '独立初始化 MS7210（49 笔写全部 ACK 后置位 hdmi_configured），长按 KEY2 ≥ 2.5 s 释放可强制拉低 hdmi_rst_n 1 ms 热重连屏幕。'
         ],
-        pitfall: '绝对禁止复用一套 I2C 先配左再配右！几十毫秒的先后差会直接让左右 VSYNC 错开半帧。'
+        pitfall: '禁止写 0x3212 Group 0，否则会干扰 OV5640 内部 AEC 导致画面亮度跳变；双路启动指令必须同拍触发。'
       },
       sync_mon: {
         badge: '成员 A · 赛场验收集成',
@@ -1283,37 +1280,37 @@
         clk: 'clk_ctrl (50.00MHz)',
         iface: 'IN : cam_l/r_vsync, cam_l/r_href, rx_drop_err_l/r, clr_err_pulse\nOUT: cam_sync_ok, cam_sync_line_err[7:0], cam_fps_val[7:0], cam_drop_err_l/r',
         points: [
-          '对左右 VSYNC/HREF/DROP 做 2-FF 同步进入 50MHz 控制域。',
-          '记录先到 VSYNC 到后到 VSYNC 之间经过的 HREF 行数得 cam_sync_line_err。',
-          '在成对空闲期比对 frame_cnt_l == frame_cnt_r 判定 cam_sync_ok，并每秒输出真实采集帧率 cam_fps_val (=60)。'
+          '对左右 VSYNC/HREF/DROP 做 2-FF 同步进入 50MHz 控制域，按同帧 HREF 校准行周期并按最近整行计算偏差。',
+          '比对左右帧计数一致性判定 cam_sync_ok，并通过 33-bit 控制邮箱将 CAP/PAIR/OUT 帧率与行差同步送至顶栏 OSD。',
+          'KEY2 短按清错后从下一对合格帧重建同步基准。'
         ],
-        pitfall: '如果 rx_drop_err 在 48MHz PCLK 域只拉高 1 拍，50MHz 域极易漏采！源端务必展宽 4~8 拍或改握手信号。'
+        pitfall: '源端 rx_drop_err 需充分展宽以防 48MHz→50MHz 漏采；邮箱跨时钟域路径已在 mes50hp_cdc.fdc 闭环审计。'
       },
       param_loader: {
-        badge: '成员 B · 标定参数接口',
-        title: '离线标定 ROM + UART 1秒热更新',
-        mod: 'rtl/stitch/calib_param_reg.v',
-        clk: '50MHz → 49.2MHz (VSYNC锁存)',
-        iface: 'IN : clk_ctrl, clk_vout, uart_rx, scan_frame_sof\nOUT: h_l_00..22[27:0], h_r_00..22[27:0] (signed Q12.16), ov_x_start/end[10:0], param_updated_led',
+        badge: '成员 B · 提高 1 片上自标定 + 参数寄存器',
+        title: '纯 FPGA 片上自标定与 Q12.16 参数库',
+        mod: 'rtl/stitch/auto_calib_engine.v + auto_calib_geometry.v + calib_param_reg.v',
+        clk: '50MHz / 49.2MHz (VSYNC原子切页)',
+        iface: 'IN : KEY7 auto_start/cancel, preset_toggle, uart_rx(可选), scan_frame_sof\nOUT: h_l/r_00..22[27:0] (Q12.16), ov_x_start/end[10:0], geometry_changed, auto_status',
         points: [
-          '全 9 项 H⁻¹ 统一采用 signed 28-bit Q12.16，上电即输出 ROM 默认矩阵（支持无电脑断电重启演示）。',
-          '解析 115200bps 8 字节帧 [AA][55][ID][D3..D0][XOR]，写入后台影子寄存器。',
-          '收到 0xFF 提交指令后仅在 scan_frame_sof 边界一次性切换工作参数组，零撕裂热刷。'
+          '粗配准：单帧并行生成左目 4 相位 + 右目 1 相位 160×60 4-bit 对称 Census 缩略图（15 × GTP_DRM18K），交叉乘法零除法搜索 dx∈[0..384 px], dy∈[-24..+24 px]，并结合上/中/下三带独立歧义检查拒绝周期条纹与冲突场景。',
+          '精配准：在重叠区 1,536 个锚点上做 4-px 盒式平滑 2D 梯度 4 级坐标下降（4→2→1→0.25 px + tilt/shear），通过 auto_calib_geometry 安全边界核验后在 VSYNC 原子提交。',
+          '仅当生效的 18 个矩阵系数或 2 个重叠边界实际变化时发出 geometry_changed，触发 veg_monitor 进入 REBASE；取消或重复写入保留原基线。'
         ],
-        pitfall: '全局参数统一冻结为 Q12.16（1.0=65536），写 Python 标定脚本时请勿再混用 Q4.20！'
+        pitfall: '视频底板 J16 被双目子板占用，借用板卡不焊线时直接通过长按 KEY7 触发片上自标定即可脱机完成标定与 AWB。'
       },
       board_hmi: {
-        badge: '成员 C · 硬件交互控制',
-        title: '板载按键 / 拨码 / LED / 数码管控制',
+        badge: '成员 C · 视频底板硬件交互',
+        title: 'MES-HDMI-BASE V1.1 按键与诊断 LED 控制',
         mod: 'rtl/display/board_hmi_ctrl.v',
         clk: '50MHz → 49.2MHz (2-FF)',
-        iface: 'IN : key_n[3:0], sw[3:0], pll/ddr/cam_init_done, cam_sync_ok, drop_err, param_led, eth_link_up, fps, line_err\nOUT: view_mode_vout, blend_mode_vout, en_color/dp/osd/eth_vout, clr_err_pulse_ctrl, led[7:0], seg_*',
+        iface: 'IN : key_n[2:0] (KEY0..2), option_key_n[3:0] (KEY4..7), sys_rst_n (KEY3), 状态总线\nOUT: view_mode, blend_mode, en_color/dp/osd, auto_start/cancel, veg_base_armed/confirm, led[7:0]',
         points: [
-          'key_n[0..2] 经 20ms 消抖控制视图、融合模式与丢帧清零；sw[0..3] 控制亮色均衡、DP 缝合、场景 OSD 与千兆网上传。',
-          '全部输出控制量经 2-FF 同步进入 clk_vout 域，保证无亚稳态。',
-          '8 颗 LED 一一对应硬件状态，6 位数码管实时轮显 FPS 与行同步误差（如 60--00）。'
+          'KEY0 切 4 视图、KEY1 切 4 档融合、KEY2 短按清错/长按 1 s 查诊断 LED/长按 ≥2.5 s 释放重初始化 MS7210、KEY3 系统复位。',
+          'KEY4 开关色彩均衡、KEY5 开关 DP 缝、KEY6 短按开关植被叠加 / 长按 1 s 后 3 s 独立窗口短按确认建档。',
+          'KEY7 短按切平行预设并恢复出厂 WB，长按 ~0.5 s 触发片上自标定与一次灰世界 AWB，标定中再按取消。'
         ],
-        pitfall: '方案 2 已移除 USB 触摸主机，确保板载按键响应清脆无连跳，答辩现场一按即切模式。'
+        pitfall: '视频底板无实体数码管与 RGMII 网口，所有实时帧率、标定状态与植被计数均在 HDMI 顶/底 OSD 栏直观显示。'
       }
     };
 
@@ -1375,55 +1372,58 @@
     selectModule('display_tx');
 
     const CHIPS = {
-      pgl50h: { name: 'PGL50H (盘古50)', lut: 51200, bram: 134, dsp: 84, ddrSafe: 2100 },
-      pg2l100h: { name: 'PG2L100H (盘古676)', lut: 100000, bram: 270, dsp: 160, ddrSafe: 2400 }
+      pgl50h: { name: 'PGL50H (盘古50)', lut: 42800, bram: 134, dsp: 84, ddrPeak: 3200, ddrSafe: 2240 },
+      pg2l100h: { name: 'PG2L100H (盘古676)', lut: 100000, bram: 270, dsp: 160, ddrPeak: 3200, ddrSafe: 2400 }
     };
 
     const RES_PROFILES = {
       plan2: {
-        label: '★ 方案2定稿：双路 640×480@60 → CLB7INH 1024×600@60.1Hz',
-        w: 640, h: 480, fps: 60, outFps: 60.096, winRows: 32, pclk: '49.20 MHz (60.096 Hz)',
-        lineBufBram: 40, fifoBram: 16, dpBram: 6,
-        baseLut: 14500, baseDsp: 18,
+        label: '★ 7D71F186 签收：双路 640×480@60 → MS7210 1024×600@60.1Hz',
+        w: 640, h: 480, fps: 60, outFps: 60.096, winRows: 32, pclk: '49.20 MHz (实测 Fmax 59.09 MHz)',
+        lineBufBram: 40, fifoBram: 18.5, dpBram: 6.5, vegBram: 15.5,
+        baseLut: 14147, baseDsp: 34,
         highFreqWarn: false
       },
       vga30: {
         label: '基线保底：双路 640×480@30 → 1024×480',
         w: 640, h: 480, fps: 30, outFps: 60.096, winRows: 32, pclk: '49.20 MHz (60.096 Hz)',
-        lineBufBram: 40, fifoBram: 14, dpBram: 6,
-        baseLut: 13800, baseDsp: 18,
+        lineBufBram: 40, fifoBram: 16.5, dpBram: 6.5, vegBram: 15.5,
+        baseLut: 13800, baseDsp: 34,
         highFreqWarn: false
       },
       hd30_opt: {
-        label: '紧凑720p(备用)：双路 1280×720@30 (20行窗+2×DP)',
+        label: '紧凑720p(理论估算)：双路 1280×720@30 (20行窗+2×DP)',
         w: 1280, h: 720, fps: 30, outFps: 60, winRows: 20, pclk: '74.25 MHz (720p60窗口)',
-        lineBufBram: 52, fifoBram: 18, dpBram: 8,
-        baseLut: 16500, baseDsp: 22,
+        lineBufBram: 52, fifoBram: 18, dpBram: 8, vegBram: 15.5,
+        baseLut: 16500, baseDsp: 38,
         highFreqWarn: false
       },
       hd60: {
-        label: '极限挑战：双路 1280×720@60 → 1920×720@60',
+        label: '极限挑战(理论估算)：双路 1280×720@60 → 1920×720@60',
         w: 1280, h: 720, fps: 60, outFps: 60, winRows: 32, pclk: '148.5 MHz (1080p60时序)',
-        lineBufBram: 74, fifoBram: 18, dpBram: 22,
-        baseLut: 19200, baseDsp: 24,
+        lineBufBram: 74, fifoBram: 18, dpBram: 22, vegBram: 15.5,
+        baseLut: 19200, baseDsp: 42,
         highFreqWarn: true
       }
     };
 
     function updateBudget() {
-      const chip = CHIPS[document.getElementById('cfg-chip').value];
+      const chipKey = document.getElementById('cfg-chip').value;
+      const chip = CHIPS[chipKey];
       const resKey = document.getElementById('cfg-res').value;
       const prof = RES_PROFILES[resKey];
       const useLineBuf = document.getElementById('cfg-linebuf').checked;
       const useDp = document.getElementById('cfg-dp').checked;
-      const useEth = document.getElementById('cfg-eth').checked;
+      const useVeg = document.getElementById('cfg-veg').checked;
+      const isSignedOff = chipKey === 'pgl50h' && resKey === 'plan2' && useLineBuf && useDp && useVeg;
 
       const wrBw = (2 * prof.w * prof.h * prof.fps * 2) / 1e6;
       const rdNominal = (2 * prof.w * prof.h * prof.outFps * 2) / 1e6;
-      const rdBw = useLineBuf ? rdNominal * 1.15 : rdNominal * 4.0;
+      const rdBw = useLineBuf ? rdNominal : rdNominal * 4.0;
       const effAvailable = useLineBuf ? chip.ddrSafe : 380;
       const totalBw = wrBw + rdBw;
       const bwPct = (totalBw / effAvailable) * 100;
+      const peakPct = (totalBw / chip.ddrPeak) * 100;
 
       const frameMs = 1000 / prof.fps;
       const latCap = frameMs;
@@ -1433,17 +1433,21 @@
       const latAvg = latCap + latSync + latBuf + latPipe;
       const latMax = frameMs * 2 + latBuf + latPipe;
 
-      const lutUsed = prof.baseLut + (useLineBuf ? 3200 : 1200) + (useDp ? 4000 : 0) + (useEth ? 3000 : 0);
-      const bramUsed = prof.fifoBram + (useLineBuf ? prof.lineBufBram : 6) + (useDp ? prof.dpBram : 0) + (useEth ? 6 : 0) + 2;
-      const dspUsed = prof.baseDsp + (useDp ? 12 : 0);
+      const lutUsed = isSignedOff ? 25347 : (prof.baseLut + (useLineBuf ? 3200 : 1200) + (useDp ? 3800 : 0) + (useVeg ? 4200 : 0));
+      const bramUsed = isSignedOff ? 80.5 : (prof.fifoBram + (useLineBuf ? prof.lineBufBram : 6) + (useDp ? prof.dpBram : 0) + (useVeg ? prof.vegBram : 0));
+      const dspUsed = isSignedOff ? 66 : (prof.baseDsp + (useDp ? 12 : 0) + (useVeg ? 20 : 0));
 
       const lutPct = (lutUsed / chip.lut) * 100;
       const bramPct = (bramUsed / chip.bram) * 100;
       const dspPct = (dspUsed / chip.dsp) * 100;
 
+      document.getElementById('res-panel-title').textContent = isSignedOff
+        ? 'FPGA 片上资源（7D71F186 PDS 2022.2-SP6.7.1 实测值 · FF 19,348 / PLL 4 / IO 149）'
+        : 'FPGA 片上资源估算（非签收档位，按 7D71F186 基准折算）';
+
       document.getElementById('kpi-bw').textContent = `${totalBw.toFixed(1)} MB/s`;
       document.getElementById('kpi-bw-sub').innerHTML = useLineBuf
-        ? `<span style="color:var(--success)">突发可用上限 ~${effAvailable} MB/s (仅占 ${bwPct.toFixed(1)}%)</span>`
+        ? `<span style="color:var(--success)">占 3.2GB/s 物理峰值 ${peakPct.toFixed(1)}% · 占有效突发上限 ${bwPct.toFixed(1)}%</span>`
         : `<span style="color:var(--error)">无行缓存随机读，DDR3 有效上限跌至 ~${effAvailable} MB/s (严重超载 ${bwPct.toFixed(0)}%!)</span>`;
 
       document.getElementById('kpi-lat').textContent = `~${latAvg.toFixed(1)} ms`;
@@ -1452,23 +1456,25 @@
         : `<span style="color:var(--warning)">最坏 ~${latMax.toFixed(1)} ms · 接近阈值</span>`;
 
       document.getElementById('kpi-clk').textContent = prof.pclk;
-      document.getElementById('kpi-clk-sub').innerHTML = prof.highFreqWarn && chip === CHIPS.pgl50h
-        ? `<span style="color:var(--warning)">148.5MHz 在 PGL50H 上需充分流水打拍收敛时序</span>`
-        : `<span style="color:var(--success)">49.20/74.25MHz 在 PDS 下时序收敛非常轻松</span>`;
+      document.getElementById('kpi-clk-sub').innerHTML = isSignedOff
+        ? `<span style="color:var(--success)">8 角 STA 零违例 · Slow_Setup +0.480ns · clk_vout +3.401ns</span>`
+        : (prof.highFreqWarn && chipKey === 'pgl50h'
+          ? `<span style="color:var(--warning)">148.5MHz 在 PGL50H 上需充分流水打拍收敛时序</span>`
+          : `<span style="color:var(--success)">49.20/74.25MHz 在 PDS 下时序余量充裕</span>`);
 
       let statusTxt = '推荐可行', statusColor = 'var(--success)', statusSub = '带宽、延迟与芯片资源均衡，可直接立项实施';
       if (!useLineBuf) {
         statusTxt = 'DDR3 带宽崩塌'; statusColor = 'var(--error)';
         statusSub = '反向映射直接随机读 DDR3 会导致严重掉帧花屏，必须启用 BRAM 滑动行缓存！';
-      } else if (bramPct > 80) {
+      } else if (bramPct > 85) {
         statusTxt = 'BRAM 偏紧 (需裁剪)'; statusColor = 'var(--warning)';
-        statusSub = `BRAM 达 ${bramPct.toFixed(0)}%，建议改用“方案2定稿 (VGA@60.1Hz)”或“紧凑720p”。`;
-      } else if (prof.highFreqWarn && chip === CHIPS.pgl50h) {
+        statusSub = `BRAM 达 ${bramPct.toFixed(0)}%，建议保持 7D71F186 签收档位 (640×480@60→1024×600@60.1Hz)。`;
+      } else if (prof.highFreqWarn && chipKey === 'pgl50h') {
         statusTxt = '高难挑战'; statusColor = 'var(--warning)';
         statusSub = 'PGL50H 跑 720p60 需严格控制组合逻辑级数（每级 <= 3 层 LUT）。';
-      } else if (resKey === 'plan2' && chip === CHIPS.pgl50h) {
-        statusTxt = '★ 方案2 黄金配置'; statusColor = 'var(--success)';
-        statusSub = 'LUT ~48%、BRAM ~52%、DSP ~36%、49.20MHz 极稳收敛，7寸屏 1:1 直显 + UDP 上传满配！';
+      } else if (isSignedOff) {
+        statusTxt = '★ 7D71F186 已签收'; statusColor = 'var(--success)';
+        statusSub = 'PDS 2022.2-SP6.7.1 八角 STA 全过 + 188/188 高速 I/O + 12/12 ModelSim 回归通过（待实板终验）';
       }
       const stEl = document.getElementById('kpi-status');
       stEl.textContent = statusTxt;
@@ -1481,7 +1487,7 @@
         { name: 'APM / DSP 乘法器', used: dspUsed, max: chip.dsp, pct: dspPct, unit: ' 个' }
       ];
       document.getElementById('res-bars').innerHTML = bars.map(b => {
-        const col = b.pct > 80 ? 'var(--error)' : (b.pct > 68 ? 'var(--warning)' : 'var(--chart-1)');
+        const col = b.pct > 85 ? 'var(--error)' : (b.pct > 72 ? 'var(--warning)' : 'var(--chart-1)');
         const w = Math.min(100, b.pct).toFixed(1);
         return `
           <div class="bar-block">
@@ -1496,20 +1502,20 @@
       }).join('');
 
       let advice = '';
-      if (chip === CHIPS.pgl50h && resKey === 'plan2') {
-        advice = '<strong>★ 盘古50 方案 2 黄金平衡点（已定稿）：</strong>砍掉不稳定的纯 FPGA USB 触摸主机后，整机 LUT 从 65% 降回 <strong>~48%</strong>、BRAM 稳控 <strong>~52%</strong>（含 6 块 UDP 行缓存与 6 块 2×2 DP 回溯表），留出 60+ 块 BRAM 供在线抓波，49.20MHz 下 PDS 一次过约束、时序零压力。';
-      } else if (chip === CHIPS.pgl50h && resKey === 'hd30_opt') {
-        advice = '<strong>盘古50 紧凑 720p 备用路线：</strong>将装调倾角压在 ±1.5° 内（20 行滑动窗省 22 块 BRAM）+ DP 2×2 降采样，总 BRAM 控在 ~65%，可输出 1920×720。';
-      } else if (chip === CHIPS.pg2l100h) {
+      if (isSignedOff) {
+        advice = '<strong>★ 7D71F186 PDS 实测签收（gplace_seed=3）：</strong>LUT <strong>25,347 / 42,800 (59.2%)</strong>、FF <strong>19,348</strong>、DRM <strong>80.5 / 134 (60.1%)</strong>（含双目行缓存 40 + 4 相位缩略图 15 + DP 6.5 + 植被样本 RAM 0.5）、APM <strong>66 / 84 (78.6%)</strong>、PLL <strong>4 / 5</strong>、I/O <strong>149</strong>。八角 STA 与 188 项高速 I/O 零违例。';
+      } else if (chipKey === 'pgl50h' && resKey === 'hd30_opt') {
+        advice = '<strong>盘古50 紧凑 720p 理论估算：</strong>将装调倾角压在 ±1.5° 内（20 行滑动窗）+ DP 2×2 降采样，需额外重做约束与时序收敛。';
+      } else if (chipKey === 'pg2l100h') {
         advice = '<strong>盘古676 (PG2L100H) 裕量极大：</strong>所有资源低于 45%，适合 1080p 或更多路拓展。';
       } else {
-        advice = '<strong>当前配置资源健康：</strong>所有资源均低于 PDS 75% 推荐红线，非常适合三人并行开发与调试收敛。';
+        advice = '<strong>当前非签收自定义估算：</strong>勾选全部功能并选回 7D71F186 档位可查看官方 PDS 实测资源。';
       }
       document.getElementById('res-advice').innerHTML = advice;
 
       const bwItems = [
-        { name: '双路 OV5640 实时写 DDR3 (W_L + W_R)', val: wrBw, pct: Math.min(100, (wrBw / effAvailable) * 100), color: 'var(--chart-1)' },
-        { name: useLineBuf ? '双路顺序突发预取读 DDR3 (R_L + R_R, ×1.15)' : '双路 2×2 随机单点读 DDR3 (无行缓存惩罚)', val: rdBw, pct: Math.min(100, (rdBw / effAvailable) * 100), color: useLineBuf ? 'var(--warning)' : 'var(--error)' }
+        { name: '双路 OV5640 实时写 DDR3 (W_L + W_R, RGB565)', val: wrBw, pct: Math.min(100, (wrBw / effAvailable) * 100), color: 'var(--chart-1)' },
+        { name: useLineBuf ? '双路顺序突发预取读 DDR3 (R_L + R_R, 每源行至多读 1 次)' : '双路 2×2 随机单点读 DDR3 (无行缓存惩罚)', val: rdBw, pct: Math.min(100, (rdBw / effAvailable) * 100), color: useLineBuf ? 'var(--warning)' : 'var(--error)' }
       ];
       document.getElementById('bw-breakdown').innerHTML = bwItems.map(item => `
         <div class="bar-block">
@@ -1527,7 +1533,7 @@
         { name: '① 摄像头曝光与整帧写入三缓冲', ms: latCap },
         { name: '② 异步帧切换平均等待', ms: latSync },
         { name: `③ ${prof.winRows} 行滑动窗预填充延迟`, ms: latBuf },
-        { name: '④ 映射+插值+亮补+融合+OSD 流水线 (~40clk)', ms: latPipe }
+        { name: '④ 映射+插值+亮补+融合+OSD 流水线 (24 clk)', ms: latPipe }
       ];
       document.getElementById('lat-breakdown').innerHTML = latItems.map(item => `
         <div class="lat-row">
@@ -1537,7 +1543,7 @@
       `).join('');
     }
 
-    ['cfg-chip', 'cfg-res', 'cfg-linebuf', 'cfg-dp', 'cfg-eth'].forEach(id => {
+    ['cfg-chip', 'cfg-res', 'cfg-linebuf', 'cfg-dp', 'cfg-veg'].forEach(id => {
       document.getElementById(id).addEventListener('change', updateBudget);
     });
     updateBudget();

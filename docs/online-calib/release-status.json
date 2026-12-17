@@ -1,5 +1,10 @@
 {
-  "status": "BLOCKED_BEFORE_NATIVE_SIGNOFF",
+  "status": "SUPERSEDED_BY_7D71F186",
+  "superseded_by": "docs/veg-monitor/regression.json",
+  "current_bitstream_descriptor": "pds_prj/reports/board/ddr_routed/production/bitstream.json",
+  "current_sbit_sha256": "7D71F18679EA4C97DAD6DDFA79A3059EE2F8E107A7049F1EF00A6E055D57F739",
+  "note": "Historical 2026-12-10 pre-signoff snapshot preserved for traceability. Native PDS 2022.2-SP6.7.1 8-corner STA and 12/12 ModelSim signoff subsequently passed on 2026-12-11 (88c1374d) and 2026-12-14 (7D71F186); 7D71F186 physical board verification is pending.",
+  "historical_status": "BLOCKED_BEFORE_NATIVE_SIGNOFF",
   "target": "MES50HP V1.0 + MES-HDMI-BASE V1.1",
   "baseline": "ee13ec9e70fc5506fdf65563675f34d79bfe4cf0",
   "implementation_tree": "a097c96055a14e185173fce4d8c62541b5058eaa",

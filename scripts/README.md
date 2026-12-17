@@ -1,49 +1,58 @@
-# 离线标定、定点仿真、刷参与千兆网监控脚本目录（成员 B 主导 / 对接全系统）
+# 上位机采集、离线标定、定点模型与烧录脚本说明
 
-四个工具共用工程的定点格式、UART 寄存器地址和 UDP 半行协议。[冻结接口契约](../docs/接口契约与命名字典.md)
+本目录工具共用工程冻结的定点格式（`Q12.16 / Q12.4 / Q3.9 / Q0.8`）、`1024×600` 光栅布局与验收指标口径，详见[接口契约与命名字典](../docs/接口契约与命名字典.md)与[验证报告](../docs/验证报告.md)。
 
-1. **`calib_stereo_h.py`**（成员 B）
-   - 读取双目同步拍摄的棋盘格或自然纹理场景图像，默认 `--method auto`（优先亚像素棋盘格角点并自动适配官方 `Q12-50-3` 的 `11×8` 内角点及 `9×6`、`8×6`、`7×5` 常见规格，无棋盘格时自动回退至 4 层金字塔 ORB + Lowe 比率测试 + RANSAC 1.5 px，也可显式指定 `--method` 与 `--grid COLS ROWS`），计算左/右图到统一全景投影面（`1024×480`）的逆矩阵 $H_L^{-1}, H_R^{-1}$ 与重叠区边界 `[ov_x_start, ov_x_end]`。
-   - 按 `signed 28-bit Q12.16`（乘以 `65536` 四舍五入取整）导出 Verilog 默认参数片段与 JSON 标定文件。重叠超过 256 像素时默认保留全宽羽化，`--clamp-dp-window` 将 DP 窗口居中裁为 256 像素，JSON 的 `footprint_overlap` 保留测量边界。
-2. **`fixed_golden_model.py`**（成员 B）
-   - 严格复现 `warp_coord_gen`（Q12.4）+ `bilinear_interp`（4-bit 小数）+ `color_equalizer`（Q3.9）+ `alpha_blender`（Q0.8）的位精确定点运算。
-   - 输出浮点 vs 定点最大像素误差、行对齐误差（目标 `<= 2px`）与接缝灰阶跳变统计（目标 `<= 5 灰阶`），直接供设计文档与 ModelSim Testbench 逐像素比对。
-3. **`uart_push_params.py`**（成员 B）
-   - 按 `接口契约与命名字典.md` 第 4 节的 8 字节协议（`[0xAA][0x55][REG_ID][DATA_3..0][XOR_CRC]`，115200bps）向盘古50 `calib_param_reg` 一键热更新 18 个系数与重叠边界，并写 `0xFF` 触发场消隐原子切换（赛场 1 秒免重编译改参）。
-4. **`pc_host_terminal.py`**（配合提高 5 与现场验收）
-   - 监听千兆网 `UDP 6102` 端口，重组 `eth_udp_tx.v` 发来的半行分片图像（每包 512px = `1032B` 载荷），支持原图直览与 **`--cockpit` / `H` 键车载座舱 HUD 模式**（顶栏实时 FPS/丢包/左右盲区状态胶囊、侧边红色入侵告警条、底部快捷键栏与可选 `--beep` 提示音）。
-   - 内置**现场 10 秒一键标定闭环**：切至 `VIEW 1` 按 `1` 锁左目、切至 `VIEW 2` 按 `2` 锁右目，按 `C` 自动运行 `auto`（棋盘格优先、自然场景自动回退 ORB）标定并做 32 行滑窗安全门禁检查，合格即自动调用 `uart_push_params.py` 经串口下发至 FPGA（超过 32 行时仅保存 JSON 供排查、自动拦截串口下发）。
-   - 内置**答辩质检与延时留证工具**：`Z` 切换接缝放大与 RGB 灰阶曲线（含 `PASS <=5 / WARN >5` 判定，`,` / `.` 或 `[` / `]` 实时平移接缝检视列）；`T` 弹出高对比度毫秒级 **`Latency Stopwatch`** 窗口（带 8 格相位条，便于手机同框拍摄实证端到端 `<100 ms` 延迟）。
-5. **`pc_host_gui.py` / `run_host_studio.bat` / `run_demo_mode.bat`**（原生桌面图形界面，支持双击零黑框启动与桌面快捷方式）
-   - 纯标准库 `tkinter/ttk` + `Pillow`/`OpenCV`/`pyserial` 原生桌面客户端（零浏览器进程、不新增 `pip` 依赖），同时支持 **`MES-HDMI-BASE V1.1` 视频底板的 USB HDMI 采集卡输入**（默认自动将 `1024×600` 或 `1920×1080`/`1280×720` 采集帧裁切为 `y=48..527` 的 `1024×480` 有效全景区，也支持全帧缩放）和**旧底板 RGMII `UDP 6102` 半行流**；集成实时 `1024×480` 全景视口、可拖拽接缝质检图谱、1/2/C 现场一键标定（默认自动适配官方 `Q12-50-3` 的 `11×8` 内角点）与 `strip_cache_4b` 缓存安全门禁、串口扫描/热更新（视频底板接 `J16.15=Y12 RX` / `J16.16=W12 TX` 3.3V USB-TTL）、盲区入侵告警指示、事件日志与毫秒级延时秒表。
-   - 正常接板使用双击 [run_host_studio.bat](run_host_studio.bat)（首次缺少虚拟环境时自动调用 [setup_host_env.ps1](setup_host_env.ps1) 初始化）；无板卡离线演示双击 [run_demo_mode.bat](run_demo_mode.bat) 启动内置真实 `UDP 6102` 模拟流；双击 [install_shortcuts.bat](install_shortcuts.bat) 可在桌面生成正常/模拟两个带专属图标的快捷方式（卸载快捷方式执行 `install_shortcuts.ps1 -Uninstall`）；自检可用 `python -B scripts/pc_host_gui.py --self-test`。
+> **当前硬件基线（`MES-HDMI-BASE V1.1` · `7D71F186`）**：视频底板无 RGMII 网口，且 `J16` 由双目摄像头子板占用（不可焊线/飞线）。实板调试与取证优先使用 **HDMI OUT + USB HDMI 采集卡**、**片上 `KEY7` 自标定**与 **JTAG SRAM 烧录**；文末的 UDP 6102 与 UART `AA55` 协议工具保留用于离线回归与旧通用底板兼容。
 
-在 MES50HP 网口 1 已连续上传后，可运行 `python scripts/pc_host_terminal.py --stats-only --seconds 600` 记录十分钟的接收统计。终端每秒输出一次，结束时结算最后的乱序窗口。默认相邻发送帧号相差 2，每帧应收 960 个半行包。如果发送器配置为每帧上传，使用 `--frame-step 1`。按 KEY4 复位或人为停发后重新开始测量。预览窗口可按 R 开始新的计数区间。
+## 一、核心工具清单（视频底板主用）
 
-`missing_frames` 统计连续开流期间、两个已观察帧号之间整帧缺失的次数，`partial_frames` 统计收过部分半行的残帧。`missing_halves` 包含两类缺失，`edge_missing_halves` 单列起止时可能被截断的残帧缺片。验收时同时记录 `complete_frames`、`interior_missing_halves`、`duplicates` 和 `late_halves`。乱序窗口保留最近两个帧号单位，逾期到达的包单列。收端只能观察交付给应用的报文，定位网线、网卡、系统缓冲或 FPGA 端的丢失还需发送端或抓包证据。
+1. **`verify_and_rebuild_video_base.ps1` / `flash_board.ps1`（官方冷重建、签收与 JTAG 烧录）**
+   - `verify_and_rebuild_video_base.ps1`：执行 ModelSim 全量回归、25 项 Python 核验、PDS 2022.2-SP6.7.1 冷重建与 Post-PnR 审计，并生成本机 `flash_confirmation.json` 回执。
+   - `flash_board.ps1`：校验位流指纹后通过 `cdt_cfg_shell.exe` + 常驻 `cdt_js.exe` 烧录 SRAM（默认 `-Mode sram`，先 `-DryRun` 核对再加 `-Yes` 执行；日常快速迭代可配合根目录 `dev_fast_flow.ps1`）。
+2. **`hdmi_capture.py` / `acceptance_report.py`（USB HDMI 采集卡几何解码与验收评分）**
+   - `hdmi_capture.py`：自动协商 UVC `YUY2/MJPG`，通过 FPGA 上下 OSD 栏自动锁定 `1024×600` 完整光栅并裁切为 `y=48..527` 的 `1024×480` 有效全景区（支持 `--capture-viewport auto|full|active|x,y,w,h`）。
+   - `acceptance_report.py`：从采集卡实时帧或无损 PNG 计算接缝亮度跳变（`max_gray_step` / `flat_max_gray_step`）、对齐指标与结构化 JSON/Markdown 验收摘要。
+3. **`pc_host_gui.py` / `pc_host_terminal.py` / `run_host_studio.bat`（桌面端与命令行采集预览）**
+   - `pc_host_gui.py`：纯标准库 `tkinter/ttk` + `Pillow`/`OpenCV` 原生桌面客户端，支持 **USB HDMI 采集卡输入**（视频底板主模式）与旧底板 `UDP 6102` 模拟/接收模式；提供实时 `1024×480` 视口、接缝局部放大与 RGB 灰阶曲线、`1/2/C` 离线标定计算与 `strip_cache_4b` 32 行滑窗安全门禁检查、验收报告一键导出及毫秒级延时秒表（`Latency Stopwatch`）。
+   - `pc_host_terminal.py`：命令行采集与验收工具，支持 `--capture-index 0 --export-acceptance <prefix>` 直接从 USB 采集卡抓图出表，或用 `--frame <png> --capture-viewport active` 对历史抓图复算；交互预览下按 `Z` 切接缝放大与灰阶曲线、按 `T` 弹出毫秒级光学延时秒表（便于同框实拍 `< 100 ms` 端到端延迟）、按 `S` 保存居中 `640×480` 无损原图。
+   - 双击 [run_host_studio.bat](run_host_studio.bat) 启动桌面端（缺环境时自动调用 [setup_host_env.ps1](setup_host_env.ps1)）；无板卡离线演示双击 [run_demo_mode.bat](run_demo_mode.bat)；桌面快捷方式管理见 [install_shortcuts.bat](install_shortcuts.bat) / [install_shortcuts.ps1](install_shortcuts.ps1)；自检运行 `python -B scripts/pc_host_gui.py --self-test`。
+4. **`calib_stereo_h.py` / `fixed_golden_model.py`（离线双目标定与位精确定点黄金模型）**
+   - `calib_stereo_h.py`：读取同步拍摄的左右原图，默认 `--method auto`（优先亚像素棋盘格角点，自动适配 `11×8`、`9×6`、`8×6`、`7×5` 规格，无棋盘格时回退至 4 层金字塔 ORB + Lowe + RANSAC 1.5 px），输出 `signed 28-bit Q12.16` 逆单应矩阵 $H_L^{-1}, H_R^{-1}$、重叠区 `[ov_x_start, ov_x_end]` 与 Verilog 参数片段。
+   - `fixed_golden_model.py`：严格复现 `warp_coord_gen`（Q12.4）+ `bilinear_interp`（4-bit 小数）+ `color_equalizer`（Q3.9）+ `alpha_blender`（Q0.8）位精确定点流水线，输出浮点 vs 定点最大误差、行对齐误差（目标 `≤ 2 px`）与接缝灰阶跳变统计（目标 `≤ 5` 灰阶）。
 
-## Windows 上位机
+## 二、兼容保留工具（旧通用底板 / 离线回归）
 
-在工程根目录打开 PowerShell。本机的 Python 3.14 x64 环境和离线 wheel 位于 `%LOCALAPPDATA%\MES50HP-Stitch`。预览用 Win32 HighGUI，串口用 115200 8N1。在同架构新电脑安装时，复制 `wheelhouse` 到对应目录，用已安装的 Python 3.14 x64 创建环境后从本地 wheel 安装。[锁定版本](requirements.txt)
+- **`uart_push_params.py`**：按 [接口契约与命名字典](../docs/接口契约与命名字典.md) 第 4 节的 8 字节 `AA55` 协议（`115200 8N1`）编码并通过 32 行滑窗/质量/视野安全门禁校验后下发矩阵参数至 `calib_param_reg`。仅用于带串口分线转接的实验台或 `--out` / `--self-test` 离线回归（借用且不可焊线的 `MES-HDMI-BASE V1.1` 不使用飞线串口）。
+- **`pc_host_terminal.py` 的 UDP 6102 统计与 `--cockpit` 演示模式**：用于旧通用底板 RGMII 千兆网半行分片流（每包 512 px = 1032 B）接收与 `sim/check_host_loopback.py` 回归测试。常用统计命令：`python scripts/pc_host_terminal.py --stats-only --seconds 600`（默认相邻帧号步进 2，每帧 960 包；`--frame-step 1` 适配逐帧上传）。统计输出区分 `complete_frames`、`missing_frames`、`partial_frames`、`interior_missing_halves`、`edge_missing_halves`、`duplicates` 与 `late_halves`。
+
+## 三、Windows 上位机环境与常用命令
+
+在工程根目录打开 PowerShell。本机的 Python 3.14 x64 虚拟环境与离线 wheel 位于 `%LOCALAPPDATA%\MES50HP-Stitch`（依赖锁版本见 [requirements.txt](requirements.txt)）：
 
 ```powershell
 $appDir = Join-Path $env:LOCALAPPDATA 'MES50HP-Stitch'
 $stitchPython = Join-Path $appDir 'venv/Scripts/python.exe'
-# 新电脑首次安装
+# 新电脑首次离线安装
 py -3.14 -m venv (Join-Path $appDir 'venv')
 & $stitchPython -m pip install --no-index --find-links (Join-Path $appDir 'wheelhouse') -r scripts/requirements.txt
 & $stitchPython -m pip check
 ```
 
-采集左右同一时刻的 VGA 棋盘格照片。以下示例生成 JSON、Verilog 参数、离线全景和 UART 二进制，并使用网口 1 的 UDP 6102 预览。把 `COM7` 替换为板卡实际串口。预览中按 `U` 下发，板上于下一次可用的 SOF 切换参数。
+视频底板常用采集、离线标定与定点核验命令：
 
 ```powershell
-& $stitchPython scripts/calib_stereo_h.py left.png right.png --out calibration.json
-& $stitchPython scripts/fixed_golden_model.py --params calibration.json --left left.png --right right.png --out panorama.png
-& $stitchPython scripts/uart_push_params.py calibration.json --out calibration.bin
-& $stitchPython scripts/pc_host_terminal.py --params calibration.json --port COM7 --cockpit --clamp-dp-window
+# 1. USB HDMI 采集卡实时预览（桌面端）
+& $stitchPython -B scripts/pc_host_gui.py --source capture --capture-index 0 --capture-fourcc YUY2 --capture-min-fps 25 --auto-capture
+
+# 2. USB HDMI 采集卡抓取全景并导出 JSON / Markdown 验收摘要
+& $stitchPython -B scripts/pc_host_terminal.py --capture-index 0 --params calibration.json --report-view panorama --export-acceptance results/trial01
+
+# 3. 离线双目标定与定点黄金模型对比
+& $stitchPython -B scripts/calib_stereo_h.py left.png right.png --out calibration.json
+& $stitchPython -B scripts/fixed_golden_model.py --params calibration.json --left left.png --right right.png --out panorama.png
 ```
 
-采图时保持目标静止，在板上依次选择 `VIEW 1`、`VIEW 2`。预览收到对应完整帧后可按 `S/s` 保存居中 640×480 无损 PNG（列范围 192–831），或直接按 `1` 锁左目、`2` 锁右目、`C` 一键自动标定（棋盘格优先、无棋盘格自动回退 ORB）并在通过 32 行滑窗检查后立即经 `--port` 串口热更新。`--capture-dir` 指定保存目录，`H/h` 切换座舱 HUD，`Z/z` 切换接缝窗口（`,` / `.` 或 `[` / `]` 每次平移 8 列），`T/t` 切换毫秒级光学延时秒表。KEY7 导引线及上位机 HUD/运动框均不会写入单眼原图与 `1/2/S` 采样图。标定导出的 `max_row_v_span` 是同一扫描线上有效源行号的最大差，`required_source_rows` 计入双线性相邻行。超过 32 行时终端会指出具体眼别与峰值行，并在 `C` 键闭环中自动拦截串口下发。
-
-接缝面板和定点工具都用 `Y8=(R+2G+B)>>2`。`max_gray_step` 包含场景纹理的相邻列对比。`flat_max_gray_step` 只统计两眼均有效、且各眼在这两列之间亮度相同的行，`flat_overlap_rows` 给出样本数。该数为 0 时输出 `null`。可用 `python -B sim/check_host_loopback.py` 复测收包计数，用 `& $stitchPython -B sim/check_host_preview.py` 复测真实预览窗与接缝窗。[上位机实跑记录](../pds_prj/reports/project_validation/host.txt)
+说明：
+- 板上按键行为以 [README](../README.md) 为准：`KEY6` 控制全景 `3×6` 植被恢复监测网格与基线建档（单眼原图 `VIEW 1/2` 下不叠加），`KEY7` 短按切换平行双目预设、长按 `~0.5 s` 触发片上自标定与一次灰世界 AWB。
+- 接缝面板和定点工具均使用 `Y8 = (R + 2G + B) >> 2`：`max_gray_step` 包含场景纹理对比，`flat_max_gray_step` 仅统计两眼均有效且单眼内相邻两列亮度一致的平坦行（样本数 `flat_overlap_rows = 0` 时输出 `null`）。
+- 自动化复测：`python -B sim/check_host_loopback.py` 与 `& $stitchPython -B sim/check_host_preview.py`（历史记录见 [host.txt](../pds_prj/reports/project_validation/host.txt)）。
