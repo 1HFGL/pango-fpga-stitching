@@ -5,7 +5,8 @@
 module veg_monitor #(
     parameter [10:0]  PANO_W  = `DEF_PANO_W,
     parameter [9:0]   PANO_H  = `DEF_PANO_H,
-    parameter integer SEC_CYC = 49_200_000
+    parameter integer SEC_CYC = 49_200_000,
+    parameter         FIELD_MODE = 1'b1  // 0 restores the 7D71F186 rules
 ) (
     input  wire        clk_vout,
     input  wire        rst_vout_n,
@@ -110,7 +111,23 @@ module veg_monitor #(
                     (ly >= INSET_Y) && (ly < CELL_H - INSET_Y);
     wire pix_v = blend_de && blend_in_pano && blend_valid_mask && in_inner &&
                  (luma_y >= 8'd28) && (luma_y <= 8'd235);
-    wire pix_k = pix_v && (g2 >= rb24) && (pix_g > pix_r) && (pix_g > pix_b);
+    // In shade keep a green margin above RGB565 rounding noise. Require
+    // ExG >= max(12, floor(Y/4)). The original branch still covers bright pixels.
+    wire [9:0] shade_min = (luma_y < 8'd48) ? 10'd12 : {4'd0, luma_y[7:2]};
+    wire shade_green = luma_y < 8'd96 &&
+                       {1'b0,pix_g} >= {1'b0,pix_b} + 9'd5 &&
+                       g2 >= {2'b00,pix_r} + {2'b00,pix_b} + shade_min;
+    wire pix_k = pix_v && (pix_g > pix_r) && (pix_g > pix_b) &&
+                 ((g2 >= rb24) || (FIELD_MODE && shade_green));
+
+    // Dark objects intruding from the lower edge can obscure the last row.
+    // Only optically black pixels with valid geometry in the lower half of
+    // row C contribute to this allowance. Never include them in K or V.
+    localparam integer MIN_VISIBLE = (INNER_AREA * 3 + 4) / 5;
+    wire edge_black = FIELD_MODE && blend_de && blend_in_pano && blend_valid_mask &&
+                      in_inner && cell_row == 2'd2 && ly >= CELL_H/2 && luma_y < 8'd20;
+    reg s1_edge_black;
+    reg [13:0] edge_count [0:5];
 
     reg       s1_v, s1_k, vs_s1, vs_s2;
     reg [4:0] s1_idx;
@@ -264,6 +281,15 @@ module veg_monitor #(
     wire        fresh_edge   = (fresh_sync != fresh_prev);
     wire [14:0] cur_v        = idx_acc_v;
     wire [14:0] cur_k        = idx_acc_k;
+    reg [13:0] idx_edge;
+    always @* begin
+        case (idx)
+            5'd12, 5'd13, 5'd14, 5'd15, 5'd16, 5'd17: idx_edge = edge_count[idx-5'd12];
+            default: idx_edge = 14'd0;
+        endcase
+    end
+    wire partial_ok = FIELD_MODE && cur_v >= MIN_VISIBLE &&
+                      ({1'b0,cur_v} + {2'b00,idx_edge} >= MIN_VALID_V);
     wire [4:0]  nx_live_g    = cnt_g + {4'd0, !idx_live_valid};
     wire        drop15       = (idx_base_cov >= 7'd15) && (period_cov <= idx_base_cov - 7'd15);
     wire        low30        = (period_cov < 7'd30);
@@ -273,10 +299,20 @@ module veg_monitor #(
     wire [1:0]  nx_rec       = rec_ok ? (idx_rec_streak  == 2'd2 ? 2'd2 : idx_rec_streak  + 2'd1) : 2'd0;
     wire        trig_drop3   = (nx_drop == 2'd3);
     wire        trig_low3    = (nx_low == 2'd3) && ({1'b0, period_cov} < {1'b0, idx_hist2_cov} + 8'd5);
-    wire [1:0]  nx_alert     = (trig_drop3 || trig_low3) ? CS_PRIORITY :
+    wire [1:0]  legacy_alert = (trig_drop3 || trig_low3) ? CS_PRIORITY :
                                (idx_alert_state == CS_PRIORITY) ? ((nx_rec == 2'd2) ? CS_NORMAL : CS_PRIORITY) :
                                (drop15 || low30) ? CS_WATCH :
                                (idx_alert_state == CS_WATCH) ? ((nx_rec == 2'd2) ? CS_NORMAL : CS_WATCH) : CS_NORMAL;
+    // Sustained loss with appreciable green remaining is a watch, not bare
+    // ground. Stable sparse sites also need evidence of loss or very low cover.
+    wire loss5 = ({1'b0,period_cov} + 8'd5 <= {1'b0,idx_base_cov});
+    wire priority_now = low30 && (trig_drop3 || (trig_low3 && (loss5 || period_cov < 7'd12)));
+    wire was_priority = (idx_alert_state == CS_PRIORITY);
+    wire field_red = priority_now || (was_priority && low30);
+    wire needs_watch = drop15 || low30 ||
+                       ((idx_alert_state != CS_NORMAL) && nx_rec != 2'd2);
+    wire [1:0] field_alert = field_red ? CS_PRIORITY : needs_watch ? CS_WATCH : CS_NORMAL;
+    wire [1:0] nx_alert = FIELD_MODE ? field_alert : legacy_alert;
     wire        commit_add_r = (veg_phase != PHASE_BASE) && idx_base_valid && period_valid && (nx_alert == CS_PRIORITY);
     wire        commit_add_y = (veg_phase != PHASE_BASE) && idx_base_valid && period_valid && (nx_alert == CS_WATCH);
     wire        commit_add_g = (veg_phase == PHASE_BASE) ? !period_valid : (!idx_base_valid || !period_valid);
@@ -291,6 +327,8 @@ module veg_monitor #(
             frame_has_new <= 1'b0; cur_frame_fresh <= 1'b0;
             no_new_frame <= 1'b1; stale_cnt <= 2'd2;
             {s1_v, s1_k, vs_s1, vs_s2, s1_idx} <= 0;
+            s1_edge_black <= 1'b0;
+            for (i = 0; i < 6; i = i + 1) edge_count[i] <= 14'd0;
             fsm_state <= ST_IDLE;
             idx <= 5'd0; div_step <= 3'd0; div_den <= 15'd0; div_rem <= 21'd0; div_q <= 7'd0;
             frame_usable_lat <= 1'b0; pending_base <= 1'b0; sec_armed <= 1'b0;
@@ -334,6 +372,9 @@ module veg_monitor #(
             end
 
             // 2. Pixel pipeline & accumulation (zero-gap aligned with vs_s1)
+            s1_edge_black <= edge_black;
+            if (s1_edge_black)
+                edge_count[s1_idx-5'd12] <= edge_count[s1_idx-5'd12] + 14'd1;
             s1_v   <= pix_v;
             s1_k   <= pix_k;
             s1_idx <= cell_idx;
@@ -368,6 +409,8 @@ module veg_monitor #(
                         veg_sample_idx <= 4'd0;
                         sec_ticks      <= 0;
                         sec_armed      <= !geometry_changed;
+                        if (vs_rise || geometry_changed)
+                            for (i = 0; i < 6; i = i + 1) edge_count[i] <= 14'd0;
                         if (geometry_changed) veg_gry_cnt <= 5'd18;
                         veg_red_cnt    <= 5'd0;
                         veg_yel_cnt    <= 5'd0;
@@ -398,7 +441,8 @@ module veg_monitor #(
                 ST_DIV_LOAD: begin
                     acc_v[idx] <= 15'd0;
                     acc_k[idx] <= 15'd0;
-                    if (cur_v < MIN_VALID_V) begin
+                    if (idx >= 12 && idx <= 17) edge_count[idx-5'd12] <= 14'd0;
+                    if (cur_v < MIN_VALID_V && !partial_ok) begin
                         live_valid[idx] <= 1'b0;
                         live_cov[idx]   <= 7'd127;
                         if (idx == 5'd17) fsm_state <= ST_DIV_DONE;

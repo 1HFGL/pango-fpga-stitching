@@ -2,10 +2,12 @@
 `timescale 1ns / 1ps
 `include "stitch_params.vh"
 
-module tb_veg_monitor;
+module tb_veg_monitor #(parameter FIELD_MODE = 1'b1);
+`ifndef VEG_STATE_ONLY
     wire frames_done, timer_done;
     veg_frame_checks frame_cases(.done(frames_done));
     veg_timer_checks timer_cases(.done(timer_done));
+`endif
     reg clk = 1'b0;
     always #1 clk = ~clk;
 
@@ -18,6 +20,7 @@ module tb_veg_monitor;
     endtask
 
     // -------------------------------------------------------------------------
+`ifndef VEG_STATE_ONLY
     // Instance A: Full 1024x480 DUT + osd_overlay integration
     // -------------------------------------------------------------------------
     reg         f_rst_n = 1'b0;
@@ -39,7 +42,7 @@ module tb_veg_monitor;
     wire [3:0]   f_samp;
     wire [4:0]   f_rcnt, f_ycnt, f_gcnt;
 
-    veg_monitor #(.PANO_W(1024), .PANO_H(480), .SEC_CYC(10)) mon_full (
+    veg_monitor #(.FIELD_MODE(FIELD_MODE), .PANO_W(1024), .PANO_H(480), .SEC_CYC(10)) mon_full (
         .clk_vout(clk), .rst_vout_n(f_rst_n),
         .blend_vsync(f_vs), .blend_de(f_de), .blend_in_pano(f_pano), .blend_valid_mask(f_vmask),
         .blend_pano_x(f_px), .blend_pano_y(f_py), .blend_rgb(f_rgb),
@@ -77,6 +80,7 @@ module tb_veg_monitor;
     );
 
     // -------------------------------------------------------------------------
+`endif
     // Instance B: Scaled 192x36 DUT (CELL_W=24, CELL_H=12, INNER=20x8=160, MIN_V=144)
     // Used for exhaustive fast multi-period median & Section 2 state tests
     // -------------------------------------------------------------------------
@@ -97,7 +101,7 @@ module tb_veg_monitor;
     wire [3:0]   s_samp;
     wire [4:0]   s_rcnt, s_ycnt, s_gcnt;
 
-    veg_monitor #(.PANO_W(192), .PANO_H(36), .SEC_CYC(8)) mon_scaled (
+    veg_monitor #(.FIELD_MODE(FIELD_MODE), .PANO_W(192), .PANO_H(36), .SEC_CYC(8)) mon_scaled (
         .clk_vout(clk), .rst_vout_n(s_rst_n),
         .blend_vsync(s_vs), .blend_de(s_de), .blend_in_pano(s_pano), .blend_valid_mask(s_vmask),
         .blend_pano_x(s_px), .blend_pano_y(s_py), .blend_rgb(s_rgb),
@@ -109,6 +113,7 @@ module tb_veg_monitor;
         .veg_red_cnt(s_rcnt), .veg_yel_cnt(s_ycnt), .veg_gry_cnt(s_gcnt)
     );
 
+`ifndef VEG_STATE_ONLY
     integer full_bar_hits = 0, full_border_hits = 0, full_badge_hits = 0;
 
     task prime_full_vs;
@@ -239,6 +244,7 @@ module tb_veg_monitor;
     endtask
 
     // -------------------------------------------------------------------------
+`endif
     // Scaled 192x36 frame driver: cell_cov[0..17] = -1 for missing (<MIN_V), 0..100
     // -------------------------------------------------------------------------
     integer sc_target [0:17];
@@ -358,8 +364,11 @@ module tb_veg_monitor;
         // Part A: Full 1024x480 accuracy & single-vs-pano test
         // ---------------------------------------------------------------------
         repeat (6) @(negedge clk);
-        f_rst_n = 1'b1;
         s_rst_n = 1'b1;
+`ifdef VEG_STATE_ONLY
+        repeat (4) @(negedge clk);
+`else
+        f_rst_n = 1'b1;
         repeat (4) @(negedge clk);
 
         if (f_paused !== 1'b1) die("expected initial paused before first fresh frame");
@@ -396,6 +405,7 @@ module tb_veg_monitor;
         if (f_valid !== 18'h3ffff) die("panorama must cover all 18 complete cells");
 
         // ---------------------------------------------------------------------
+`endif
         // Part B: Multi-period Section 2 state transitions + median + pause
         // ---------------------------------------------------------------------
         for (c = 0; c < 18; c = c + 1) sc_target[c] = 60;
@@ -473,27 +483,28 @@ module tb_veg_monitor;
         if (s_gcnt !== 5'd2 || s_ycnt !== 5'd4 || s_rcnt !== 5'd0) die("P2 R/Y/G totals mismatch");
 
         // --- Period 3 ---
-        // B4:22 -> RED; A6:24 (24 < 22+5) -> RED; B2:27 (27-22=5 >=5) -> stays WATCH;
+        // B4:22 -> RED; A6:24 -> WATCH (legacy RED); B2:27 (27-22=5 >=5) -> stays WATCH;
         // C5:42 -> WATCH; C1:31 (restarts streak=1 -> stays WATCH); C3:7/10 missing -> GREY
         sc_target[9] = 22; sc_target[5] = 24; sc_target[7] = 27;
         sc_target[16] = 42; sc_target[13] = 55; sc_target[14] = 20; sc_target[12] = 31;
         run_period(18'b00_0000_0000_0000_0100); // force_miss_first3[2] tests C3(14) 7/10 missing -> GREY
         if (get_state(s_state, 9) !== 2'd2) die("P3 B4 expected RED");
-        if (get_state(s_state, 5) !== 2'd2) die("P3 A6 expected RED (22->22->24 gain<5)");
+        if (get_state(s_state, 5) !== (FIELD_MODE ? 2'd1 : 2'd2)) die("P3 sparse baseline A6");
         if (get_state(s_state, 7) !== 2'd1) die("P3 B2 expected WATCH (22->24->27 gain==5)");
         if (get_state(s_state, 16) !== 2'd1) die("P3 C5 expected WATCH");
         if (get_state(s_state, 12) !== 2'd1) die("P3 C1 expected WATCH (streak interrupted by missing)");
         if (get_state(s_state, 14) !== 2'd3 || s_valid[14] !== 1'b0) die("P3 C3 7/10 must be MISSING");
 
         // --- Period 4 ---
-        // Now verify missing->recover preserves PRIOR record & B4/A6 1-period recovery stays RED
+        // Now verify missing->recover preserves PRIOR record & B4/A6 1-period recovery (legacy stays RED)
         // C2=-1 (missing), C3=52 (rec_ok=1 since 52+10>60, was WATCH before P3 miss -> stays WATCH in P4!),
-        // B4=58 (RED, rec=1), A6=36 (RED, rec=1)
+        // B4=58 and A6=36: first recovery
         sc_target[9] = 58; sc_target[5] = 36; sc_target[7] = 58;
         sc_target[13] = -1; sc_target[14] = 52; sc_target[16] = 60; sc_target[12] = 58;
         run_period(18'd0);
-        if (get_state(s_state, 9) !== 2'd2 || get_state(s_state, 5) !== 2'd2)
-            die("P4 1-period recovery must NOT clear RED");
+        if (get_state(s_state, 9) !== (FIELD_MODE ? 2'd1 : 2'd2) ||
+            get_state(s_state, 5) !== (FIELD_MODE ? 2'd1 : 2'd2))
+            die("P4 first recovery period");
         if (s_valid[13] !== 1'b0 || get_state(s_state, 13) !== 2'd3)
             die("P4 C2 missing failed");
         if (get_state(s_state, 14) !== 2'd1)
@@ -513,7 +524,7 @@ module tb_veg_monitor;
         if (s_rcnt !== 5'd0 || s_ycnt !== 5'd0 || s_gcnt !== 5'd1)
             die("P5 only planned-empty A1 should remain grey");
 
-        // Also test missing AFTER RED (C3 goes 3x drop -> RED -> missing -> non-recovery valid keeps RED!)
+        // Also test missing AFTER RED (C3 goes 3x drop -> RED -> missing -> partial recovery)
         sc_target[14] = 40; run_period(18'd0);
         sc_target[14] = 35; run_period(18'd0);
         sc_target[14] = 25; run_period(18'd0);
@@ -521,11 +532,29 @@ module tb_veg_monitor;
         sc_target[14] = -1; run_period(18'd0);
         if (get_state(s_state, 14) !== 2'd3) die("C3 missing should display grey");
         sc_target[14] = 48; run_period(18'd0); // < T0-10? Wait T0=60 => 48+10=58 <= 60 (fails recovery!)
-        if (get_state(s_state, 14) !== 2'd2) die("C3 after missing must keep prior RED record when recovery fails");
+        if (get_state(s_state, 14) !== (FIELD_MODE ? 2'd1 : 2'd2)) die("C3 after missing");
+        // Reproduce a strong decline with 35% remaining, then an actual
+        // low-cover sequence followed by one and two recovery periods.
+        sc_target[9] = 35;
+        repeat (3) run_period(18'd0);
+        if (get_state(s_state,9) !== (FIELD_MODE ? 2'd1 : 2'd2)) die("35% after T0=60");
+        sc_target[9] = 15;
+        repeat (3) run_period(18'd0);
+        if (get_state(s_state,9) !== 2'd2) die("sustained loss must still alert");
+        sc_target[9] = 35;
+        run_period(18'd0);
+        if (get_state(s_state,9) !== (FIELD_MODE ? 2'd1 : 2'd2)) die("red returning to 35%");
+        sc_target[9] = 58;
+        repeat (2) run_period(18'd0);
+        if (get_state(s_state,9) !== 2'd0) die("two good periods must clear watch");
 
+`ifdef VEG_STATE_ONLY
+        $display("VEG_STATE_ONLY PASS FIELD_MODE=%0d",FIELD_MODE);
+`else
         wait(frames_done && timer_done);
         $display("tb_veg_monitor PASS full_1024x480_roi=112x112 min_valid=11290 single_15_pano_18=1 median10_8of10=1 sec2_states=all pause_gates=4 osd_bar_hits=%0d osd_border_hits=%0d osd_badge_hits=%0d",
                  full_bar_hits, full_border_hits, full_badge_hits);
+`endif
         $finish;
     end
 endmodule

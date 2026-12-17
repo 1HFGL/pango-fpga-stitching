@@ -1,0 +1,11 @@
+rtl/common/stitch_primitives.v
+rtl/display/board_hmi_ctrl.v
+rtl/stitch/calib_param_reg.v
+rtl/stitch/warp_coord_gen.v
+rtl/stitch/bilinear_interp.v
+rtl/blend/alpha_blender.v
+rtl/display/osd_overlay.v
+sim/veg_frame_checks.v
+sim/veg_timer_checks.v
+sim/tb_veg_monitor.v
+rtl/stitch/veg_monitor.v
