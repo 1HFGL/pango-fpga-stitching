@@ -7,7 +7,8 @@ module calib_param_reg #(
     parameter [10:0]  PANO_W      = `DEF_PANO_W,
     parameter integer CLK_FREQ    = 50_000_000,
     parameter integer BAUD_RATE   = 115200,
-    parameter integer FLAT_PRESET = 0
+    parameter integer FLAT_PRESET = 0,
+    parameter integer OPT_CTRL_EN = 0
 ) (
     input  wire        clk_ctrl,
     input  wire        rst_ctrl_n,
@@ -47,7 +48,13 @@ module calib_param_reg #(
     output wire [10:0] ov_x_start,
     output wire [10:0] ov_x_end,
     output reg         geometry_changed,
-    output wire        param_updated_led
+    output wire        param_updated_led,
+
+    // Lab-only optical command injection (clk_ctrl domain, gated by OPT_CTRL_EN)
+    input  wire        opt_cmd_valid,
+    input  wire [7:0]  opt_cmd_addr,
+    input  wire [27:0] opt_cmd_data,
+    output wire        opt_fifo_full
 );
 
     localparam TICKS=(CLK_FREQ+BAUD_RATE/2)/BAUD_RATE;
@@ -157,9 +164,18 @@ module calib_param_reg #(
     wire full,empty;
     wire [32:0] head;
     wire commit_pkt=decoded && index==COMMIT;
-    wire send_abort=rollback_pending || (dropping && commit_pkt);
-    wire [32:0] incoming={send_abort ? ABORT : index,word_data[27:0]};
-    wire push=send_abort || (decoded && !dropping);
+    wire opt_push=(OPT_CTRL_EN != 0) && opt_cmd_valid && !full;
+    wire send_abort=(rollback_pending || (dropping && commit_pkt)) && !opt_push;
+    wire uart_push=decoded && !dropping && !opt_push;
+    wire [4:0] opt_index=(opt_cmd_addr<=8'd8) ? opt_cmd_addr[4:0] :
+                         (opt_cmd_addr<=8'd24) ? (opt_cmd_addr[4:0]-5'd7) :
+                         (opt_cmd_addr==8'hFF) ? COMMIT :
+                         (opt_cmd_addr==8'hFE) ? ABORT : (opt_cmd_addr[4:0]-5'd14);
+    wire [32:0] incoming=opt_push   ? {opt_index,opt_cmd_data} :
+                         send_abort ? {ABORT,word_data[27:0]} :
+                                      {index,word_data[27:0]};
+    wire push=opt_push || send_abort || uart_push;
+    assign opt_fifo_full=full;
     wire bank_cmd=!empty && (head[32:28]==COMMIT || head[32:28]==ABORT);
     wire apply_preset=FLAT_PRESET!=0 && preset_pending && scan_frame_sof && !bank_cmd;
     wire preset_edge=FLAT_PRESET!=0 && preset_toggle!=prev_preset_toggle;
@@ -176,11 +192,11 @@ module calib_param_reg #(
             ack_sync<={ack_sync[0],ack}; previous_ack<=ack_sync[1];
             if(previous_ack!=ack_sync[1]) indicator<=LED_TICKS;
             else if(indicator!=0) indicator<=indicator-1'b1;
-            if(rollback_pending && !full) rollback_pending<=0;
+            if(rollback_pending && !full && !opt_push) rollback_pending<=0;
             if(commit_pkt) begin
                 dropping<=0;
-                if(full) rollback_pending<=1;
-            end else if(bad_data_pkt || (decoded && !dropping && (full || rollback_pending))) begin
+                if(full || opt_push) rollback_pending<=1;
+            end else if(bad_data_pkt || (decoded && !dropping && (full || rollback_pending || opt_push))) begin
                 dropping<=1; rollback_pending<=1;
             end
             if(byte_done) case(posn)

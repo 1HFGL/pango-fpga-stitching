@@ -35,7 +35,8 @@ module tb_auto_calib;
         .h_r_00(live[252+:28]),.h_r_01(live[280+:28]),.h_r_02(live[308+:28]),
         .h_r_10(live[336+:28]),.h_r_11(live[364+:28]),.h_r_12(live[392+:28]),
         .h_r_20(live[420+:28]),.h_r_21(live[448+:28]),.h_r_22(live[476+:28]),
-        .ov_x_start(ov_l),.ov_x_end(ov_r),.geometry_changed(),.param_updated_led());
+        .ov_x_start(ov_l),.ov_x_end(ov_r),.geometry_changed(),.param_updated_led(),
+        .opt_cmd_valid(1'b0),.opt_cmd_addr(8'd0),.opt_cmd_data(28'd0),.opt_fifo_full());
     assign live[504+:28]={17'd0,ov_l};
     assign live[532+:28]={17'd0,ov_r};
     `include "sim/board_uart_tasks.vh"

@@ -19,7 +19,8 @@ module top_dual_stitch #(
     parameter integer ONE_SEC_CYC = 50_000_000,
     parameter integer FLAT_PRESET = 0,
     parameter [0:0]   OSD_DEFAULT = 1'b0,
-    parameter integer VOUT_SEC_CYC = 49_200_000
+    parameter integer VOUT_SEC_CYC = 49_200_000,
+    parameter integer OPT_CTRL_EN  = 0
 ) (
     // 板载系统时钟、复位与串口
     input  wire        clk_50m,
@@ -271,6 +272,47 @@ module top_dual_stitch #(
     wire [4:0]   veg_red_cnt, veg_yel_cnt, veg_gry_cnt;
     wire         veg_base_armed_vout, veg_base_confirm_vout;
 
+    // Lab-only optical closed-loop interconnect (synthesizes away when OPT_CTRL_EN == 0)
+    wire         opt_sccb_raw_req;
+    wire [1:0]   opt_sccb_target;
+    wire [23:0]  opt_sccb_word;
+    wire         opt_wb_req;
+    wire [11:0]  opt_wb_r_gain;
+    wire [10:0]  opt_wb_b_gain;
+    wire         opt_sccb_busy;
+    wire         opt_sccb_done_pulse;
+    wire         opt_sccb_l_ok;
+    wire         opt_sccb_r_ok;
+    wire [23:0]  opt_sccb_last_word;
+    wire         opt_calib_valid;
+    wire [7:0]   opt_calib_addr;
+    wire [27:0]  opt_calib_data;
+    wire         opt_calib_fifo_full;
+    wire         opt_clr_err_pulse;
+    wire         opt_hdmi_reinit_pulse;
+    wire         opt_hmi_ovr_en;
+    wire [1:0]   opt_hmi_view;
+    wire [1:0]   opt_hmi_blend;
+    wire         opt_hmi_color;
+    wire         opt_hmi_dp;
+    wire         opt_hmi_osd_val;
+    wire         opt_auto_start;
+    wire         opt_auto_cancel;
+    wire         opt_preset_toggle;
+    wire         opt_veg_base_confirm;
+    wire         opt_wb_sync_pulse;
+    wire [11:0]  opt_wb_r_val;
+    wire [10:0]  opt_wb_b_val;
+    wire [5:0]   opt_color_ovr_mask;
+    wire [71:0]  opt_color_ovr_gain;
+    wire         opt_veg_ovr_en;
+    wire [7:0]   opt_veg_exg_thr;
+    wire [7:0]   opt_veg_y_min;
+    wire [7:0]   opt_veg_y_max;
+    wire [5:0]   opt_osd_seq;
+    wire [1:0]   opt_osd_state;
+    wire [63:0]  opt_telem_frame;
+
     //==========================================================================
     // 例化区 1: 成员 A (时钟复位、并行SCCB、双目采集、同步监测、DDR3枢纽、UDP上传)
     //==========================================================================
@@ -303,18 +345,31 @@ module top_dual_stitch #(
     wire        wb_req_toggle;
     wire [11:0] wb_r_gain;
     wire [10:0] wb_b_gain;
-    sccb_dual_master u_sccb_dual (
-        .clk_ctrl       (clk_ctrl),
-        .rst_ctrl_n     (rst_ctrl_n),
-        .cam_rst_n_sync (cam_rst_n),
-        .cam_l_scl      (cam_l_scl),
-        .cam_l_sda      (cam_l_sda),
-        .cam_r_scl      (cam_r_scl),
-        .cam_r_sda      (cam_r_sda),
-        .wb_req_toggle  (wb_req_toggle),
-        .wb_r_gain      (wb_r_gain),
-        .wb_b_gain      (wb_b_gain),
-        .cam_init_done  (cam_init_done)
+    sccb_dual_master #(
+        .OPT_CTRL_EN    (OPT_CTRL_EN)
+    ) u_sccb_dual (
+        .clk_ctrl            (clk_ctrl),
+        .rst_ctrl_n          (rst_ctrl_n),
+        .cam_rst_n_sync      (cam_rst_n),
+        .cam_l_scl           (cam_l_scl),
+        .cam_l_sda           (cam_l_sda),
+        .cam_r_scl           (cam_r_scl),
+        .cam_r_sda           (cam_r_sda),
+        .wb_req_toggle       (wb_req_toggle),
+        .wb_r_gain           (wb_r_gain),
+        .wb_b_gain           (wb_b_gain),
+        .cam_init_done       (cam_init_done),
+        .opt_sccb_raw_req    (opt_sccb_raw_req),
+        .opt_sccb_target     (opt_sccb_target),
+        .opt_sccb_word       (opt_sccb_word),
+        .opt_wb_req          (opt_wb_req),
+        .opt_wb_r_gain       (opt_wb_r_gain),
+        .opt_wb_b_gain       (opt_wb_b_gain),
+        .opt_sccb_busy       (opt_sccb_busy),
+        .opt_sccb_done_pulse (opt_sccb_done_pulse),
+        .opt_sccb_l_ok       (opt_sccb_l_ok),
+        .opt_sccb_r_ok       (opt_sccb_r_ok),
+        .opt_sccb_last_word  (opt_sccb_last_word)
     );
 
     dvp_rx_channel #(
@@ -515,7 +570,8 @@ module top_dual_stitch #(
     calib_param_reg #(
         .CAM_W             (CAM_W),
         .PANO_W            (PANO_W),
-        .FLAT_PRESET       (FLAT_PRESET)
+        .FLAT_PRESET       (FLAT_PRESET),
+        .OPT_CTRL_EN       (OPT_CTRL_EN)
     ) u_calib_param_reg (
         .clk_ctrl          (clk_ctrl),
         .rst_ctrl_n        (rst_ctrl_n),
@@ -536,7 +592,11 @@ module top_dual_stitch #(
         .ov_x_start        (ov_x_start),
         .ov_x_end          (ov_x_end),
         .geometry_changed  (geometry_changed),
-        .param_updated_led (param_updated_led)
+        .param_updated_led (param_updated_led),
+        .opt_cmd_valid     (opt_calib_valid),
+        .opt_cmd_addr      (opt_calib_addr),
+        .opt_cmd_data      (opt_calib_data),
+        .opt_fifo_full     (opt_calib_fifo_full)
     );
 
     warp_coord_gen #(
@@ -743,7 +803,9 @@ module top_dual_stitch #(
         .scan_pano_y    (scan_pano_y)
     );
 
-    color_equalizer u_color_equalizer (
+    color_equalizer #(
+        .OPT_CTRL_EN    (OPT_CTRL_EN)
+    ) u_color_equalizer (
         .clk_vout       (clk_vout),
         .rst_vout_n     (rst_vout_n),
         .en_color_comp  (en_color_comp_vout),
@@ -778,7 +840,12 @@ module top_dual_stitch #(
         .wb_reset_toggle(FLAT_PRESET != 0 ? en_eth_tx_vout : 1'b0),
         .wb_req_toggle  (wb_req_toggle),
         .wb_r_gain      (wb_r_gain),
-        .wb_b_gain      (wb_b_gain)
+        .wb_b_gain      (wb_b_gain),
+        .opt_wb_sync_pulse (opt_wb_sync_pulse),
+        .opt_wb_r_val      (opt_wb_r_val),
+        .opt_wb_b_val      (opt_wb_b_val),
+        .opt_color_ovr_mask(opt_color_ovr_mask),
+        .opt_color_ovr_gain(opt_color_ovr_gain)
     );
 
     dp_seam_finder #(
@@ -842,7 +909,8 @@ module top_dual_stitch #(
     veg_monitor #(
         .PANO_W            (PANO_W),
         .PANO_H            (PANO_H),
-        .SEC_CYC           (VOUT_SEC_CYC)
+        .SEC_CYC           (VOUT_SEC_CYC),
+        .OPT_CTRL_EN       (OPT_CTRL_EN)
     ) u_veg_monitor (
         .clk_vout          (clk_vout),
         .rst_vout_n        (rst_vout_n),
@@ -868,10 +936,14 @@ module top_dual_stitch #(
         .veg_sample_idx    (veg_sample_idx),
         .veg_red_cnt       (veg_red_cnt),
         .veg_yel_cnt       (veg_yel_cnt),
-        .veg_gry_cnt       (veg_gry_cnt)
+        .veg_gry_cnt       (veg_gry_cnt),
+        .opt_veg_ovr_en    (opt_veg_ovr_en),
+        .opt_veg_exg_thr   (opt_veg_exg_thr),
+        .opt_veg_y_min     (opt_veg_y_min),
+        .opt_veg_y_max     (opt_veg_y_max)
     );
 
-    osd_overlay #(.PANO_W(PANO_W),.PANO_H(PANO_H)) u_osd_overlay (
+    osd_overlay #(.PANO_W(PANO_W),.PANO_H(PANO_H),.OPT_CTRL_EN(OPT_CTRL_EN)) u_osd_overlay (
         .auto_status_vout(auto_status),
         .pair_fps_val(pair_fps_val),.out_fps_val(out_fps_val),
         .clk_ctrl(clk_ctrl),.rst_ctrl_n(rst_ctrl_n),
@@ -918,7 +990,10 @@ module top_dual_stitch #(
         .osd_l_rgb         (osd_l_rgb),
         .osd_r_rgb         (osd_r_rgb),
         .osd_valid_mask    (osd_valid_mask),
-        .osd_on_seam       (osd_on_seam)
+        .osd_on_seam       (osd_on_seam),
+        .opt_osd_seq       (opt_osd_seq),
+        .opt_osd_state     (opt_osd_state),
+        .opt_telem_frame   (opt_telem_frame)
     );
 
     hdmi_tx_packer u_hdmi_tx_packer (
@@ -943,7 +1018,8 @@ module top_dual_stitch #(
     board_hmi_ctrl #(
         .CLK_FREQ             (ONE_SEC_CYC),
         .VOUT_FREQ            (VOUT_SEC_CYC),
-        .OSD_DEFAULT          (OSD_DEFAULT)
+        .OSD_DEFAULT          (OSD_DEFAULT),
+        .OPT_CTRL_EN          (OPT_CTRL_EN)
     ) u_board_hmi_ctrl (
         .auto_busy_vout(auto_busy), .auto_start_vout(auto_start), .auto_cancel_vout(auto_cancel_key),
         .veg_base_armed_vout(veg_base_armed_vout), .veg_base_confirm_vout(veg_base_confirm_vout),
@@ -974,7 +1050,167 @@ module top_dual_stitch #(
         .hdmi_reinit_pulse_ctrl(hdmi_reinit_pulse),
         .led                  (led),
         .seg_sel              (seg_sel),
-        .seg_data             (seg_data)
+        .seg_data             (seg_data),
+        .opt_clr_err_pulse    (opt_clr_err_pulse),
+        .opt_hdmi_reinit_pulse(opt_hdmi_reinit_pulse),
+        .opt_hmi_ovr_en       (opt_hmi_ovr_en),
+        .opt_hmi_view         (opt_hmi_view),
+        .opt_hmi_blend        (opt_hmi_blend),
+        .opt_hmi_color        (opt_hmi_color),
+        .opt_hmi_dp           (opt_hmi_dp),
+        .opt_hmi_osd_val      (opt_hmi_osd_val),
+        .opt_auto_start       (opt_auto_start),
+        .opt_auto_cancel      (opt_auto_cancel),
+        .opt_preset_toggle    (opt_preset_toggle),
+        .opt_veg_base_confirm (opt_veg_base_confirm)
     );
+
+    //==========================================================================
+    // 例化区 4: 联调专用光学闭环控制与遥测 (OPT_CTRL_EN == 0 时零综合开销)
+    //==========================================================================
+    generate if (OPT_CTRL_EN != 0) begin : gen_opt_ctrl
+        wire [45:0]  opt_rx_pkt;
+        wire         opt_rx_toggle;
+        wire [264:0] opt_vout_mbox_data;
+        wire         opt_vout_mbox_toggle;
+
+        opt_ctrl_rx u_opt_rx (
+            .clk_cam    (cam_l_pclk),
+            .rst_cam_n  (rst_caml_n),
+            .pix_valid  (rx_l_pix_valid),
+            .pix_rgb565 (rx_l_pix_rgb565),
+            .pix_col    (rx_l_pix_col),
+            .frame_eof  (rx_l_frame_eof),
+            .tx_pkt     (opt_rx_pkt),
+            .tx_toggle  (opt_rx_toggle)
+        );
+
+        opt_ctrl_hub #(
+            .ONE_SEC_CYC (ONE_SEC_CYC)
+        ) u_opt_hub (
+            .clk_ctrl             (clk_ctrl),
+            .rst_ctrl_n           (rst_ctrl_n),
+            .rx_pkt               (opt_rx_pkt),
+            .rx_toggle            (opt_rx_toggle),
+            .cam_init_done        (cam_init_done),
+            .cam_sync_ok          (cam_sync_ok),
+            .cam_drop_err_l       (cam_drop_err_l),
+            .cam_drop_err_r       (cam_drop_err_r),
+            .cam_sync_line_err    (cam_sync_line_err),
+            .out_fps_val          (out_fps_val),
+            .pair_fps_val         (pair_fps_val),
+            .cam_fps_val          (cam_fps_val),
+            .sccb_busy            (opt_sccb_busy),
+            .sccb_done_pulse      (opt_sccb_done_pulse),
+            .sccb_l_ok            (opt_sccb_l_ok),
+            .sccb_r_ok            (opt_sccb_r_ok),
+            .sccb_last_word       (opt_sccb_last_word),
+            .opt_sccb_raw_req     (opt_sccb_raw_req),
+            .opt_sccb_target      (opt_sccb_target),
+            .opt_sccb_word        (opt_sccb_word),
+            .opt_wb_req           (opt_wb_req),
+            .opt_wb_r_gain        (opt_wb_r_gain),
+            .opt_wb_b_gain        (opt_wb_b_gain),
+            .calib_fifo_full      (opt_calib_fifo_full),
+            .opt_calib_valid      (opt_calib_valid),
+            .opt_calib_addr       (opt_calib_addr),
+            .opt_calib_data       (opt_calib_data),
+            .opt_clr_err_pulse    (opt_clr_err_pulse),
+            .opt_hdmi_reinit_pulse(opt_hdmi_reinit_pulse),
+            .vout_mbox_data       (opt_vout_mbox_data),
+            .vout_mbox_toggle     (opt_vout_mbox_toggle)
+        );
+
+        opt_vout_bridge u_opt_vout (
+            .clk_vout             (clk_vout),
+            .rst_vout_n           (rst_vout_n),
+            .blend_vsync          (blend_vsync),
+            .vout_mbox_data       (opt_vout_mbox_data),
+            .vout_mbox_toggle     (opt_vout_mbox_toggle),
+            .auto_status          (auto_status),
+            .view_mode            (view_mode_vout),
+            .blend_mode           (blend_mode_vout),
+            .en_color             (en_color_comp_vout),
+            .en_dp                (en_dp_seam_vout),
+            .en_osd               (en_osd_vout),
+            .stat_luma_diff       (stat_luma_diff),
+            .auto_dx              (auto_dx),
+            .auto_dy              (auto_dy),
+            .auto_tilt            (auto_tilt),
+            .auto_shear           (auto_shear),
+            .wb_r_gain            (wb_r_gain),
+            .wb_b_gain            (wb_b_gain),
+            .veg_phase            (veg_phase),
+            .veg_paused           (veg_paused),
+            .veg_period           (veg_period),
+            .veg_red_cnt          (veg_red_cnt),
+            .veg_yel_cnt          (veg_yel_cnt),
+            .veg_gry_cnt          (veg_gry_cnt),
+            .h_l_00 (h_l_00), .h_l_01 (h_l_01), .h_l_02 (h_l_02),
+            .h_l_10 (h_l_10), .h_l_11 (h_l_11), .h_l_12 (h_l_12),
+            .h_l_20 (h_l_20), .h_l_21 (h_l_21), .h_l_22 (h_l_22),
+            .h_r_00 (h_r_00), .h_r_01 (h_r_01), .h_r_02 (h_r_02),
+            .h_r_10 (h_r_10), .h_r_11 (h_r_11), .h_r_12 (h_r_12),
+            .h_r_20 (h_r_20), .h_r_21 (h_r_21), .h_r_22 (h_r_22),
+            .ov_x_start           (ov_x_start),
+            .ov_x_end             (ov_x_end),
+            .opt_auto_start       (opt_auto_start),
+            .opt_auto_cancel      (opt_auto_cancel),
+            .opt_preset_toggle    (opt_preset_toggle),
+            .opt_veg_base_confirm (opt_veg_base_confirm),
+            .opt_hmi_ovr_en       (opt_hmi_ovr_en),
+            .opt_hmi_view         (opt_hmi_view),
+            .opt_hmi_blend        (opt_hmi_blend),
+            .opt_hmi_color        (opt_hmi_color),
+            .opt_hmi_dp           (opt_hmi_dp),
+            .opt_hmi_osd_val      (opt_hmi_osd_val),
+            .opt_wb_sync_pulse    (opt_wb_sync_pulse),
+            .opt_wb_r_val         (opt_wb_r_val),
+            .opt_wb_b_val         (opt_wb_b_val),
+            .opt_color_ovr_mask   (opt_color_ovr_mask),
+            .opt_color_ovr_gain   (opt_color_ovr_gain),
+            .opt_veg_ovr_en       (opt_veg_ovr_en),
+            .opt_veg_exg_thr      (opt_veg_exg_thr),
+            .opt_veg_y_min        (opt_veg_y_min),
+            .opt_veg_y_max        (opt_veg_y_max),
+            .opt_osd_seq          (opt_osd_seq),
+            .opt_osd_state        (opt_osd_state),
+            .opt_telem_frame      (opt_telem_frame)
+        );
+    end else begin : gen_opt_stub
+        assign opt_sccb_raw_req      = 1'b0;
+        assign opt_sccb_target       = 2'b00;
+        assign opt_sccb_word         = 24'd0;
+        assign opt_wb_req            = 1'b0;
+        assign opt_wb_r_gain         = 12'd0;
+        assign opt_wb_b_gain         = 11'd0;
+        assign opt_calib_valid       = 1'b0;
+        assign opt_calib_addr        = 8'd0;
+        assign opt_calib_data        = 28'd0;
+        assign opt_clr_err_pulse     = 1'b0;
+        assign opt_hdmi_reinit_pulse = 1'b0;
+        assign opt_hmi_ovr_en        = 1'b0;
+        assign opt_hmi_view          = 2'd0;
+        assign opt_hmi_blend         = 2'd0;
+        assign opt_hmi_color         = 1'b0;
+        assign opt_hmi_dp            = 1'b0;
+        assign opt_hmi_osd_val       = 1'b0;
+        assign opt_auto_start        = 1'b0;
+        assign opt_auto_cancel       = 1'b0;
+        assign opt_preset_toggle     = 1'b0;
+        assign opt_veg_base_confirm  = 1'b0;
+        assign opt_wb_sync_pulse     = 1'b0;
+        assign opt_wb_r_val          = 12'd0;
+        assign opt_wb_b_val          = 11'd0;
+        assign opt_color_ovr_mask    = 6'd0;
+        assign opt_color_ovr_gain    = 72'd0;
+        assign opt_veg_ovr_en        = 1'b0;
+        assign opt_veg_exg_thr       = 8'd0;
+        assign opt_veg_y_min         = 8'd0;
+        assign opt_veg_y_max         = 8'd0;
+        assign opt_osd_seq           = 6'd0;
+        assign opt_osd_state         = 2'd0;
+        assign opt_telem_frame       = 64'd0;
+    end endgenerate
 
 endmodule

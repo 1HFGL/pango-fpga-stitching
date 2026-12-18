@@ -48,7 +48,8 @@ module tb_veg_monitor;
         .disp_fresh_toggle(f_fresh), .base_confirm(f_base_confirm),
         .veg_cell_state(f_state), .veg_cell_cov(f_cov), .veg_cell_valid(f_valid),
         .veg_phase(f_phase), .veg_paused(f_paused), .veg_period(f_period), .veg_sample_idx(f_samp),
-        .veg_red_cnt(f_rcnt), .veg_yel_cnt(f_ycnt), .veg_gry_cnt(f_gcnt)
+        .veg_red_cnt(f_rcnt), .veg_yel_cnt(f_ycnt), .veg_gry_cnt(f_gcnt),
+        .opt_veg_ovr_en(1'b0), .opt_veg_exg_thr(8'd24), .opt_veg_y_min(8'd28), .opt_veg_y_max(8'd235)
     );
 
     wire [23:0] f_osd_rgb, f_osd_l_rgb, f_osd_r_rgb;
@@ -73,7 +74,8 @@ module tb_veg_monitor;
         .blend_on_seam(1'b0), .blend_dp_used(1'b1),
         .osd_vsync(), .osd_hsync(), .osd_de(f_osd_de), .osd_rgb(f_osd_rgb),
         .osd_l_rgb(f_osd_l_rgb), .osd_r_rgb(f_osd_r_rgb),
-        .osd_valid_mask(), .osd_on_seam()
+        .osd_valid_mask(), .osd_on_seam(),
+        .opt_osd_seq(6'd0), .opt_osd_state(2'd0), .opt_telem_frame(64'd0)
     );
 
     // -------------------------------------------------------------------------
@@ -106,7 +108,8 @@ module tb_veg_monitor;
         .disp_fresh_toggle(s_fresh), .base_confirm(s_base_confirm),
         .veg_cell_state(s_state), .veg_cell_cov(s_cov), .veg_cell_valid(s_valid),
         .veg_phase(s_phase), .veg_paused(s_paused), .veg_period(s_period), .veg_sample_idx(s_samp),
-        .veg_red_cnt(s_rcnt), .veg_yel_cnt(s_ycnt), .veg_gry_cnt(s_gcnt)
+        .veg_red_cnt(s_rcnt), .veg_yel_cnt(s_ycnt), .veg_gry_cnt(s_gcnt),
+        .opt_veg_ovr_en(1'b0), .opt_veg_exg_thr(8'd24), .opt_veg_y_min(8'd28), .opt_veg_y_max(8'd235)
     );
 
     integer full_bar_hits = 0, full_border_hits = 0, full_badge_hits = 0;

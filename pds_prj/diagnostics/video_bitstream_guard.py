@@ -206,10 +206,15 @@ def verify_image(folder, rec, current):
             "HASH_MISMATCH: SBIT bytes or size differ")
 
 
-def verify_devfast(folder, rec, current):
+def verify_devfast(folder, rec, current, repo=None):
     require(rec.get("dev_fast") is True and rec.get("official_signoff") is False and
             Path(rec["sbit"]).resolve() == (folder / BIT).resolve(), "Invalid DevFast descriptor/path")
     verify_image(folder, rec, current)
+    if rec.get("lab_opt_ctrl") is True:
+        repo_path = Path(repo) if repo is not None else Path(__file__).resolve().parents[2]
+        lab_cdc = repo_path / "pds_prj/diagnostics/mes50hp_lab_opt_cdc.fdc"
+        require(lab_cdc.is_file() and str(rec.get("lab_cdc_sha256", "")).lower() == sha(lab_cdc),
+                "STALE: lab optical CDC FDC changed or missing")
 
 
 def verify(folder, repo, rec):
@@ -292,7 +297,7 @@ def main():
             record(folder, repo, args.stage.resolve())
         if args.action == "devfast-status":
             rec = load(folder / "devfast_bitstream.json")
-            verify_devfast(folder, rec, fingerprint(repo))
+            verify_devfast(folder, rec, fingerprint(repo), repo)
         else:
             rec = load(folder / "bitstream.json")
             verify(folder, repo, rec)

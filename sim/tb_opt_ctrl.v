@@ -1,0 +1,775 @@
+//==============================================================================
+// Testbench  : tb_opt_ctrl
+// Description: Verifies lab-only optical closed-loop control (OPT_CTRL_EN=1):
+//   Part A - Standalone opt_ctrl_rx physical robustness at full 640x480:
+//            scale sweep u=4/6/8/9, keystone 7->9, roll +-6 deg, glare ramp +
+//            desk clutter, 11x8 checkerboards & PRBS zero-false-trigger, and
+//            card_consumed single-shot lock (force=0, force=1, 4-frame re-arm).
+//   Part B - Full mes50hp_board_top #(OPT_CTRL_EN=1) closed-loop:
+//            DVP optical card -> opt_ctrl_rx -> opt_ctrl_hub -> calib_param_reg
+//            / sccb_dual_master / board_hmi_ctrl / color_equalizer / veg_monitor
+//            -> opt_vout_bridge -> osd_overlay -> real hdmi_rgb 64-bit B&W
+//            telemetry strip decode (magic, seq, status, telem_sel, data, crc8).
+//==============================================================================
+`timescale 1ns/1ps
+`include "stitch_params.vh"
+
+module tb_opt_ctrl;
+
+    // -------------------------------------------------------------------------
+    // Shared CRC helpers (bit-exact with RTL & scripts/opt_ctrl_bridge.py)
+    // -------------------------------------------------------------------------
+    function [3:0] fn_crc4;
+        input [17:0] bits;
+        reg [3:0] c;
+        integer k;
+        begin
+            c = 4'hF;
+            for (k = 17; k >= 0; k = k - 1)
+                c = (c[3] ^ bits[k]) ? ({c[2:0], 1'b0} ^ 4'h3) : {c[2:0], 1'b0};
+            fn_crc4 = c;
+        end
+    endfunction
+
+    function [15:0] fn_crc16;
+        input [47:0] body;
+        reg [15:0] c;
+        integer k;
+        begin
+            c = 16'hFFFF;
+            for (k = 47; k >= 0; k = k - 1)
+                c = (c[15] ^ body[k]) ? ({c[14:0], 1'b0} ^ 16'h1021) : {c[14:0], 1'b0};
+            fn_crc16 = c;
+        end
+    endfunction
+
+    function [7:0] fn_crc8;
+        input [55:0] payload;
+        reg [7:0] c;
+        integer k;
+        begin
+            c = 8'h00;
+            for (k = 55; k >= 0; k = k - 1)
+                c = (c[7] ^ payload[k]) ? ({c[6:0], 1'b0} ^ 8'h07) : {c[6:0], 1'b0};
+            fn_crc8 = c;
+        end
+    endfunction
+
+    function [63:0] make_pkt;
+        input        force_exec;
+        input [5:0]  seq;
+        input [7:0]  op_addr;
+        input [31:0] data;
+        reg [47:0] body;
+        begin
+            body = {1'b0, force_exec, seq, op_addr, data};
+            make_pkt = {body, fn_crc16(body)};
+        end
+    endfunction
+
+    function [15:0] gray_to_rgb565;
+        input [7:0] y;
+        begin
+            gray_to_rgb565 = {y[7:3], y[7:2], y[7:3]};
+        end
+    endfunction
+
+    // Precompute 66-unit binary pattern (1=white, 0=black) for one strip
+    function [65:0] strip_units;
+        input [1:0]  sid;
+        input [15:0] slice16;
+        reg [21:0] bits22;
+        reg [65:0] pat;
+        reg        cur_w;
+        integer    pos, k;
+        begin
+            bits22 = {sid, slice16, fn_crc4({sid, slice16})};
+            pat = 66'd0;
+            // [2B primer][4W quiet][4B:1W:2B:1W Start Sync]
+            pat[0] = 1'b0; pat[1] = 1'b0;
+            pat[2] = 1'b1; pat[3] = 1'b1; pat[4] = 1'b1; pat[5] = 1'b1;
+            pat[6] = 1'b0; pat[7] = 1'b0; pat[8] = 1'b0; pat[9] = 1'b0;
+            pat[10] = 1'b1;
+            pat[11] = 1'b0; pat[12] = 1'b0;
+            pat[13] = 1'b1;
+            pos = 14;
+            cur_w = 1'b0;
+            for (k = 21; k >= 0; k = k - 1) begin
+                if (bits22[k] == 1'b0) begin
+                    pat[pos]   = cur_w;
+                    pat[pos+1] = cur_w;
+                    pos = pos + 2;
+                    cur_w = !cur_w;
+                end else begin
+                    pat[pos]   = cur_w;
+                    pat[pos+1] = !cur_w;
+                    pos = pos + 2;
+                end
+            end
+            // Stop Sync: 3u cur_w + 1u !cur_w + 4u white
+            pat[pos]   = cur_w;
+            pat[pos+1] = cur_w;
+            pat[pos+2] = cur_w;
+            pat[pos+3] = !cur_w;
+            pat[pos+4] = 1'b1;
+            pat[pos+5] = 1'b1;
+            pat[pos+6] = 1'b1;
+            pat[pos+7] = 1'b1;
+            strip_units = pat;
+        end
+    endfunction
+
+    task fail;
+        input [8*96-1:0] msg;
+        begin
+            $display("tb_opt_ctrl FAIL: %0s", msg);
+            $finish;
+        end
+    endtask
+
+    // =========================================================================
+    // PART A: Standalone opt_ctrl_rx physical robustness (full 640x480)
+    // =========================================================================
+    reg        rx_clk = 1'b0;
+    reg        rx_rst_n = 1'b0;
+    reg        rx_pv = 1'b0;
+    reg [15:0] rx_rgb = 16'd0;
+    reg [9:0]  rx_col = 10'd0;
+    reg        rx_eof = 1'b0;
+    wire [45:0] rx_pkt_out;
+    wire        rx_tog_out;
+
+    always #10 rx_clk = ~rx_clk;
+
+    opt_ctrl_rx u_rx_dut (
+        .clk_cam    (rx_clk),
+        .rst_cam_n  (rx_rst_n),
+        .pix_valid  (rx_pv),
+        .pix_rgb565 (rx_rgb),
+        .pix_col    (rx_col),
+        .frame_eof  (rx_eof),
+        .tx_pkt     (rx_pkt_out),
+        .tx_toggle  (rx_tog_out)
+    );
+
+    integer rx_fires = 0;
+    reg     rx_tog_prev = 1'b0;
+    always @(posedge rx_clk) begin
+        if (!rx_rst_n) begin
+            rx_tog_prev <= 1'b0;
+        end else if (rx_tog_out != rx_tog_prev) begin
+            rx_tog_prev <= rx_tog_out;
+            rx_fires <= rx_fires + 1;
+        end
+    end
+
+    // Drive one 640x480 card frame with configurable u_top, u_bot, roll_step (div 10), glare, clutter
+    task drive_rx_card_frame;
+        input [63:0]  pkt;
+        input integer u_top;
+        input integer u_bot;
+        input integer roll_num; // vertical shift = (col - 320) * roll_num / 100 (e.g. +-10 ~= +-6 deg)
+        input         glare;
+        reg [65:0] sp [0:3];
+        integer r, c, ry, sid, local_y, u_cur, x0, dx, unit_idx;
+        reg is_w;
+        integer y_val;
+        begin
+            sp[0] = strip_units(2'd0, pkt[63:48]);
+            sp[1] = strip_units(2'd1, pkt[47:32]);
+            sp[2] = strip_units(2'd2, pkt[31:16]);
+            sp[3] = strip_units(2'd3, pkt[15:0]);
+            for (r = 0; r < 480; r = r + 1) begin
+                for (c = 0; c < 640; c = c + 1) begin
+                    @(negedge rx_clk);
+                    rx_pv  = 1'b1;
+                    rx_col = c[9:0];
+                    rx_eof = 1'b0;
+                    ry = r - ((c - 320) * roll_num) / 100;
+                    // Desk clutter at extreme top/left/right margins
+                    if (c < 12) begin
+                        y_val = 200;
+                    end else if (ry >= 40 && ry < 440) begin
+                        local_y = ry - 40; // 0..399 -> 4 strips of 100px (88px active + 12px white gap)
+                        sid = local_y / 100;
+                        if ((local_y % 100) < 88) begin
+                            u_cur = u_top + ((u_bot - u_top) * sid) / 3;
+                            x0 = (640 - 66 * u_cur) / 2;
+                            dx = c - x0;
+                            if (dx >= 0 && dx < 66 * u_cur) begin
+                                unit_idx = dx / u_cur;
+                                is_w = sp[sid][unit_idx];
+                            end else begin
+                                is_w = 1'b1;
+                            end
+                        end else begin
+                            is_w = 1'b1;
+                        end
+                        if (glare) begin
+                            y_val = is_w ? (170 + (c * 75) / 640) : (15 + (r * 45) / 480);
+                        end else begin
+                            y_val = is_w ? 245 : 10;
+                        end
+                    end else begin
+                        y_val = 25;
+                    end
+                    rx_rgb = gray_to_rgb565(y_val[7:0]);
+                end
+                @(negedge rx_clk);
+                rx_pv = 1'b0;
+                repeat (4) @(negedge rx_clk);
+            end
+            @(negedge rx_clk);
+            rx_eof = 1'b1;
+            @(negedge rx_clk);
+            rx_eof = 1'b0;
+            repeat (80) @(negedge rx_clk);
+        end
+    endtask
+
+    task drive_rx_blank_or_cb;
+        input integer mode; // 0=blank white, 1=checkerboard 24px, 2=checkerboard 40px, 3=PRBS noise
+        integer r, c, y_val;
+        reg [15:0] lfsr;
+        begin
+            lfsr = 16'hACE1;
+            for (r = 0; r < 480; r = r + 1) begin
+                for (c = 0; c < 640; c = c + 1) begin
+                    @(negedge rx_clk);
+                    rx_pv  = 1'b1;
+                    rx_col = c[9:0];
+                    rx_eof = 1'b0;
+                    if (mode == 0) begin
+                        y_val = 240;
+                    end else if (mode == 1) begin
+                        y_val = (((c / 24) ^ (r / 24)) & 1) ? 240 : 12;
+                    end else if (mode == 2) begin
+                        y_val = (((c / 40) ^ (r / 40)) & 1) ? 240 : 12;
+                    end else begin
+                        lfsr = {lfsr[14:0], lfsr[15] ^ lfsr[13] ^ lfsr[12] ^ lfsr[10]};
+                        y_val = lfsr[7:0];
+                    end
+                    rx_rgb = gray_to_rgb565(y_val[7:0]);
+                end
+                @(negedge rx_clk);
+                rx_pv = 1'b0;
+            end
+            @(negedge rx_clk);
+            rx_eof = 1'b1;
+            @(negedge rx_clk);
+            rx_eof = 1'b0;
+            repeat (80) @(negedge rx_clk);
+        end
+    endtask
+
+    // =========================================================================
+    // PART B: Full mes50hp_board_top #(OPT_CTRL_EN=1) end-to-end closed-loop
+    // =========================================================================
+    localparam [9:0]  B_CW   = 10'd640;
+    localparam [9:0]  B_CH   = 10'd48;
+    localparam [10:0] B_PW   = 11'd1024;
+    localparam [9:0]  B_PH   = 10'd48;
+    localparam [11:0] B_TOP  = 12'd48;
+    localparam [11:0] B_BOTY = B_TOP + {2'b00, B_PH}; // 96
+    localparam [11:0] B_HACT = B_BOTY + 12'd72;       // 168
+
+    reg        b_clk50 = 1'b0;
+    reg        b_rst_n = 1'b0;
+    reg        b_pclk  = 1'b0;
+    wire       b_rpclk;
+    always #10     b_clk50 = ~b_clk50;
+    always #10.417 b_pclk  = ~b_pclk;
+    assign #1.25 b_rpclk = b_pclk;
+
+    reg        b_lv = 1'b0, b_lh = 1'b0;
+    reg [7:0]  b_ld = 8'd0;
+    reg        b_rv = 1'b0, b_rh = 1'b0;
+    reg [7:0]  b_rd = 8'd0;
+    wire       b_lscl, b_rscl, b_hd_scl;
+    tri1       b_lsda, b_rsda, b_hd_sda;
+    wire       b_cam_l_rst, b_cam_r_rst, b_hd_rst, b_tx;
+    wire [7:0] b_led;
+    wire       b_hpclk, b_hvs, b_hhs, b_hde;
+    wire [23:0] b_hrgb;
+    wire       b_mrst, b_mck, b_mckn, b_mcke, b_mcs, b_mras, b_mcas, b_mwe, b_modt;
+    wire [14:0] b_ma;
+    wire [2:0]  b_mba;
+    wire [3:0]  b_mdm;
+    wire [3:0]  b_mdqs, b_mdqsn;
+    wire [31:0] b_mdq;
+
+    mes50hp_board_top #(
+        .CAM_W        (B_CW),
+        .CAM_H        (B_CH),
+        .PANO_W       (B_PW),
+        .PANO_H       (B_PH),
+        .SKIP_FRAMES  (4'd0),
+        .ONE_SEC_CYC  (1000),
+        .VOUT_SEC_CYC (1000),
+        .OPT_CTRL_EN  (1)
+    ) dut (
+        .clk_50m      (b_clk50),
+        .sys_rst_n    (b_rst_n),
+        .uart_rx      (1'b1),
+        .uart_tx      (b_tx),
+        .key_n        (3'b111),
+        .option_key_n (4'b1111),
+        .led          (b_led),
+        .cam_l_rst_n  (b_cam_l_rst),
+        .cam_r_rst_n  (b_cam_r_rst),
+        .cam_l_pclk   (b_pclk),
+        .cam_l_vsync  (b_lv),
+        .cam_l_href   (b_lh),
+        .cam_l_data   (b_ld),
+        .cam_l_scl    (b_lscl),
+        .cam_l_sda    (b_lsda),
+        .cam_r_pclk   (b_rpclk),
+        .cam_r_vsync  (b_rv),
+        .cam_r_href   (b_rh),
+        .cam_r_data   (b_rd),
+        .cam_r_scl    (b_rscl),
+        .cam_r_sda    (b_rsda),
+        .hdmi_rst_n   (b_hd_rst),
+        .hdmi_pclk    (b_hpclk),
+        .hdmi_vsync   (b_hvs),
+        .hdmi_hsync   (b_hhs),
+        .hdmi_de      (b_hde),
+        .hdmi_rgb     (b_hrgb),
+        .hdmi_i2c_scl (b_hd_scl),
+        .hdmi_i2c_sda (b_hd_sda),
+        .mem_rst_n    (b_mrst),
+        .mem_ck       (b_mck),
+        .mem_ck_n     (b_mckn),
+        .mem_cke      (b_mcke),
+        .mem_cs_n     (b_mcs),
+        .mem_ras_n    (b_mras),
+        .mem_cas_n    (b_mcas),
+        .mem_we_n     (b_mwe),
+        .mem_odt      (b_modt),
+        .mem_a        (b_ma),
+        .mem_ba       (b_mba),
+        .mem_dm       (b_mdm),
+        .mem_dqs      (b_mdqs),
+        .mem_dqs_n    (b_mdqsn),
+        .mem_dq       (b_mdq)
+    );
+
+    defparam dut.hdmi_init.CLK_FREQ = 400000;
+    defparam dut.core.u_sccb_dual.CLK_FREQ = 800000;
+    defparam dut.core.u_vout_timing_gen.H_ACT  = B_PW;
+    defparam dut.core.u_vout_timing_gen.H_SYNC = 12'd8;
+    defparam dut.core.u_vout_timing_gen.H_BP   = 12'd16;
+    defparam dut.core.u_vout_timing_gen.H_FP   = 12'd24;
+    defparam dut.core.u_vout_timing_gen.V_ACT  = B_HACT;
+    defparam dut.core.u_vout_timing_gen.V_SYNC = 12'd2;
+    defparam dut.core.u_vout_timing_gen.V_BP   = 12'd3;
+    defparam dut.core.u_vout_timing_gen.V_FP   = 12'd2;
+    defparam dut.core.u_osd_overlay.BOTTOM_Y   = B_BOTY;
+
+    // I2C / SCCB ACK responders with transaction recorder & injectable NACK
+    reg force_nack_l = 1'b0;
+    reg force_nack_r = 1'b0;
+    integer sccb_l_writes = 0;
+    integer sccb_r_writes = 0;
+    reg [23:0] sccb_l_last_rx = 24'd0;
+    reg [23:0] sccb_r_last_rx = 24'd0;
+
+    // Behavioral I2C/SCCB ACK responders (matching tb_full_system.v)
+    reg ack_l = 1'b0, ack_r = 1'b0, ack_hd = 1'b0;
+    assign b_lsda   = ack_l  ? 1'b0 : 1'bz;
+    assign b_rsda   = ack_r  ? 1'b0 : 1'bz;
+    assign b_hd_sda = ack_hd ? 1'b0 : 1'bz;
+
+    reg [31:0] l_shift = 0, r_shift = 0;
+    integer sb_l, sb_r, hb_i;
+
+    always begin
+        @(negedge b_lsda);
+        if (b_lscl && b_rst_n) begin
+            l_shift = 32'd0;
+            for (sb_l = 0; sb_l < 32; sb_l = sb_l + 1) begin
+                @(posedge b_lscl); l_shift = {l_shift[30:0], b_lsda};
+                if ((sb_l & 7) == 7) begin
+                    @(negedge b_lscl); ack_l = !force_nack_l;
+                    @(negedge b_lscl); ack_l = 1'b0;
+                end
+            end
+            if (!force_nack_l) begin
+                sccb_l_writes  = sccb_l_writes + 1;
+                sccb_l_last_rx = l_shift[23:0];
+            end
+        end
+    end
+
+    always begin
+        @(negedge b_rsda);
+        if (b_rscl && b_rst_n) begin
+            r_shift = 32'd0;
+            for (sb_r = 0; sb_r < 32; sb_r = sb_r + 1) begin
+                @(posedge b_rscl); r_shift = {r_shift[30:0], b_rsda};
+                if ((sb_r & 7) == 7) begin
+                    @(negedge b_rscl); ack_r = !force_nack_r;
+                    @(negedge b_rscl); ack_r = 1'b0;
+                end
+            end
+            if (!force_nack_r) begin
+                sccb_r_writes  = sccb_r_writes + 1;
+                sccb_r_last_rx = r_shift[23:0];
+            end
+        end
+    end
+
+    always begin
+        @(negedge b_hd_sda);
+        if (b_hd_scl && b_rst_n) begin
+            for (hb_i = 0; hb_i < 32; hb_i = hb_i + 1) begin
+                @(posedge b_hd_scl);
+                if ((hb_i & 7) == 7) begin
+                    @(negedge b_hd_scl); ack_hd = 1'b1;
+                    @(negedge b_hd_scl); ack_hd = 1'b0;
+                end
+            end
+        end
+    end
+
+    initial begin
+        #500_000_000;
+        fail("GLOBAL WATCHDOG TIMEOUT");
+    end
+
+    // HDMI output telemetry strip sniffer (samples REAL hdmi_rgb at y = B_BOTY+40, x = 116..907)
+    reg [11:0] hm_x = 0, hm_y = 0;
+    reg        hm_vs_d = 0, hm_de_d = 0;
+    reg        hm_anchor_l_ok = 0, hm_anchor_r_ok = 0;
+    reg [63:0] hm_telem_shift = 0;
+    reg [63:0] hm_telem_word = 0;
+    reg        hm_telem_valid = 0;
+    integer    hm_frames = 0;
+
+    always @(posedge b_hpclk) begin
+        if (!b_rst_n) begin
+            hm_x <= 0; hm_y <= 0; hm_vs_d <= 0; hm_de_d <= 0;
+            hm_telem_word <= 0; hm_telem_valid <= 0; hm_frames <= 0;
+            hm_anchor_l_ok <= 0; hm_anchor_r_ok <= 0; hm_telem_shift <= 0;
+        end else begin
+            hm_vs_d <= b_hvs;
+            hm_de_d <= b_hde;
+            if (b_hvs && !hm_vs_d) begin
+                hm_y <= 0;
+                hm_x <= 0;
+                hm_frames <= hm_frames + 1;
+            end else if (b_hde) begin
+                if (hm_y == (B_BOTY + 12'd40)) begin
+                    if (hm_x == 12'd122)
+                        hm_anchor_l_ok <= (b_hrgb == 24'hFFFFFF);
+                    if (hm_x == 12'd902) begin
+                        hm_anchor_r_ok <= (b_hrgb == 24'h080C10);
+                        hm_telem_word  <= hm_telem_shift;
+                        hm_telem_valid <= hm_anchor_l_ok && (b_hrgb == 24'h080C10) &&
+                                          (hm_telem_shift[63:56] == 8'hA5) &&
+                                          (fn_crc8(hm_telem_shift[63:8]) == hm_telem_shift[7:0]);
+                    end
+                    if ((hm_x >= 12'd128) && (hm_x <= 12'd895) && (((hm_x - 12'd128) % 12) == 6)) begin
+                        hm_telem_shift <= {hm_telem_shift[62:0], (b_hrgb == 24'hFFFFFF)};
+                    end
+                end
+                hm_x <= hm_x + 12'd1;
+            end else if (hm_de_d && !b_hde) begin
+                hm_x <= 0;
+                hm_y <= hm_y + 12'd1;
+            end
+        end
+    end
+
+    // Drive one full DVP frame on left/right OV5640 ports carrying an optical card on left eye
+    task drive_board_dvp_card;
+        input [63:0]  pkt;
+        input         send_card; // 1=optical card, 0=flat mid-gray scene
+        input integer u_px;
+        reg [65:0] sp [0:3];
+        integer r, c, sid, x0, dx, unit_idx;
+        reg is_w;
+        reg [15:0] pix_l, pix_r;
+        begin
+            if (send_card) begin
+                sp[0] = strip_units(2'd0, pkt[63:48]);
+                sp[1] = strip_units(2'd1, pkt[47:32]);
+                sp[2] = strip_units(2'd2, pkt[31:16]);
+                sp[3] = strip_units(2'd3, pkt[15:0]);
+            end
+            x0 = (640 - 66 * u_px) / 2;
+
+            // VSYNC active high pulse (4 lines)
+            @(negedge b_pclk);
+            b_lv = 1'b1; b_rv = 1'b1; b_lh = 1'b0; b_rh = 1'b0;
+            repeat (16) @(negedge b_pclk);
+            b_lv = 1'b0; b_rv = 1'b0;
+            repeat (16) @(negedge b_pclk);
+
+            for (r = 0; r < B_CH; r = r + 1) begin
+                sid = r / 12; // 48 rows = 4 strips x 12 rows (rows 1..9 active, 0/10/11 white gap)
+                for (c = 0; c < B_CW; c = c + 1) begin
+                    if (send_card) begin
+                        if ((r % 12) >= 1 && (r % 12) <= 9) begin
+                            dx = c - x0;
+                            if (dx >= 0 && dx < 66 * u_px) begin
+                                unit_idx = dx / u_px;
+                                is_w = sp[sid][unit_idx];
+                            end else begin
+                                is_w = 1'b1;
+                            end
+                        end else begin
+                            is_w = 1'b1;
+                        end
+                        pix_l = is_w ? gray_to_rgb565(8'd245) : gray_to_rgb565(8'd10);
+                    end else begin
+                        pix_l = 16'h4408; // greenish mid-gray test scene
+                    end
+                    pix_r = 16'h4408;
+
+                    // RGB565 high byte then low byte (2 PCLK per pixel)
+                    @(negedge b_pclk);
+                    b_lh = 1'b1; b_rh = 1'b1;
+                    b_ld = pix_l[15:8]; b_rd = pix_r[15:8];
+                    @(negedge b_pclk);
+                    b_ld = pix_l[7:0];  b_rd = pix_r[7:0];
+                end
+                @(negedge b_pclk);
+                b_lh = 1'b0; b_rh = 1'b0;
+                b_ld = 8'd0; b_rd = 8'd0;
+                repeat (16) @(negedge b_pclk);
+            end
+            repeat (32) @(negedge b_pclk);
+        end
+    endtask
+
+    task wait_hdmi_frames;
+        input integer n;
+        integer start_f;
+        begin
+            start_f = hm_frames;
+            while (hm_frames < start_f + n) @(posedge b_hpclk);
+        end
+    endtask
+
+    task pulse_dvp_vsync;
+        begin
+            @(negedge b_pclk);
+            b_lv = 1'b1; b_rv = 1'b1; b_lh = 1'b0; b_rh = 1'b0;
+            repeat (16) @(negedge b_pclk);
+            b_lv = 1'b0; b_rv = 1'b0;
+            repeat (80) @(negedge b_pclk);
+        end
+    endtask
+
+    // Send an optical card over 2 consecutive DVP frames (+ closing VSYNC so dvp_rx_channel emits Frame 2 EOF)
+    task send_opt_and_expect;
+        input        force_exec;
+        input [5:0]  seq;
+        input [7:0]  op_addr;
+        input [31:0] data;
+        input [1:0]  exp_status;
+        reg [63:0] pkt;
+        integer tries;
+        begin
+            pkt = make_pkt(force_exec, seq, op_addr, data);
+            drive_board_dvp_card(pkt, 1'b1, 8);
+            drive_board_dvp_card(pkt, 1'b1, 8);
+            pulse_dvp_vsync;
+            // Wait up to 8 HDMI frames for telemetry strip to commit & scan out
+            tries = 0;
+            while (tries < 8 && !(hm_telem_valid && (hm_telem_word[55:50] == seq))) begin
+                wait_hdmi_frames(1);
+                tries = tries + 1;
+            end
+            if (!hm_telem_valid)
+                fail("HDMI telemetry strip invalid or CRC8 mismatch");
+            if (hm_telem_word[55:50] != seq) begin
+                $display("Expected seq=%0d got seq=%0d raw=%h", seq, hm_telem_word[55:50], hm_telem_word);
+                fail("HDMI telemetry seq mismatch");
+            end
+            if (hm_telem_word[49:48] != exp_status) begin
+                $display("seq=%0d op=%h expected status=%0d got %0d raw=%h",
+                         seq, op_addr, exp_status, hm_telem_word[49:48], hm_telem_word);
+                fail("HDMI telemetry status mismatch");
+            end
+        end
+    endtask
+
+    // -------------------------------------------------------------------------
+    // Main test sequence
+    // -------------------------------------------------------------------------
+    reg [63:0] test_pkt;
+    integer prev_l_wr, prev_r_wr, wb_tog_snap;
+
+    initial begin
+        // =====================================================================
+        // PART A: Standalone opt_ctrl_rx tests
+        // =====================================================================
+        rx_rst_n = 1'b0;
+        repeat (10) @(negedge rx_clk);
+        rx_rst_n = 1'b1;
+        repeat (5) @(negedge rx_clk);
+
+        // A1: Scale sweep u = 4, 6, 8, 9 px
+        test_pkt = make_pkt(1'b0, 6'd1, 8'h0F, 32'h1122_3344);
+        drive_rx_card_frame(test_pkt, 4, 4, 0, 1'b0);
+        drive_rx_card_frame(test_pkt, 4, 4, 0, 1'b0);
+        if (rx_fires != 1 || rx_pkt_out != test_pkt[61:16]) fail("A1 u=4 decode failed");
+
+        test_pkt = make_pkt(1'b0, 6'd2, 8'h0F, 32'h5566_7788);
+        drive_rx_card_frame(test_pkt, 6, 6, 0, 1'b0);
+        drive_rx_card_frame(test_pkt, 6, 6, 0, 1'b0);
+        if (rx_fires != 2 || rx_pkt_out != test_pkt[61:16]) fail("A1 u=6 decode failed");
+
+        test_pkt = make_pkt(1'b0, 6'd3, 8'h0F, 32'h99AA_BBCC);
+        drive_rx_card_frame(test_pkt, 8, 8, 0, 1'b0);
+        drive_rx_card_frame(test_pkt, 8, 8, 0, 1'b0);
+        if (rx_fires != 3 || rx_pkt_out != test_pkt[61:16]) fail("A1 u=8 decode failed");
+
+        test_pkt = make_pkt(1'b0, 6'd4, 8'h0F, 32'hDDEE_FF01);
+        drive_rx_card_frame(test_pkt, 9, 9, 0, 1'b0);
+        drive_rx_card_frame(test_pkt, 9, 9, 0, 1'b0);
+        if (rx_fires != 4 || rx_pkt_out != test_pkt[61:16]) fail("A1 u=9 decode failed");
+
+        // A2: Keystone (u=7 top -> u=9 bot) + glare ramp + desk clutter
+        test_pkt = make_pkt(1'b0, 6'd5, 8'h30, 32'h0000_00AB);
+        drive_rx_card_frame(test_pkt, 7, 9, 0, 1'b1);
+        drive_rx_card_frame(test_pkt, 7, 9, 0, 1'b1);
+        if (rx_fires != 5 || rx_pkt_out != test_pkt[61:16]) fail("A2 keystone+glare failed");
+
+        // A3: Roll tilt +6 deg & -6 deg with glare
+        test_pkt = make_pkt(1'b0, 6'd6, 8'h50, 32'hEB1C_1801);
+        drive_rx_card_frame(test_pkt, 7, 7, 10, 1'b1);
+        drive_rx_card_frame(test_pkt, 7, 7, 10, 1'b1);
+        if (rx_fires != 6 || rx_pkt_out != test_pkt[61:16]) fail("A3 roll +6deg failed");
+
+        test_pkt = make_pkt(1'b0, 6'd7, 8'h50, 32'hDC1E_2801);
+        drive_rx_card_frame(test_pkt, 7, 7, -10, 1'b1);
+        drive_rx_card_frame(test_pkt, 7, 7, -10, 1'b1);
+        if (rx_fires != 7 || rx_pkt_out != test_pkt[61:16]) fail("A3 roll -6deg failed");
+
+        // A4: Edge lock - hold static card 5 frames (force=0) -> still 0 extra fires
+        repeat (5) drive_rx_card_frame(test_pkt, 7, 7, 0, 1'b0);
+        if (rx_fires != 7) fail("A4 force=0 static hold re-triggered");
+
+        // A5: Edge lock with force=1 held 5 frames -> fires EXACTLY ONCE (no 60Hz spam!)
+        test_pkt = make_pkt(1'b1, 6'd7, 8'h0F, 32'hBEEF_F00D);
+        repeat (5) drive_rx_card_frame(test_pkt, 8, 8, 0, 1'b0);
+        if (rx_fires != 8) fail("A5 force=1 static hold must fire exactly once");
+
+        // A6: 4 blank frames re-arm card_consumed -> same force=1 card fires ONCE again
+        repeat (4) drive_rx_blank_or_cb(0);
+        repeat (3) drive_rx_card_frame(test_pkt, 8, 8, 0, 1'b0);
+        if (rx_fires != 9) fail("A6 force=1 re-arm after 4 blank frames failed");
+
+        // A7: Negative false-trigger guard (10 frames of checkerboards + PRBS noise)
+        repeat (4) drive_rx_blank_or_cb(1); // 24px checkerboard
+        repeat (3) drive_rx_blank_or_cb(2); // 40px checkerboard
+        repeat (3) drive_rx_blank_or_cb(3); // PRBS noise
+        if (rx_fires != 9) fail("A7 false trigger on checkerboard or random noise");
+        $display("tb_opt_ctrl: Part A standalone opt_ctrl_rx checks done (fires=%0d)", rx_fires);
+
+        // =====================================================================
+        // PART B: Full mes50hp_board_top #(OPT_CTRL_EN=1) closed-loop
+        // =====================================================================
+        b_rst_n = 1'b0;
+        repeat (40) @(negedge b_clk50);
+        b_rst_n = 1'b1;
+
+        // Wait for DDR, OV5640 dual SCCB init, and MS7210 init
+        while (!(dut.core.ddr_init_done && dut.core.cam_init_done && dut.hdmi_configured))
+            @(posedge b_clk50);
+        // Prime dvp_rx_channel VSYNC polarity auto-detection with one warm-up scene frame
+        drive_board_dvp_card(64'd0, 1'b0, 8);
+        wait_hdmi_frames(2);
+
+        // B1: NOP_PING (0x0F) -> verify exact 32-bit cookie echo on HDMI telemetry strip
+        send_opt_and_expect(1'b0, 6'd1, 8'h0F, 32'hCAFE_BABE, 2'd1);
+        if (hm_telem_word[47:40] != 8'hFF || hm_telem_word[39:8] != 32'hCAFE_BABE)
+            fail("B1 NOP_PING echo mismatch on HDMI telemetry strip");
+
+        // B2: HMI_OVERRIDE (0x30): ovr=1, view=1, blend=3, color=1, dp=1, osd=0 -> 0x7B
+        send_opt_and_expect(1'b0, 6'd2, 8'h30, 32'h0000_007B, 2'd1);
+        send_opt_and_expect(1'b0, 6'd3, 8'h60, 32'h0000_0000, 2'd1);
+        // Check view=1 ([29:28]), blend=3 ([27:26]), dp=1 ([24]), osd=0 ([23]), hmi_ovr=1 ([22])
+        if (hm_telem_word[37:36] != 2'd1 || hm_telem_word[35:34] != 2'd3 ||
+            hm_telem_word[32] != 1'b1 || hm_telem_word[31] != 1'b0 || hm_telem_word[30] != 1'b1)
+            fail("B2 HMI_OVERRIDE status telemetry mismatch");
+
+        // B3: SCCB_RAW_WR (0x40): bad target=00 -> BAD_ARG; Left-only, Right-only, Dual, NACK -> SCCB_ERR
+        send_opt_and_expect(1'b0, 6'd4, 8'h40, 32'h003A_0F44, 2'd2); // BAD_ARG
+
+        prev_l_wr = sccb_l_writes; prev_r_wr = sccb_r_writes;
+        send_opt_and_expect(1'b0, 6'd5, 8'h40, 32'h013A_0F44, 2'd1); // Left only
+        if (sccb_l_writes != prev_l_wr + 1 || sccb_r_writes != prev_r_wr || sccb_l_last_rx != 24'h3A0F44)
+            fail("B3 SCCB left-only write mismatch");
+
+        prev_l_wr = sccb_l_writes; prev_r_wr = sccb_r_writes;
+        send_opt_and_expect(1'b0, 6'd6, 8'h40, 32'h023A_1032, 2'd1); // Right only
+        if (sccb_r_writes != prev_r_wr + 1 || sccb_l_writes != prev_l_wr || sccb_r_last_rx != 24'h3A1032)
+            fail("B3 SCCB right-only write mismatch");
+
+        force_nack_r = 1'b1;
+        send_opt_and_expect(1'b0, 6'd7, 8'h40, 32'h033A_11AA, 2'd3); // Dual with right NACK -> SCCB_ERR
+        force_nack_r = 1'b0;
+        send_opt_and_expect(1'b0, 6'd8, 8'h60, 32'h0000_0030, 2'd1);
+        if (hm_telem_word[38] != 1'b1 || hm_telem_word[37] != 1'b0 || hm_telem_word[31:8] != 24'h3A11AA)
+            fail("B3 SCCB telemetry 0x30 mismatch after NACK");
+
+        // B4: WB_MANUAL_SET (0x41): neutral unity R=0x400, B=0x400 -> syncs color_equalizer without double wb_req_toggle
+        wb_tog_snap = dut.core.wb_req_toggle;
+        send_opt_and_expect(1'b0, 6'd9, 8'h41, 32'h0000_00FF, 2'd2); // R=0 < 0x100 -> BAD_ARG
+        send_opt_and_expect(1'b0, 6'd10, 8'h41, (32'h400 << 12) | 32'h400, 2'd1);
+        if (dut.core.wb_req_toggle != wb_tog_snap[0])
+            fail("B4 WB_MANUAL_SET must not double-trigger color_equalizer.wb_req_toggle");
+        send_opt_and_expect(1'b0, 6'd11, 8'h60, 32'h0000_0003, 2'd1);
+        if (hm_telem_word[35:24] != 12'h400 || hm_telem_word[18:8] != 11'h400)
+            fail("B4 WB_MANUAL_SET color_equalizer telemetry 0x03 mismatch");
+
+        // B5: COLOR_GAIN_OVR (0x51): out-of-range rejected, per-channel set, single-channel l:r:off via bit[16], clear all
+        send_opt_and_expect(1'b0, 6'd12, 8'h51, (32'd64 << 4) | 32'h1, 2'd2); // < 128 -> BAD_ARG
+        send_opt_and_expect(1'b0, 6'd13, 8'h51, (32'd1024 << 4) | 32'h1, 2'd1); // Left R = 2.0x
+        if (dut.core.opt_color_ovr_mask != 6'b000001 || dut.core.opt_color_ovr_gain[11:0] != 12'd1024)
+            fail("B5 COLOR_GAIN_OVR per-channel mask/gain mismatch");
+        send_opt_and_expect(1'b0, 6'd26, 8'h51, (32'd768 << 4) | 32'h7, 2'd1); // Right G (eye=1,ch=1,en=1) = 1.5x
+        if (dut.core.opt_color_ovr_mask != 6'b010001 || dut.core.opt_color_ovr_gain[59:48] != 12'd768)
+            fail("B5 COLOR_GAIN_OVR Right-G mask/gain mismatch");
+        send_opt_and_expect(1'b0, 6'd27, 8'h51, 32'h0001_0000, 2'd1); // l:r:off (bit[16]=1, eye=0, ch=0, en=0)
+        if (dut.core.opt_color_ovr_mask != 6'b010000)
+            fail("B5 COLOR_GAIN_OVR single-channel l:r:off must preserve other channels");
+        send_opt_and_expect(1'b0, 6'd14, 8'h51, 32'h0000_0000, 2'd1); // Clear all 6 masks
+        if (dut.core.opt_color_ovr_mask != 6'b000000)
+            fail("B5 COLOR_GAIN_OVR clear-all failed");
+
+        // B6: VEG_THRESH_CFG (0x50): invalid ymin>=ymax -> BAD_ARG; valid -> applied
+        send_opt_and_expect(1'b0, 6'd15, 8'h50, 32'h6464_2801, 2'd2); // ymin=100 >= ymax=100 -> BAD_ARG
+        send_opt_and_expect(1'b0, 6'd16, 8'h50, 32'hDC1E_2801, 2'd1); // exg=40, ymin=30, ymax=220
+        if (!dut.core.opt_veg_ovr_en || dut.core.opt_veg_exg_thr != 8'd40 ||
+            dut.core.opt_veg_y_min != 8'd30 || dut.core.opt_veg_y_max != 8'd220)
+            fail("B6 VEG_THRESH_CFG not applied");
+
+        // B7: Geometry hot-update (H_L_02 + OV_X_START + COMMIT) & telemetry readback
+        send_opt_and_expect(1'b0, 6'd17, 8'h02, 32'h0012_0000, 2'd1);
+        send_opt_and_expect(1'b0, 6'd18, 8'h20, 32'd300,       2'd1);
+        send_opt_and_expect(1'b0, 6'd19, 8'hFF, 32'd0,         2'd1);
+        wait_hdmi_frames(2);
+        send_opt_and_expect(1'b0, 6'd20, 8'h60, 32'h0000_0012, 2'd1);
+        if (hm_telem_word[35:8] != 28'h012_0000) fail("B7 H_L_02 commit readback 0x12 mismatch");
+        send_opt_and_expect(1'b0, 6'd21, 8'h60, 32'h0000_0022, 2'd1);
+        if (hm_telem_word[18:8] != 11'd300) fail("B7 ov_x_start commit readback 0x22 mismatch");
+
+        // B8: Unbrickability - write extreme out-of-bounds H_L_02 + VIEW_RIGHT, still decode release_all!
+        send_opt_and_expect(1'b0, 6'd22, 8'h02, 32'h0700_0000, 2'd1);
+        send_opt_and_expect(1'b0, 6'd23, 8'hFF, 32'd0,         2'd1);
+        send_opt_and_expect(1'b0, 6'd24, 8'h30, 32'h0000_00F5, 2'd1); // VIEW_RIGHT (2) + ovr=1
+        wait_hdmi_frames(2);
+        send_opt_and_expect(1'b0, 6'd25, 8'h31, 32'h0000_0007, 2'd1); // release_all
+        if (dut.core.opt_hmi_ovr_en || dut.core.opt_veg_ovr_en || (dut.core.opt_color_ovr_mask != 6'd0))
+            fail("B8 release_all did not restore defaults under bricked warp/VIEW_RIGHT");
+
+        $display("tb_opt_ctrl PASS rx_robust=u4..9,keystone,roll+-6,glare,cb_reject=0,edge_lock=OK closed_loop=ping,hmi,sccb,wb,color,veg,geom,unbrick");
+        $finish;
+    end
+
+endmodule

@@ -23,7 +23,7 @@ module tb_dp_color_blend;
     wire [10:0] wb_b;
     color_equalizer equalizer(clk,rst,comp,vs,1'b0,de,{1'b0,x},{2'b0,y},de,x,y,
         left,right,de && x<=end_x,de && x>=A,ov,ev,eh,ed,ex,ey,ep,px,py,l,r,el,er,eo,diff,
-        wb_trig,wb_rst,wb_tog,wb_r,wb_b);
+        wb_trig,wb_rst,wb_tog,wb_r,wb_b,1'b0,12'd0,11'd0,6'd0,72'd0);
     dp_seam_finder #(H) finder(clk,rst,dp_enable,11'd32,end_x,ev,ed,eo,px,py,l,r,sy,sx,ready);
     wire bd,bmask,on_seam;
     wire [10:0] bx;

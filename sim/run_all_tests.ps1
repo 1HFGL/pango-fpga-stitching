@@ -2,7 +2,7 @@
 param(
     [string]$ModelSimBin = 'C:/Library/modelsim/win64',
     [string]$Python = '',
-    [ValidateSet('all','tb_top_skeleton','tb_dvp_sync_mon','tb_warp_bilinear','tb_dp_color_blend','tb_eth_udp_tx','tb_full_system','tb_production_stress','tb_uart_calibration','tb_board_bringup','tb_flat_preset','tb_auto_calib','tb_veg_monitor')]
+    [ValidateSet('all','tb_top_skeleton','tb_dvp_sync_mon','tb_warp_bilinear','tb_dp_color_blend','tb_eth_udp_tx','tb_full_system','tb_production_stress','tb_uart_calibration','tb_board_bringup','tb_flat_preset','tb_auto_calib','tb_veg_monitor','tb_opt_ctrl')]
     [string]$Test = 'all',
     [ValidateRange(-1,14)][int]$BringupCase = -1,
     [ValidateSet('none','warp','blend','uart','redisplay')][string]$Fault = 'none',
@@ -517,7 +517,7 @@ try {
     }
 
     # Order longest tasks first so the critical path starts immediately.
-    $orderedBenches = @('tb_auto_calib','tb_flat_preset','tb_veg_monitor','tb_production_stress','tb_full_system','tb_board_bringup','tb_dvp_sync_mon','tb_uart_calibration','tb_eth_udp_tx','tb_warp_bilinear','tb_dp_color_blend','tb_top_skeleton')
+    $orderedBenches = @('tb_auto_calib','tb_flat_preset','tb_veg_monitor','tb_production_stress','tb_full_system','tb_board_bringup','tb_opt_ctrl','tb_dvp_sync_mon','tb_uart_calibration','tb_eth_udp_tx','tb_warp_bilinear','tb_dp_color_blend','tb_top_skeleton')
     foreach ($bench in $orderedBenches) {
         if ($benches -notcontains $bench) { continue }
         if ($bench -eq 'tb_board_bringup') {

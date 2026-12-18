@@ -4,7 +4,8 @@
 
 module osd_overlay #(
     parameter [11:0] BOTTOM_Y=`UI_BOT_Y0,
-    parameter integer PANO_W=`DEF_PANO_W,PANO_H=`DEF_PANO_H
+    parameter integer PANO_W=`DEF_PANO_W,PANO_H=`DEF_PANO_H,
+    parameter integer OPT_CTRL_EN=0
 ) (
     input  wire         clk_ctrl,rst_ctrl_n,
     input  wire         clk_vout,
@@ -57,7 +58,12 @@ module osd_overlay #(
     output reg  [23:0]  osd_l_rgb,
     output reg  [23:0]  osd_r_rgb,
     output reg          osd_valid_mask,
-    output reg          osd_on_seam
+    output reg          osd_on_seam,
+
+    // Lab-only optical status text & 64-bit bottom telemetry strip (gated by OPT_CTRL_EN)
+    input  wire [5:0]   opt_osd_seq,
+    input  wire [1:0]   opt_osd_state,
+    input  wire [63:0]  opt_telem_frame
 );
 
     wire [1:0] frame_view,frame_blend;
@@ -269,6 +275,7 @@ module osd_overlay #(
     wire [3:0] r_tens = bcd_tens(r_clamped), r_ones = bcd_ones(r_clamped, r_tens);
     wire [3:0] y_tens = bcd_tens(y_clamped), y_ones = bcd_ones(y_clamped, y_tens);
     wire [3:0] g_tens = bcd_tens(g_clamped), g_ones = bcd_ones(g_clamped, g_tens);
+    wire [3:0] opt_tens = bcd_tens({1'b0, opt_osd_seq}), opt_ones = bcd_ones({1'b0, opt_osd_seq}, opt_tens);
     wire [3:0] cell_tens = cur_digits[7:4], cell_ones = cur_digits[3:0];
     wire cell_full = (cell_tens == 4'd10);
 
@@ -391,6 +398,17 @@ module osd_overlay #(
                 78: symbol=veg_armed_r ? "Y" : "G";
                 79: symbol=veg_armed_r ? "6" : ("0"+g_tens);
                 80: symbol=veg_armed_r ? " " : ("0"+g_ones);
+                84: if (OPT_CTRL_EN != 0) symbol="O";
+                85: if (OPT_CTRL_EN != 0) symbol="P";
+                86: if (OPT_CTRL_EN != 0) symbol="T";
+                88: if (OPT_CTRL_EN != 0) symbol="0"+opt_tens;
+                89: if (OPT_CTRL_EN != 0) symbol="0"+opt_ones;
+                91: if (OPT_CTRL_EN != 0) case (opt_osd_state)
+                    2'd1: symbol="O"; 2'd2: symbol="E"; 2'd3: symbol="B"; default: symbol="-";
+                endcase
+                92: if (OPT_CTRL_EN != 0) case (opt_osd_state)
+                    2'd1: symbol="K"; 2'd2: symbol="R"; 2'd3: symbol="S"; default: symbol="-";
+                endcase
                 default: symbol=" ";
             endcase
         end
@@ -431,7 +449,38 @@ module osd_overlay #(
             ink = face[(6 - gybit) * 5 + 5 - gxbit];
     end
 
-    wire [23:0] bar_rgb = ink ? 24'hffffff : top_bar ? 24'h153148 : 24'h203948;
+    // Lab-only 64-bit B&W machine telemetry strip at y=BOTTOM_Y+36..BOTTOM_Y+51 (564..579)
+    // Strictly clear of hdmi_capture.py y_probe rows {534, 537, 586, 593}. Shift register avoids 64:1 mux.
+    reg [3:0]  telem_sub;
+    reg [63:0] telem_sr;
+    always @(posedge clk_vout or negedge rst_vout_n) begin
+        if (!rst_vout_n) begin
+            telem_sub <= 4'd0;
+            telem_sr  <= 64'd0;
+        end else if ((OPT_CTRL_EN != 0) && blend_de) begin
+            if (blend_x == 12'd127) begin
+                telem_sub <= 4'd0;
+                telem_sr  <= opt_telem_frame;
+            end else if ((blend_x >= 12'd128) && (blend_x <= 12'd895)) begin
+                if (telem_sub == 4'd11) begin
+                    telem_sub <= 4'd0;
+                    telem_sr  <= {telem_sr[62:0], 1'b0};
+                end else begin
+                    telem_sub <= telem_sub + 4'd1;
+                end
+            end
+        end
+    end
+    wire in_telem_y     = (OPT_CTRL_EN != 0) && blend_de &&
+                          (blend_y >= (BOTTOM_Y + 12'd36)) && (blend_y <= (BOTTOM_Y + 12'd51));
+    wire telem_anchor_l = in_telem_y && (blend_x >= 12'd116) && (blend_x <= 12'd127);
+    wire telem_data_box = in_telem_y && (blend_x >= 12'd128) && (blend_x <= 12'd895);
+    wire telem_anchor_r = in_telem_y && (blend_x >= 12'd896) && (blend_x <= 12'd907);
+    wire on_telem       = telem_anchor_l || telem_data_box || telem_anchor_r;
+    wire telem_pix_hi   = telem_anchor_l || (telem_data_box && telem_sr[63]);
+
+    wire [23:0] bar_rgb = on_telem ? (telem_pix_hi ? 24'hffffff : 24'h080c10) :
+                          (ink ? 24'hffffff : top_bar ? 24'h153148 : 24'h203948);
 
     wire [2:0] border_w = (cur_state == 2'd0) ? 3'd1 : ((CELL_W >= 64) ? 3'd3 : 3'd1);
     wire on_border = in_grid && (

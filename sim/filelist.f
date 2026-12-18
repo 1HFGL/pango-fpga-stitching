@@ -26,6 +26,9 @@
 ../rtl/display/osd_overlay.v
 ../rtl/display/hdmi_tx_packer.v
 ../rtl/display/board_hmi_ctrl.v
+../rtl/lab/opt_ctrl_rx.v
+../rtl/lab/opt_ctrl_hub.v
+../rtl/lab/opt_vout_bridge.v
 ../rtl/top_dual_stitch.v
 ../rtl/board/mes50hp_board_top.v
 tb_top_skeleton.v

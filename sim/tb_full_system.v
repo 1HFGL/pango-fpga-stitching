@@ -660,7 +660,11 @@ module check_run_leds(input wire clk,reset_n,output reg done=0);
         .auto_busy_vout(cal_busy),.auto_start_vout(cal_start),.auto_cancel_vout(cal_cancel),
         .veg_base_armed_vout(veg_armed),.veg_base_confirm_vout(veg_confirm),
         .en_osd_vout(osd_en),.en_eth_tx_vout(key7_toggle),.clr_err_pulse_ctrl(),
-        .hdmi_reinit_pulse_ctrl(hdmi_reinit),.led(lamps),.seg_sel(),.seg_data());
+        .hdmi_reinit_pulse_ctrl(hdmi_reinit),.led(lamps),.seg_sel(),.seg_data(),
+        .opt_clr_err_pulse(1'b0),.opt_hdmi_reinit_pulse(1'b0),.opt_hmi_ovr_en(1'b0),
+        .opt_hmi_view(2'd0),.opt_hmi_blend(2'd0),.opt_hmi_color(1'b0),.opt_hmi_dp(1'b0),
+        .opt_hmi_osd_val(1'b0),.opt_auto_start(1'b0),.opt_auto_cancel(1'b0),
+        .opt_preset_toggle(1'b0),.opt_veg_base_confirm(1'b0));
     integer i;
     reg expected_heartbeat,expected_grade;
     initial begin
@@ -957,7 +961,10 @@ module check_board_controls(input wire clk,rst_n,output reg bcd_done=0,bus_done=
         .cam_l_scl(sc_l_scl),.cam_l_sda(sc_l_sda),
         .cam_r_scl(sc_r_scl),.cam_r_sda(sc_r_sda),
         .wb_req_toggle(wb_tog_t),.wb_r_gain(wb_r_t),.wb_b_gain(wb_b_t),
-        .cam_init_done(sc_done));
+        .cam_init_done(sc_done),
+        .opt_sccb_raw_req(1'b0),.opt_sccb_target(2'd0),.opt_sccb_word(24'd0),
+        .opt_wb_req(1'b0),.opt_wb_r_gain(12'd0),.opt_wb_b_gain(11'd0),
+        .opt_sccb_busy(),.opt_sccb_done_pulse(),.opt_sccb_l_ok(),.opt_sccb_r_ok(),.opt_sccb_last_word());
     mes50hp_ms7210_init #(.CLK_FREQ(400000)) hd_dut(
         .clk(clk),.rst_n(rst_n && hd_rst_t),
         .scl(hd_t_scl),.sda(hd_t_sda),.configured(hd_t_cfg));

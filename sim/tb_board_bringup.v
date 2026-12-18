@@ -403,7 +403,8 @@ module audit_veg_osd(input wire start,output reg done=0);
         .blend_rgb({luma,luma,luma}),.blend_l_rgb(LEFT_RGB),.blend_r_rgb(RIGHT_RGB),
         .blend_valid_mask(1'b1),.blend_on_seam(1'b0),.blend_dp_used(1'b0),
         .osd_vsync(),.osd_hsync(),.osd_de(),.osd_rgb(rgb),.osd_l_rgb(),.osd_r_rgb(),
-        .osd_valid_mask(),.osd_on_seam());
+        .osd_valid_mask(),.osd_on_seam(),
+        .opt_osd_seq(6'd0),.opt_osd_state(2'd0),.opt_telem_frame(64'd0));
 
     integer blanks=0;
     task blank;

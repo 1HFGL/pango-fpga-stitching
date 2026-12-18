@@ -5,7 +5,8 @@
 module board_hmi_ctrl #(
     parameter integer CLK_FREQ = 50_000_000,
     parameter [0:0]   OSD_DEFAULT = 1'b0,
-    parameter integer VOUT_FREQ = CLK_FREQ
+    parameter integer VOUT_FREQ = CLK_FREQ,
+    parameter integer OPT_CTRL_EN = 0
 ) (
     input  wire       clk_ctrl,
     input  wire       rst_ctrl_n,
@@ -45,7 +46,21 @@ module board_hmi_ctrl #(
 
     output wire [7:0] led,
     output wire [5:0] seg_sel,
-    output wire [7:0] seg_data
+    output wire [7:0] seg_data,
+
+    // Lab-only optical HMI overrides & pulses (gated by OPT_CTRL_EN)
+    input  wire       opt_clr_err_pulse,
+    input  wire       opt_hdmi_reinit_pulse,
+    input  wire       opt_hmi_ovr_en,
+    input  wire [1:0] opt_hmi_view,
+    input  wire [1:0] opt_hmi_blend,
+    input  wire       opt_hmi_color,
+    input  wire       opt_hmi_dp,
+    input  wire       opt_hmi_osd_val,
+    input  wire       opt_auto_start,
+    input  wire       opt_auto_cancel,
+    input  wire       opt_preset_toggle,
+    input  wire       opt_veg_base_confirm
 );
 
     localparam SCAN_DIV = CLK_FREQ>=6000 ? CLK_FREQ/6000 : 1;
@@ -107,8 +122,8 @@ module board_hmi_ctrl #(
             end
         end
     end
-    assign clr_err_pulse_ctrl=clear_short;
-    assign hdmi_reinit_pulse_ctrl=reinit_pulse;
+    assign clr_err_pulse_ctrl=clear_short || ((OPT_CTRL_EN != 0) && opt_clr_err_pulse);
+    assign hdmi_reinit_pulse_ctrl=reinit_pulse || ((OPT_CTRL_EN != 0) && opt_hdmi_reinit_pulse);
     reg [7:0] controls1,controls2,controls3,controls;
     always @(posedge clk_vout or negedge rst_vout_n) begin
         if (!rst_vout_n) begin controls1<=8'h08; controls2<=8'h08; controls3<=8'h08; controls<=8'h08; end
@@ -175,6 +190,12 @@ module board_hmi_ctrl #(
                     end else key6_ticks<=key6_ticks+1'b1;
                 end
             end
+            if ((OPT_CTRL_EN != 0) && opt_veg_base_confirm) begin
+                veg_base_confirm_vout<=1'b1;
+                veg_base_armed_vout<=1'b0;
+                key6_arm_ticks<=0;
+                veg_osd_en<=1'b1;
+            end
         end
     end
     reg [key7_bits(KEY7_HOLD_CYC-1)-1:0] key7_ticks;
@@ -195,14 +216,18 @@ module board_hmi_ctrl #(
                     auto_start_vout<=1; key7_consumed<=1;
                 end else key7_ticks<=key7_ticks+1'b1;
             end
+            if ((OPT_CTRL_EN != 0) && opt_auto_start)  auto_start_vout<=1'b1;
+            if ((OPT_CTRL_EN != 0) && opt_auto_cancel) auto_cancel_vout<=1'b1;
         end
     end
+    wire use_opt_hmi = (OPT_CTRL_EN != 0) && opt_hmi_ovr_en;
     // Legacy simulation exposes the preset toggle as the virtual UDP enable.
-    assign en_eth_tx_vout=preset_toggle;
-    assign en_osd_vout=veg_osd_en;
-    assign en_dp_seam_vout=controls[5];
-    assign en_color_comp_vout=controls[4] && view_mode_vout!=`VIEW_LEFT && view_mode_vout!=`VIEW_RIGHT;
-    assign {blend_mode_vout,view_mode_vout}=controls[3:0];
+    assign en_eth_tx_vout=(OPT_CTRL_EN != 0) ? (preset_toggle ^ opt_preset_toggle) : preset_toggle;
+    assign en_osd_vout=use_opt_hmi ? opt_hmi_osd_val : veg_osd_en;
+    assign en_dp_seam_vout=use_opt_hmi ? opt_hmi_dp : controls[5];
+    assign view_mode_vout=use_opt_hmi ? opt_hmi_view : controls[1:0];
+    assign blend_mode_vout=use_opt_hmi ? opt_hmi_blend : controls[3:2];
+    assign en_color_comp_vout=(use_opt_hmi ? opt_hmi_color : controls[4]) && view_mode_vout!=`VIEW_LEFT && view_mode_vout!=`VIEW_RIGHT;
     wire [7:0] diagnostic_led={hdmi_configured,param_updated_led,cam_drop_err_r,cam_drop_err_l,
                               cam_sync_ok,cam_init_done,ddr_init_done,pll_locked};
     wire rate_grade=out_fps_val>=60 || (out_fps_val>=25 && heartbeat);

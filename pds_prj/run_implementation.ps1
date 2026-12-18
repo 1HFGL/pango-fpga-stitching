@@ -7,6 +7,8 @@ param(
     [string]$EvidenceDir,
     [string]$Python = '',
     [switch]$DevFast,
+    [switch]$LabOptCtrl,
+    [ValidateRange(0,9999)][int]$PnRSeed = 0,
     [switch]$Compress,
     [switch]$ReuseValid,
     [switch]$Force,
@@ -141,6 +143,8 @@ if ($Scope -eq 'board' -and !$OemDdrReference) {
 $Python = Resolve-RepoPython $Python (Join-Path $PSScriptRoot '..')
 if ($IoZeroReference -and $Scope -ne 'io') { throw 'The zero-delay reference requires -Scope io' }
 if ($DevFast -and ($Scope -ne 'board' -or $OemDdrReference)) { throw '-DevFast requires -Scope board without -OemDdrReference' }
+if ($LabOptCtrl -and !$DevFast) { throw '-LabOptCtrl is restricted to -DevFast dev builds (official signoff bitstream is locked to OPT_CTRL_EN=0)' }
+if ($PnRSeed -gt 0 -and !$DevFast) { throw '-PnRSeed is restricted to -DevFast dev builds (official signoff seed is locked in mes50hp_stitch.pds)' }
 if ($Compress -and !$DevFast) { throw '-Compress is restricted to -DevFast dev builds (official signoff bitstream flags are locked)' }
 if ($ReuseValid -and ($DevFast -or $Scope -ne 'board' -or $OemDdrReference)) { throw '-ReuseValid requires official -Scope board build' }
 if ($EvidenceDir) {
@@ -199,7 +203,8 @@ if ($ReuseValid -and !$Force) {
 }
 
 if ($DevFast) {
-    $stage = Join-Path ([IO.Path]::GetTempPath()) 'mes50hp_devfast'
+    $stageName = if ($LabOptCtrl) { 'mes50hp_devfast_lab' } else { 'mes50hp_devfast' }
+    $stage = Join-Path ([IO.Path]::GetTempPath()) $stageName
 } else {
     $stage = Join-Path ([IO.Path]::GetTempPath()) ("mes50hp_{0}_{1}" -f $Scope,[guid]::NewGuid().ToString('N'))
 }
@@ -224,13 +229,22 @@ if ($DevFast) {
     $curFp = Get-VideoFingerprint $Python $videoGuard $sourceRoot
     $devBitPath = Join-Path $devOutDir 'mes50hp_board_top.sbit'
     $devDescPath = Join-Path $devOutDir 'devfast_bitstream.json'
+    $effLabSeed = if ($PnRSeed -gt 0) { $PnRSeed } elseif ($LabOptCtrl) { 3 } else { 58 }
+    $labCdcSrc = Join-Path $PSScriptRoot 'diagnostics/mes50hp_lab_opt_cdc.fdc'
+    $curLabCdcSha = if ($LabOptCtrl) {
+        if (!(Test-Path -LiteralPath $labCdcSrc -PathType Leaf)) { throw "Missing $labCdcSrc" }
+        Get-PdsSha256 $labCdcSrc
+    } else { '' }
     if (!$Force -and (Test-Path -LiteralPath $devDescPath -PathType Leaf) -and (Test-Path -LiteralPath $devBitPath -PathType Leaf)) {
         try {
             $prevDesc = Get-Content -LiteralPath $devDescPath -Raw -Encoding UTF8 | ConvertFrom-Json
             if ([bool]$prevDesc.compressed -eq [bool]$Compress -and
+                [bool]$prevDesc.lab_opt_ctrl -eq [bool]$LabOptCtrl -and
+                [string]$prevDesc.lab_cdc_sha256 -eq $curLabCdcSha -and
+                [int]($prevDesc.pnr_seed) -eq $effLabSeed -and
                 (Invoke-GuardStatus $Python $videoGuard $sourceRoot $devOutDir -DevFast).ExitCode -eq 0) {
                 $totalSw.Stop()
-                Write-Output ("DEVFAST_CACHE_HIT sbit=$devBitPath timing_met=$($prevDesc.timing_met) compressed=$($prevDesc.compressed) time={0:F2}s (NOT FOR OFFICIAL SIGNOFF)" -f $totalSw.Elapsed.TotalSeconds)
+                Write-Output ("DEVFAST_CACHE_HIT sbit=$devBitPath timing_met=$($prevDesc.timing_met) lab_opt_ctrl=$([bool]$prevDesc.lab_opt_ctrl) compressed=$($prevDesc.compressed) time={0:F2}s (NOT FOR OFFICIAL SIGNOFF)" -f $totalSw.Elapsed.TotalSeconds)
                 exit 0
             }
         } catch {}
@@ -241,17 +255,46 @@ if ($DevFast) {
     foreach ($dirName in @('constraints','ip')) {
         Sync-DirectoryIfChanged (Join-Path $PSScriptRoot $dirName) (Join-Path $project $dirName)
     }
-    $fastPnrCmd = '(_command cmd_pnr (_gci_state (_integer 0)) (_option mode (_string "fast")) (_option fix_hold_violation (_switch ON)) (_option fix_hold_violation_in_route (_switch ON)) (_option fix_hold_violation_threshold_for_clk_tree (_integer 150)) (_option refineplacement_iteration (_integer 10)) (_option gplace_seed (_integer 58)))'
-    $srcPdsHash = (Get-PdsSha256 (Join-Path $PSScriptRoot 'mes50hp_stitch.pds')) + '|' + $fastPnrCmd
+    $labTag = 'OPT=0'
+    if ($LabOptCtrl) {
+        Sync-FileIfChanged $labCdcSrc (Join-Path $project 'constraints/mes50hp_lab_opt_cdc.fdc')
+        $stagedBoard = Join-Path $stage 'rtl/board/mes50hp_board_top.v'
+        $boardSrc = [IO.File]::ReadAllText($stagedBoard)
+        $optRegex = 'parameter integer OPT_CTRL_EN\s*=\s*0'
+        if ([regex]::Matches($boardSrc, $optRegex).Count -ne 1) {
+            throw 'Cannot locate OPT_CTRL_EN = 0 default in staged mes50hp_board_top.v'
+        }
+        $boardPatched = [regex]::Replace($boardSrc, $optRegex, 'parameter integer OPT_CTRL_EN = 1')
+        if ($boardPatched -ne $boardSrc) { [IO.File]::WriteAllText($stagedBoard, $boardPatched) }
+        $labTag = 'OPT=1|' + $curLabCdcSha
+    }
+    $fastPnrCmd = "(_command cmd_pnr (_gci_state (_integer 0)) (_option mode (_string `"fast`")) (_option fix_hold_violation (_switch ON)) (_option fix_hold_violation_in_route (_switch ON)) (_option fix_hold_violation_threshold_for_clk_tree (_integer 150)) (_option refineplacement_iteration (_integer 10)) (_option gplace_seed (_integer $effLabSeed)))"
+    # Keep the tuned performance PnR settings when -LabOptCtrl is enabled so the hardware bring-up bitstream meets DDR3 & video STA cleanly.
+    $pnrModeTag = if ($LabOptCtrl) { "PNR=perf|seed=$effLabSeed" } else { $fastPnrCmd }
+    $srcPdsHash = (Get-PdsSha256 (Join-Path $PSScriptRoot 'mes50hp_stitch.pds')) + '|' + $pnrModeTag + '|' + $labTag
     $pdsStamp = Join-Path $stage 'devfast_pds.sha256'
     $pdsChanged = $Force -or !(Test-Path -LiteralPath $manifestPath -PathType Leaf) -or
                   !(Test-Path -LiteralPath $pdsStamp -PathType Leaf) -or
                   ([IO.File]::ReadAllText($pdsStamp).Trim() -ne $srcPdsHash)
     if ($pdsChanged) {
         $devManifest = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'mes50hp_stitch.pds'))
-        $pnrRegex = '\(_command cmd_pnr[^\r\n]+\)'
-        if ([regex]::Matches($devManifest, $pnrRegex).Count -ne 1) { throw 'Cannot locate cmd_pnr in mes50hp_stitch.pds for -DevFast' }
-        $devManifest = [regex]::Replace($devManifest, $pnrRegex, $fastPnrCmd)
+        if (!$LabOptCtrl) {
+            $pnrRegex = '\(_command cmd_pnr[^\r\n]+\)'
+            if ([regex]::Matches($devManifest, $pnrRegex).Count -ne 1) { throw 'Cannot locate cmd_pnr in mes50hp_stitch.pds for -DevFast' }
+            $devManifest = [regex]::Replace($devManifest, $pnrRegex, $fastPnrCmd)
+        } else {
+            $seedRegex = '\(_option gplace_seed \(_integer \d+\)\)'
+            if ([regex]::Matches($devManifest, $seedRegex).Count -ne 1) { throw 'Cannot locate gplace_seed in mes50hp_stitch.pds' }
+            $devManifest = [regex]::Replace($devManifest, $seedRegex, "(_option gplace_seed (_integer $effLabSeed))")
+        }
+        if ($LabOptCtrl) {
+            $cdcEntry = '(_file "constraints/mes50hp_cdc.fdc" (_format fdc) (_timespec "2026-11-22T10:00:00"))'
+            if (!$devManifest.Contains($cdcEntry)) { throw 'Cannot locate mes50hp_cdc.fdc entry in mes50hp_stitch.pds' }
+            $devManifest = $devManifest.Replace(
+                $cdcEntry,
+                $cdcEntry + "`r`n            (_file `"constraints/mes50hp_lab_opt_cdc.fdc`" (_format fdc) (_timespec `"2026-12-18T09:30:00`"))"
+            )
+        }
         [IO.File]::WriteAllText($manifestPath, $devManifest)
         [IO.File]::WriteAllText($pdsStamp, $srcPdsHash)
     }
@@ -451,7 +494,7 @@ if ($Scope -in @('clocks','core_pnr','io')) {
     [IO.File]::WriteAllText($manifestPath,$manifest)
 }
 $log = Join-Path $stage 'shell.log'
-$modeTag = if ($DevFast) { 'DEVFAST(non-signoff)' } else { 'OFFICIAL' }
+$modeTag = if ($DevFast -and $LabOptCtrl) { 'DEVFAST+LAB_OPT_CTRL(non-signoff)' } elseif ($DevFast) { 'DEVFAST(non-signoff)' } else { 'OFFICIAL' }
 Write-Output "PDS scope=$Scope mode=$modeTag action=$action stage=$stage"
 $pdsSw = [Diagnostics.Stopwatch]::StartNew()
 Push-Location -LiteralPath $project
@@ -495,7 +538,8 @@ if ($DevFast) {
     $bitSw.Stop()
     $files = @(Get-ChildItem -LiteralPath (Join-Path $bitWork 'generate_bitstream') -Filter '*.sbit' -File)
     if ($files.Count -ne 1 -or $files[0].Length -eq 0) { throw 'Missing unique generated -DevFast bitstream' }
-    if ((Get-VideoFingerprint $Python $videoGuard $sourceRoot).build_inputs_sha256 -ne $curFp.build_inputs_sha256) {
+    if ((Get-VideoFingerprint $Python $videoGuard $sourceRoot).build_inputs_sha256 -ne $curFp.build_inputs_sha256 -or
+        ($LabOptCtrl -and (Get-PdsSha256 $labCdcSrc) -ne $curLabCdcSha)) {
         throw 'Build inputs changed during the DevFast run'
     }
     $outSbit = Join-Path $devOutDir 'mes50hp_board_top.sbit'
@@ -509,6 +553,9 @@ if ($DevFast) {
         official_signoff = $false
         bitstream_stale = $true
         timing_met = $met
+        lab_opt_ctrl = [bool]$LabOptCtrl
+        lab_cdc_sha256 = $curLabCdcSha
+        pnr_seed = $effLabSeed
         compressed = [bool]$Compress
         rtl_sha256 = $curFp.rtl_sha256
         build_inputs_sha256 = $curFp.build_inputs_sha256
@@ -521,7 +568,7 @@ if ($DevFast) {
     }
     [IO.File]::WriteAllText($devDescPath, ($descriptor | ConvertTo-Json))
     $totalSw.Stop()
-    Write-Output ("DEVFAST PASS timing_met=$met compressed=$([bool]$Compress) bytes=$($files[0].Length) bit_s={0:F1}s total_s={1:F1}s sbit=$outSbit (NOT FOR OFFICIAL SIGNOFF)" -f $bitSw.Elapsed.TotalSeconds, $totalSw.Elapsed.TotalSeconds)
+    Write-Output ("DEVFAST PASS timing_met=$met lab_opt_ctrl=$([bool]$LabOptCtrl) compressed=$([bool]$Compress) bytes=$($files[0].Length) bit_s={0:F1}s total_s={1:F1}s sbit=$outSbit (NOT FOR OFFICIAL SIGNOFF)" -f $bitSw.Elapsed.TotalSeconds, $totalSw.Elapsed.TotalSeconds)
     if (!$met) { Write-Output "WARNING: -DevFast timing not met; review $(Join-Path $devOutDir "$designName.rtr")" }
     exit 0
 }

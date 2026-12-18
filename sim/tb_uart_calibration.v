@@ -29,7 +29,8 @@ module tb_uart_calibration;
         .uart_rx(serial_rx),.scan_frame_sof(sof),.preset_toggle(1'b0),.auto_commit(1'b0),.auto_words(560'd0),.auto_preempt(),.geometry_changed(geometry_changed),.param_updated_led(updated),.ov_x_start(first_x),.ov_x_end(last_x),
         .h_l_00(h[0]),.h_l_01(h[1]),.h_l_02(h[2]),.h_l_10(h[3]),.h_l_11(h[4]),.h_l_12(h[5]),
         .h_l_20(h[6]),.h_l_21(h[7]),.h_l_22(h[8]),.h_r_00(h[9]),.h_r_01(h[10]),.h_r_02(h[11]),
-        .h_r_10(h[12]),.h_r_11(h[13]),.h_r_12(h[14]),.h_r_20(h[15]),.h_r_21(h[16]),.h_r_22(h[17]));
+        .h_r_10(h[12]),.h_r_11(h[13]),.h_r_12(h[14]),.h_r_20(h[15]),.h_r_21(h[16]),.h_r_22(h[17]),
+        .opt_cmd_valid(1'b0),.opt_cmd_addr(8'd0),.opt_cmd_data(28'd0),.opt_fifo_full());
     wire lv,rv,valid,inside_pano;
     wire [10:0] ox;
     wire [9:0] oy;

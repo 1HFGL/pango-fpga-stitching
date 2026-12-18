@@ -2,7 +2,9 @@
 `timescale 1ns / 1ps
 `include "stitch_params.vh"
 
-module color_equalizer (
+module color_equalizer #(
+    parameter integer OPT_CTRL_EN = 0
+) (
     input  wire        clk_vout,
     input  wire        rst_vout_n,
     input  wire        en_color_comp,
@@ -39,7 +41,14 @@ module color_equalizer (
     input  wire        wb_reset_toggle,
     output reg         wb_req_toggle,
     output reg  [11:0] wb_r_gain,
-    output reg  [10:0] wb_b_gain
+    output reg  [10:0] wb_b_gain,
+
+    // Lab-only optical WB shadow sync & per-channel gain override (clk_vout, gated by OPT_CTRL_EN)
+    input  wire        opt_wb_sync_pulse,
+    input  wire [11:0] opt_wb_r_val,
+    input  wire [10:0] opt_wb_b_val,
+    input  wire [5:0]  opt_color_ovr_mask,
+    input  wire [71:0] opt_color_ovr_gain
 );
 
     wire frame_comp;
@@ -71,7 +80,11 @@ module color_equalizer (
     wire [47:0] balanced;
     genvar c;
     generate for(c=0;c<6;c=c+1) begin : channel
-        assign balanced[c*8+:8]=frame_comp ? apply_gain(pair_rgb[c*8+:8],gain[c]) : pair_rgb[c*8+:8];
+        // pair_rgb packs {R_R, R_G, R_B, L_R, L_G, L_B}; optical ch 0/1/2 = R/G/B per eye.
+        localparam integer OPT_IDX = (c < 3) ? (2 - c) : (8 - c);
+        wire ch_ovr = (OPT_CTRL_EN != 0) && opt_color_ovr_mask[OPT_IDX];
+        wire [11:0] ch_gain = ch_ovr ? opt_color_ovr_gain[OPT_IDX*12 +: 12] : gain[c];
+        assign balanced[c*8+:8]=(ch_ovr || frame_comp) ? apply_gain(pair_rgb[c*8+:8],ch_gain) : pair_rgb[c*8+:8];
     end endgenerate
     reg [47:0] sample_pair;
     reg [7:0] raw_left,raw_right,adjusted_left,adjusted_right;
@@ -138,6 +151,7 @@ module color_equalizer (
     wire [11:0] wb_mul_gain = (job == 4'd7) ? wb_r_gain : {1'b0, wb_b_gain};
     wire [35:0] wb_num = wb_mul_gain * sum_g[27:4];
     wire wb_reset_evt = (wb_rst_d != wb_reset_toggle);
+    wire opt_wb_sync  = (OPT_CTRL_EN != 0) && opt_wb_sync_pulse;
     reg [27:0] pair_sum;
     always @* begin
         case(job)
@@ -160,8 +174,11 @@ module color_equalizer (
             vs_d<=sample_vs;
             wb_rst_d<=wb_reset_toggle;
             // Stagger wb_req_toggle by 1 clk_vout cycle after wb_r_gain/wb_b_gain settle.
-            if (wb_arm) begin
+            // Suppress toggle when wb_reset_evt or opt_wb_sync updates wb gains on the same edge.
+            if (wb_arm && !wb_reset_evt && !opt_wb_sync) begin
                 wb_req_toggle<=!wb_req_toggle;
+            end
+            if (wb_arm || wb_reset_evt || opt_wb_sync) begin
                 wb_arm<=1'b0;
             end
             if (wb_reset_evt) begin
@@ -172,6 +189,11 @@ module color_equalizer (
                     wb_b_gain<=WB_B_INIT;
                     wb_arm<=1'b1;
                 end
+            end else if (opt_wb_sync) begin
+                wb_delay<=2'd0;
+                wb_run<=1'b0;
+                wb_r_gain<=opt_wb_r_val;
+                wb_b_gain<=opt_wb_b_val;
             end else if (wb_cal_trigger) begin
                 // Delay AWB measurement by 1 full frame so the just-finishing PENDING
                 // trial frame is skipped and only the post-commit live overlap is used.
@@ -181,7 +203,7 @@ module color_equalizer (
                 for(i=0;i<6;i=i+1) begin frame_sums[i]<=sums[i]; sums[i]<=0; end
                 frame_diff<=diff_sum; frame_samples<=samples; samples<=0; diff_sum<=0;
                 train_frame<=inliers[5]; inliers<=0;
-                if (!wb_reset_evt) begin
+                if (!wb_reset_evt && !opt_wb_sync) begin
                     wb_run<=(wb_delay == 2'd1) && inliers[5];
                     wb_delay<=wb_cal_trigger ? 2'd2 :
                               (wb_delay != 2'd0 ? wb_delay - 2'd1 : 2'd0);
@@ -214,17 +236,17 @@ module color_equalizer (
                         if (job==4'd6) begin
                             stat_luma_diff<=next_quotient[7:0];
                             if(train_frame) for(i=0;i<6;i=i+1) gain[i]<=pending[i];
-                            if (wb_run && wb_sums_ok && !wb_reset_evt) job<=4'd7;
+                            if (wb_run && wb_sums_ok && !wb_reset_evt && !opt_wb_sync) job<=4'd7;
                             else begin busy<=0; wb_run<=0; end
                         end else if (job==4'd7) begin
-                            if (wb_run && !wb_reset_evt) begin
+                            if (wb_run && !wb_reset_evt && !opt_wb_sync) begin
                                 wb_r_next<=wb_clamped;
                                 job<=4'd8;
                             end else begin
                                 busy<=0; wb_run<=0;
                             end
                         end else if (job==4'd8) begin
-                            if (wb_run && !wb_reset_evt && (wb_r_next != wb_r_gain || wb_clamped[10:0] != wb_b_gain)) begin
+                            if (wb_run && !wb_reset_evt && !opt_wb_sync && (wb_r_next != wb_r_gain || wb_clamped[10:0] != wb_b_gain)) begin
                                 wb_r_gain<=wb_r_next;
                                 wb_b_gain<=wb_clamped[10:0];
                                 wb_arm<=1'b1;

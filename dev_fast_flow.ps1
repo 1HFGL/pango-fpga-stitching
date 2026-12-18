@@ -17,6 +17,8 @@
 param(
     [ValidateSet('sim','build','flash','sim-build','build-flash','all','status','menu')]
     [string]$Action = 'sim-build',
+    [switch]$LabOptCtrl,
+    [ValidateRange(0,9999)][int]$PnRSeed = 0,
     [switch]$Compress,
     [switch]$Force,
     [switch]$Verify,
@@ -48,7 +50,8 @@ function Invoke-Step([string]$Title, [string]$Exe, [string[]]$ArgsList) {
 }
 
 function Show-DevFastSummary([string]$PyExe) {
-    $devOut = Join-Path ([IO.Path]::GetTempPath()) 'mes50hp_devfast\out'
+    $stageLeaf = if ($LabOptCtrl) { 'mes50hp_devfast_lab' } else { 'mes50hp_devfast' }
+    $devOut = Join-Path ([IO.Path]::GetTempPath()) "$stageLeaf\out"
     $descPath = Join-Path $devOut 'devfast_bitstream.json'
     $rtrPath = Join-Path $devOut 'mes50hp_board_top.rtr'
     $diagDir = Join-Path $repo 'pds_prj\diagnostics'
@@ -71,12 +74,13 @@ if not dp.is_file():
 
 try:
     desc = g.load(dp)
-    g.verify_devfast(dp.parent, desc, cur)
+    g.verify_devfast(dp.parent, desc, cur, Path(repo_root))
 except (ValueError, KeyError, TypeError, OSError) as exc:
     sys.exit(f"DevFast Status        : STALE ({exc})")
 print("DevFast Status        : FRESH (board, inputs and SBIT bytes match; not signoff)")
 print("Bitstream Path        :", desc.get("sbit", ""))
 print("Bitstream SHA-256     :", desc.get("sbit_sha256", ""))
+print("LabOptCtrl Enabled    :", bool(desc.get("lab_opt_ctrl", False)))
 print("Timing Met (all)      :", desc.get("timing_met"))
 
 rp = Path(rtr_path)
@@ -180,6 +184,16 @@ if ($runSim) {
     if (Test-Path -LiteralPath $blendCheck -PathType Leaf) {
         Invoke-Step '1c Blend Golden-Model Check' $pyExe @('-B', $blendCheck)
     }
+    if ($LabOptCtrl) {
+        Invoke-Step '1d Optical Lab Closed-Loop ModelSim' $psExe @(
+            '-NoProfile', '-ExecutionPolicy', 'Bypass',
+            '-File', $simScript, '-Test', 'tb_opt_ctrl', '-NoCache', '-Python', $pyExe
+        )
+        $optCheck = Join-Path $repo 'sim\check_opt_ctrl.py'
+        if (Test-Path -LiteralPath $optCheck -PathType Leaf) {
+            Invoke-Step '1e Optical Lab Codec & Telemetry Check' $pyExe @('-B', $optCheck)
+        }
+    }
 }
 
 if ($runBuild) {
@@ -188,7 +202,9 @@ if ($runBuild) {
         '-NoProfile', '-ExecutionPolicy', 'Bypass',
         '-File', $implScript, '-Scope', 'board', '-DevFast', '-Python', $pyExe
     )
-    if ($Compress) { $buildArgs += '-Compress' }
+    if ($LabOptCtrl)   { $buildArgs += '-LabOptCtrl' }
+    if ($PnRSeed -gt 0) { $buildArgs += @('-PnRSeed', "$PnRSeed") }
+    if ($Compress)     { $buildArgs += '-Compress' }
     if ($Force)    { $buildArgs += '-Force' }
     if ($PdsBin)   { $buildArgs += @('-PdsBin', $PdsBin) }
     Invoke-Step '2/3 PDS -DevFast Incremental Build' $psExe $buildArgs
@@ -201,6 +217,10 @@ if ($runFlash) {
         '-NoProfile', '-ExecutionPolicy', 'Bypass',
         '-File', $flashScript, '-Mode', 'sram', '-AllowDevFast', '-Python', $pyExe
     )
+    if ($LabOptCtrl) {
+        $labSbit = Join-Path ([IO.Path]::GetTempPath()) 'mes50hp_devfast_lab\out\mes50hp_board_top.sbit'
+        $flashArgs += @('-Sbit', $labSbit)
+    }
     if ($Verify) { $flashArgs += '-Verify' }
     if ($DryRun) { $flashArgs += '-DryRun' }
     if ($Yes)    { $flashArgs += '-Yes' }

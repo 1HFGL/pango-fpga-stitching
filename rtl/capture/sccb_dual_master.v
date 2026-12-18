@@ -3,7 +3,8 @@
 `include "stitch_params.vh"
 
 module sccb_dual_master #(
-    parameter integer CLK_FREQ=50_000_000
+    parameter integer CLK_FREQ=50_000_000,
+    parameter integer OPT_CTRL_EN=0
 ) (
     input  wire clk_ctrl,
     input  wire rst_ctrl_n,
@@ -18,7 +19,20 @@ module sccb_dual_master #(
     input  wire [11:0] wb_r_gain,
     input  wire [10:0] wb_b_gain,
 
-    output reg  cam_init_done
+    output reg  cam_init_done,
+
+    // Lab-only optical SCCB runtime control (clk_ctrl domain, gated by OPT_CTRL_EN)
+    input  wire        opt_sccb_raw_req,
+    input  wire [1:0]  opt_sccb_target,
+    input  wire [23:0] opt_sccb_word,
+    input  wire        opt_wb_req,
+    input  wire [11:0] opt_wb_r_gain,
+    input  wire [10:0] opt_wb_b_gain,
+    output wire        opt_sccb_busy,
+    output reg         opt_sccb_done_pulse,
+    output reg         opt_sccb_l_ok,
+    output reg         opt_sccb_r_ok,
+    output reg  [23:0] opt_sccb_last_word
 );
 
     localparam RESET_DELAY=CLK_FREQ/50, SETTLE_DELAY=CLK_FREQ/200;
@@ -310,45 +324,133 @@ module sccb_dual_master #(
         3'd5: wb_word={16'h3404,5'h00,wb_b_lat[10:8]};
         default: wb_word={16'h3405,wb_b_lat[7:0]};
     endcase
+    reg        opt_raw_active, opt_wb_active;
+    reg        opt_pend_raw, opt_pend_wb;
+    reg [1:0]  opt_raw_target, opt_pend_target;
+    reg [23:0] opt_raw_word, opt_pend_word;
+    reg [11:0] opt_pend_wb_r;
+    reg [10:0] opt_pend_wb_b;
+    reg        left_done_lat, right_done_lat, left_ok_lat, right_ok_lat;
+
     wire left_done,right_done,left_ok,right_ok;
-    wire [31:0] command={8'h78, wb_active ? wb_word : config_word(index)};
-    stitch_sccb_writer #(CLK_FREQ) left(clk_ctrl,rst_ctrl_n,launch,command,cam_l_scl,cam_l_sda,left_done,left_ok);
-    stitch_sccb_writer #(CLK_FREQ) right(clk_ctrl,rst_ctrl_n,launch,command,cam_r_scl,cam_r_sda,right_done,right_ok);
+    wire use_opt_raw = (OPT_CTRL_EN != 0) && opt_raw_active;
+    wire launch_l = launch && (!use_opt_raw || opt_raw_target[0]);
+    wire launch_r = launch && (!use_opt_raw || opt_raw_target[1]);
+    wire [23:0] tx_word = use_opt_raw ? opt_raw_word : (wb_active ? wb_word : config_word(index));
+    wire [31:0] command={8'h78, tx_word};
+    stitch_sccb_writer #(CLK_FREQ) left(clk_ctrl,rst_ctrl_n,launch_l,command,cam_l_scl,cam_l_sda,left_done,left_ok);
+    stitch_sccb_writer #(CLK_FREQ) right(clk_ctrl,rst_ctrl_n,launch_r,command,cam_r_scl,cam_r_sda,right_done,right_ok);
+
+    wire need_l = !use_opt_raw || opt_raw_target[0];
+    wire need_r = !use_opt_raw || opt_raw_target[1];
+    wire cur_l_done = left_done_lat || left_done;
+    wire cur_r_done = right_done_lat || right_done;
+    wire cur_l_ok = left_done ? left_ok : left_ok_lat;
+    wire cur_r_ok = right_done ? right_ok : right_ok_lat;
+    wire tx_all_done = (!need_l || cur_l_done) && (!need_r || cur_r_done);
+    wire tx_all_ok = (!need_l || cur_l_ok) && (!need_r || cur_r_ok);
+
+    assign opt_sccb_busy = (OPT_CTRL_EN != 0) &&
+                           (opt_raw_active || opt_wb_active || opt_pend_raw || opt_pend_wb || wb_active || !cam_init_done);
+
     always @(posedge clk_ctrl or negedge rst_ctrl_n) begin
         if (!rst_ctrl_n) begin
             index<=0; pause_count<=RESET_DELAY; launch<=0; waiting<=0; cam_init_done<=0;
             wb_sync<=0; wb_seen<=0; wb_active<=0; wb_step<=0; wb_retry<=0;
             wb_r_lat<=12'h560; wb_b_lat<=11'h410;
+            opt_raw_active<=0; opt_wb_active<=0; opt_pend_raw<=0; opt_pend_wb<=0;
+            opt_raw_target<=2'b11; opt_pend_target<=2'b11;
+            opt_raw_word<=24'd0; opt_pend_word<=24'd0;
+            opt_pend_wb_r<=12'h560; opt_pend_wb_b<=11'h410;
+            left_done_lat<=0; right_done_lat<=0; left_ok_lat<=0; right_ok_lat<=0;
+            opt_sccb_done_pulse<=0; opt_sccb_l_ok<=1'b1; opt_sccb_r_ok<=1'b1; opt_sccb_last_word<=24'd0;
         end else begin
             launch<=0;
+            opt_sccb_done_pulse<=0;
             wb_sync<={wb_sync[0],wb_req_toggle};
+
+            if (OPT_CTRL_EN != 0) begin
+                if (opt_sccb_raw_req) begin
+                    opt_pend_raw    <= 1'b1;
+                    opt_pend_target <= opt_sccb_target;
+                    opt_pend_word   <= opt_sccb_word;
+                end
+                if (opt_wb_req) begin
+                    opt_pend_wb   <= 1'b1;
+                    opt_pend_wb_r <= opt_wb_r_gain;
+                    opt_pend_wb_b <= opt_wb_b_gain;
+                end
+            end
+
             if (!cam_rst_n_sync) begin
                 index<=0; pause_count<=RESET_DELAY; waiting<=0; cam_init_done<=0;
                 wb_active<=0; wb_step<=0; wb_retry<=0;
+                opt_raw_active<=0; opt_wb_active<=0; opt_pend_raw<=0; opt_pend_wb<=0;
+                left_done_lat<=0; right_done_lat<=0; left_ok_lat<=0; right_ok_lat<=0;
             end else if (pause_count!=0) begin
                 pause_count<=pause_count-1'b1;
             end else if (!waiting && !cam_init_done) begin
-                launch<=1; waiting<=1;
-            end else if (!waiting && cam_init_done && !wb_active && wb_sync[1]!=wb_seen) begin
+                launch<=1; waiting<=1; left_done_lat<=0; right_done_lat<=0;
+            end else if (!waiting && cam_init_done && !wb_active && !use_opt_raw && wb_sync[1]!=wb_seen) begin
                 wb_seen<=wb_sync[1]; wb_r_lat<=wb_r_gain; wb_b_lat<=wb_b_gain;
-                wb_active<=1'b1; wb_step<=3'd0; wb_retry<=2'd0;
-            end else if (!waiting && wb_active) begin
-                launch<=1; waiting<=1;
-            end else if (waiting && left_done && right_done) begin
-                waiting<=0;
-                if (wb_active) begin
-                    if (left_ok && right_ok) begin
-                        wb_retry<=2'd0;
-                        if (wb_step==3'd6) wb_active<=1'b0;
-                        else wb_step<=wb_step+1'b1;
-                    end else if (wb_retry != 2'd3) begin
-                        wb_retry<=wb_retry+1'b1;
-                    end else begin
-                        wb_active<=1'b0; wb_retry<=2'd0;
+                wb_active<=1'b1; opt_wb_active<=1'b0; wb_step<=3'd0; wb_retry<=2'd0;
+            end else if ((OPT_CTRL_EN != 0) && !waiting && cam_init_done && !wb_active && !opt_raw_active && opt_pend_raw) begin
+                opt_pend_raw<=1'b0; opt_raw_active<=1'b1;
+                opt_raw_target<=opt_pend_target; opt_raw_word<=opt_pend_word;
+                wb_retry<=2'd0;
+            end else if ((OPT_CTRL_EN != 0) && !waiting && cam_init_done && !wb_active && !opt_raw_active && opt_pend_wb) begin
+                opt_pend_wb<=1'b0; wb_active<=1'b1; opt_wb_active<=1'b1;
+                wb_r_lat<=opt_pend_wb_r; wb_b_lat<=opt_pend_wb_b;
+                wb_step<=3'd0; wb_retry<=2'd0;
+            end else if (!waiting && (wb_active || use_opt_raw)) begin
+                launch<=1; waiting<=1; left_done_lat<=0; right_done_lat<=0;
+            end else if (waiting) begin
+                if (left_done)  begin left_done_lat<=1'b1;  left_ok_lat<=left_ok;   end
+                if (right_done) begin right_done_lat<=1'b1; right_ok_lat<=right_ok; end
+                if (tx_all_done) begin
+                    waiting<=0; left_done_lat<=0; right_done_lat<=0;
+                    if (use_opt_raw) begin
+                        if (tx_all_ok || (wb_retry == 2'd3)) begin
+                            opt_raw_active      <= 1'b0;
+                            wb_retry            <= 2'd0;
+                            opt_sccb_done_pulse <= 1'b1;
+                            opt_sccb_l_ok       <= need_l ? cur_l_ok : 1'b1;
+                            opt_sccb_r_ok       <= need_r ? cur_r_ok : 1'b1;
+                            opt_sccb_last_word  <= opt_raw_word;
+                        end else begin
+                            wb_retry <= wb_retry + 1'b1;
+                        end
+                    end else if (wb_active) begin
+                        if (cur_l_ok && cur_r_ok) begin
+                            wb_retry<=2'd0;
+                            if (wb_step==3'd6) begin
+                                wb_active<=1'b0;
+                                if ((OPT_CTRL_EN != 0) && opt_wb_active) begin
+                                    opt_wb_active       <= 1'b0;
+                                    opt_sccb_done_pulse <= 1'b1;
+                                    opt_sccb_l_ok       <= 1'b1;
+                                    opt_sccb_r_ok       <= 1'b1;
+                                    opt_sccb_last_word  <= wb_word;
+                                end
+                            end else begin
+                                wb_step<=wb_step+1'b1;
+                            end
+                        end else if (wb_retry != 2'd3) begin
+                            wb_retry<=wb_retry+1'b1;
+                        end else begin
+                            wb_active<=1'b0; wb_retry<=2'd0;
+                            if ((OPT_CTRL_EN != 0) && opt_wb_active) begin
+                                opt_wb_active       <= 1'b0;
+                                opt_sccb_done_pulse <= 1'b1;
+                                opt_sccb_l_ok       <= cur_l_ok;
+                                opt_sccb_r_ok       <= cur_r_ok;
+                                opt_sccb_last_word  <= wb_word;
+                            end
+                        end
+                    end else if (cur_l_ok && cur_r_ok) begin
+                        if (index==0) pause_count<=SETTLE_DELAY;
+                        if (index==LAST) cam_init_done<=1; else index<=index+1'b1;
                     end
-                end else if (left_ok && right_ok) begin
-                    if (index==0) pause_count<=SETTLE_DELAY;
-                    if (index==LAST) cam_init_done<=1; else index<=index+1'b1;
                 end
             end
         end

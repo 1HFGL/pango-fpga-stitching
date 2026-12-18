@@ -33,7 +33,8 @@ module veg_frame_checks(output reg done);
     .en_eth_tx_vout(preset),.en_osd_vout(osd),.blend_mode_vout(mode),
     .pll_locked(1'b1),.ddr_init_done(1'b1),.cam_init_done(1'b1),.cam_sync_ok(1'b1),
     .cam_drop_err_l(1'b0),.cam_drop_err_r(1'b0),.param_updated_led(1'b0),.hdmi_configured(1'b1),
-    .cam_fps_val(8'd60),.cam_sync_line_err(8'd0),.out_fps_val(8'd60),.disp_new_frame(1'b0),.seg_data(),.seg_sel(),.led(),.hdmi_reinit_pulse_ctrl(),.clr_err_pulse_ctrl(),.en_dp_seam_vout(),.en_color_comp_vout(),.auto_cancel_vout(),.auto_start_vout());
+    .cam_fps_val(8'd60),.cam_sync_line_err(8'd0),.out_fps_val(8'd60),.disp_new_frame(1'b0),.seg_data(),.seg_sel(),.led(),.hdmi_reinit_pulse_ctrl(),.clr_err_pulse_ctrl(),.en_dp_seam_vout(),.en_color_comp_vout(),.auto_cancel_vout(),.auto_start_vout(),
+    .opt_clr_err_pulse(1'b0),.opt_hdmi_reinit_pulse(1'b0),.opt_hmi_ovr_en(1'b0),.opt_hmi_view(2'd0),.opt_hmi_blend(2'd0),.opt_hmi_color(1'b0),.opt_hmi_dp(1'b0),.opt_hmi_osd_val(1'b0),.opt_auto_start(1'b0),.opt_auto_cancel(1'b0),.opt_preset_toggle(1'b0),.opt_veg_base_confirm(1'b0));
   wire [10:0] ov0,ov1;
   wire signed [27:0] l00,l01,l02,l10,l11,l12,l20,l21,l22,r00,r01,r02,r10,r11,r12,r20,r21,r22;
   calib_param_reg #(.FLAT_PRESET(1)) bank(
@@ -42,7 +43,8 @@ module veg_frame_checks(output reg done);
     .ov_x_start(ov0),.ov_x_end(ov1),
     .h_l_00(l00),.h_l_01(l01),.h_l_02(l02),.h_l_10(l10),.h_l_11(l11),.h_l_12(l12),
     .h_l_20(l20),.h_l_21(l21),.h_l_22(l22),.h_r_00(r00),.h_r_01(r01),.h_r_02(r02),
-    .h_r_10(r10),.h_r_11(r11),.h_r_12(r12),.h_r_20(r20),.h_r_21(r21),.h_r_22(r22),.param_updated_led(),.auto_preempt());
+    .h_r_10(r10),.h_r_11(r11),.h_r_12(r12),.h_r_20(r20),.h_r_21(r21),.h_r_22(r22),.param_updated_led(),.auto_preempt(),
+    .opt_cmd_valid(1'b0),.opt_cmd_addr(8'd0),.opt_cmd_data(28'd0),.opt_fifo_full());
   wire [15:0] ul,vl,ur,vr;
   wire gl,gr,wvs,wde,wp;
   wire [10:0] wx; wire [9:0] wy;
@@ -82,7 +84,8 @@ module veg_frame_checks(output reg done);
     .blend_in_pano(bp),.blend_pano_x(bx),.blend_pano_y(by),.blend_rgb(rgb),.blend_valid_mask(bv),
     .view_mode(view),.scan_vsync(vs),.geometry_changed(changed),.auto_busy(busy),.disp_fresh_toggle(fresh),.base_confirm(req),
     .veg_cell_state(state),.veg_cell_cov(cov),.veg_cell_valid(valid),.veg_phase(phase),
-    .veg_paused(paused),.veg_period(period_no),.veg_sample_idx(sample_no),.veg_red_cnt(red),.veg_gry_cnt(),.veg_yel_cnt());
+    .veg_paused(paused),.veg_period(period_no),.veg_sample_idx(sample_no),.veg_red_cnt(red),.veg_gry_cnt(),.veg_yel_cnt(),
+    .opt_veg_ovr_en(1'b0),.opt_veg_exg_thr(8'd24),.opt_veg_y_min(8'd28),.opt_veg_y_max(8'd235));
   task delay_n(input integer n); begin repeat(n) @(negedge clk); end endtask
   task clear_all; begin
     rst_n=0; key6=0; key7=0; key0_n=1; active=0; fresh=0; dark=0; vs=0; sof=0;

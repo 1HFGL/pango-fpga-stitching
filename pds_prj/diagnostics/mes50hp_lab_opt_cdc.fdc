@@ -1,0 +1,16 @@
+# Lab-only optical closed-loop control CDC constraints (injected ONLY for -DevFast -LabOptCtrl).
+# Official signoff builds keep OPT_CTRL_EN=0 and do not include this file.
+
+# CDC #1: opt_ctrl_rx (cam_l_pclk) -> opt_ctrl_hub (clk_ctrl, T_ctrl = 20.000 ns)
+set_max_delay -datapath_only -from [get_cells {core.gen_opt_ctrl.u_opt_rx.tx_pkt[*]}] -to [get_cells {core.gen_opt_ctrl.u_opt_hub.rx_pkt_lat[*]}] 16.000
+set_max_skew -from [get_cells {core.gen_opt_ctrl.u_opt_rx.tx_pkt[*]}] -to [get_cells {core.gen_opt_ctrl.u_opt_hub.rx_pkt_lat[*]}] 8.000
+set_max_delay -datapath_only -from [get_cells {core.gen_opt_ctrl.u_opt_rx.tx_toggle}] -to [get_cells {core.gen_opt_ctrl.u_opt_hub.rx_tog_sync[*]}] 16.000
+
+# CDC #2: opt_ctrl_hub (clk_ctrl) -> opt_vout_bridge (clk_vout, T_vout = 20.325 ns)
+set_max_delay -datapath_only -from [get_cells {core.gen_opt_ctrl.u_opt_hub.vout_mbox_data[*]}] -to [get_cells {core.gen_opt_ctrl.u_opt_vout.mbox_lat[*]}] 16.000
+set_max_skew -from [get_cells {core.gen_opt_ctrl.u_opt_hub.vout_mbox_data[*]}] -to [get_cells {core.gen_opt_ctrl.u_opt_vout.mbox_lat[*]}] 8.000
+set_max_delay -datapath_only -from [get_cells {core.gen_opt_ctrl.u_opt_hub.vout_mbox_toggle}] -to [get_cells {core.gen_opt_ctrl.u_opt_vout.mbox_tog_sync[*]}] 16.000
+
+# Lab-only floorplan anchor: keep DDR3 reset_ctrl carry counter close to the pinned gate_check_error flops (CLMS_94..102_193)
+define_attribute {i:phy.u_ddrphy_top.ddrphy_reset_ctrl.cnt[0]} {PAP_LOC} {CLMA_118_192}
+

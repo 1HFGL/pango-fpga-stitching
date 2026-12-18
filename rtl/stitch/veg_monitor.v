@@ -3,9 +3,10 @@
 `include "stitch_params.vh"
 
 module veg_monitor #(
-    parameter [10:0]  PANO_W  = `DEF_PANO_W,
-    parameter [9:0]   PANO_H  = `DEF_PANO_H,
-    parameter integer SEC_CYC = 49_200_000
+    parameter [10:0]  PANO_W      = `DEF_PANO_W,
+    parameter [9:0]   PANO_H      = `DEF_PANO_H,
+    parameter integer SEC_CYC     = 49_200_000,
+    parameter integer OPT_CTRL_EN = 0
 ) (
     input  wire        clk_vout,
     input  wire        rst_vout_n,
@@ -34,7 +35,13 @@ module veg_monitor #(
     output reg  [3:0]   veg_sample_idx,
     output reg  [4:0]   veg_red_cnt,
     output reg  [4:0]   veg_yel_cnt,
-    output reg  [4:0]   veg_gry_cnt
+    output reg  [4:0]   veg_gry_cnt,
+
+    // Lab-only optical threshold override (clk_vout, gated by OPT_CTRL_EN)
+    input  wire         opt_veg_ovr_en,
+    input  wire [7:0]   opt_veg_exg_thr,
+    input  wire [7:0]   opt_veg_y_min,
+    input  wire [7:0]   opt_veg_y_max
 );
 
     localparam integer CELL_W = (PANO_W >= 1024) ? 128 : ((PANO_W >= 384) ? 48 : ((PANO_W >= 192) ? 24 : 16));
@@ -102,14 +109,17 @@ module veg_monitor #(
     wire [7:0] pix_b = blend_rgb[7:0];
     wire [9:0] luma_sum = {2'b00, pix_r} + {1'b0, pix_g, 1'b0} + {2'b00, pix_b};
     wire [7:0] luma_y = luma_sum[9:2];
+    wire [7:0] eff_exg_thr = ((OPT_CTRL_EN != 0) && opt_veg_ovr_en) ? opt_veg_exg_thr : 8'd24;
+    wire [7:0] eff_y_min   = ((OPT_CTRL_EN != 0) && opt_veg_ovr_en) ? opt_veg_y_min   : 8'd28;
+    wire [7:0] eff_y_max   = ((OPT_CTRL_EN != 0) && opt_veg_ovr_en) ? opt_veg_y_max   : 8'd235;
     wire [9:0] g2 = {1'b0, pix_g, 1'b0};
-    wire [9:0] rb24 = {2'b00, pix_r} + {2'b00, pix_b} + 10'd24;
+    wire [9:0] rb24 = {2'b00, pix_r} + {2'b00, pix_b} + {2'b00, eff_exg_thr};
 
     wire in_inner = in_gx && in_gy &&
                     (lx >= INSET_X) && (lx < CELL_W - INSET_X) &&
                     (ly >= INSET_Y) && (ly < CELL_H - INSET_Y);
     wire pix_v = blend_de && blend_in_pano && blend_valid_mask && in_inner &&
-                 (luma_y >= 8'd28) && (luma_y <= 8'd235);
+                 (luma_y >= eff_y_min) && (luma_y <= eff_y_max);
     wire pix_k = pix_v && (g2 >= rb24) && (pix_g > pix_r) && (pix_g > pix_b);
 
     reg       s1_v, s1_k, vs_s1, vs_s2;
