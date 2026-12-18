@@ -60,7 +60,7 @@ function Show-DevFastSummary([string]$PyExe) {
 import re, sys
 from pathlib import Path
 
-diag_dir, repo_root, desc_path, rtr_path = sys.argv[1:5]
+diag_dir, repo_root, desc_path, rtr_path, expect_lab_str = sys.argv[1:6]
 sys.path.insert(0, diag_dir)
 import video_bitstream_guard as g
 
@@ -74,7 +74,8 @@ if not dp.is_file():
 
 try:
     desc = g.load(dp)
-    g.verify_devfast(dp.parent, desc, cur, Path(repo_root))
+    g.verify_devfast(dp.parent, desc, cur, Path(repo_root),
+                     expected_lab_opt_ctrl=(expect_lab_str == "1"))
 except (ValueError, KeyError, TypeError, OSError) as exc:
     sys.exit(f"DevFast Status        : STALE ({exc})")
 print("DevFast Status        : FRESH (board, inputs and SBIT bytes match; not signoff)")
@@ -119,7 +120,8 @@ if rp.is_file():
     Write-Host "============================================================" -ForegroundColor Yellow
     Write-Host "[DevFast Status & Timing Summary]" -ForegroundColor Yellow
     Write-Host "============================================================" -ForegroundColor Yellow
-    $pyCode | & $PyExe -B - $diagDir $repo $descPath $rtrPath
+    $labFlag = if ($LabOptCtrl) { '1' } else { '0' }
+    $pyCode | & $PyExe -B - $diagDir $repo $descPath $rtrPath $labFlag
     if ($LASTEXITCODE -ne 0) {
         throw "DevFast status check failed (exit=$LASTEXITCODE)."
     }
@@ -218,7 +220,13 @@ if ($runFlash) {
         '-File', $flashScript, '-Mode', 'sram', '-AllowDevFast', '-Python', $pyExe
     )
     if ($LabOptCtrl) {
-        $labSbit = Join-Path ([IO.Path]::GetTempPath()) 'mes50hp_devfast_lab\out\mes50hp_board_top.sbit'
+        $labOut = Join-Path ([IO.Path]::GetTempPath()) 'mes50hp_devfast_lab\out'
+        $labSbit = Join-Path $labOut 'mes50hp_board_top.sbit'
+        $guardPy = Join-Path $repo 'pds_prj\diagnostics\video_bitstream_guard.py'
+        & $pyExe -B $guardPy devfast-status --repo $repo --evidence $labOut --expect-lab --require-timing-met
+        if ($LASTEXITCODE -ne 0) {
+            throw 'Refusing to flash -LabOptCtrl bitstream: guard check (--expect-lab --require-timing-met) failed.'
+        }
         $flashArgs += @('-Sbit', $labSbit)
     }
     if ($Verify) { $flashArgs += '-Verify' }

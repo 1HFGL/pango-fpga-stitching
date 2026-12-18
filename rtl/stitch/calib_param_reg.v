@@ -150,7 +150,7 @@ module calib_param_reg #(
     localparam [4:0] COMMIT=20,ABORT=21;
     localparam LED_TICKS=CLK_FREQ/4;
     reg [27:0] staging [0:19],live [0:19];
-    reg ack,previous_ack,dropping,rollback_pending;
+    reg ack,previous_ack,dropping,rollback_pending,opt_tx_active;
     reg prev_preset_toggle,preset_pending;
     reg staging_dirty,uart_poisoned;
     reg [1:0] ack_sync;
@@ -165,8 +165,9 @@ module calib_param_reg #(
     wire [32:0] head;
     wire commit_pkt=decoded && index==COMMIT;
     wire opt_push=(OPT_CTRL_EN != 0) && opt_cmd_valid && !full;
-    wire send_abort=(rollback_pending || (dropping && commit_pkt)) && !opt_push;
-    wire uart_push=decoded && !dropping && !opt_push;
+    wire uart_masked=(OPT_CTRL_EN != 0) && (opt_push || opt_tx_active);
+    wire send_abort=(rollback_pending || (dropping && commit_pkt)) && !uart_masked;
+    wire uart_push=decoded && !dropping && !uart_masked;
     wire [4:0] opt_index=(opt_cmd_addr<=8'd8) ? opt_cmd_addr[4:0] :
                          (opt_cmd_addr<=8'd24) ? (opt_cmd_addr[4:0]-5'd7) :
                          (opt_cmd_addr==8'hFF) ? COMMIT :
@@ -187,17 +188,22 @@ module calib_param_reg #(
         clk_vout,rst_vout_n,pop,head,empty,);
     always @(posedge clk_ctrl or negedge rst_ctrl_n) begin
         if(!rst_ctrl_n) begin
-            {posn,addr,word_data,check_byte,ack_sync,previous_ack,indicator,dropping,rollback_pending}<=0;
+            {posn,addr,word_data,check_byte,ack_sync,previous_ack,indicator,dropping,rollback_pending,opt_tx_active}<=0;
         end else begin
             ack_sync<={ack_sync[0],ack}; previous_ack<=ack_sync[1];
             if(previous_ack!=ack_sync[1]) indicator<=LED_TICKS;
             else if(indicator!=0) indicator<=indicator-1'b1;
-            if(rollback_pending && !full && !opt_push) rollback_pending<=0;
-            if(commit_pkt) begin
-                dropping<=0;
-                if(full || opt_push) rollback_pending<=1;
-            end else if(bad_data_pkt || (decoded && !dropping && (full || rollback_pending || opt_push))) begin
-                dropping<=1; rollback_pending<=1;
+            if ((OPT_CTRL_EN != 0) && opt_push) begin
+                opt_tx_active <= (opt_index != COMMIT) && (opt_index != ABORT);
+            end
+            if (!uart_masked) begin
+                if(rollback_pending && !full) rollback_pending<=0;
+                if(commit_pkt) begin
+                    dropping<=0;
+                    if(full) rollback_pending<=1;
+                end else if(bad_data_pkt || (decoded && !dropping && (full || rollback_pending))) begin
+                    dropping<=1; rollback_pending<=1;
+                end
             end
             if(byte_done) case(posn)
                 0: if(received==8'haa) begin posn<=1; check_byte<=8'haa; end

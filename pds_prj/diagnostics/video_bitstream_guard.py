@@ -206,15 +206,28 @@ def verify_image(folder, rec, current):
             "HASH_MISMATCH: SBIT bytes or size differ")
 
 
-def verify_devfast(folder, rec, current, repo=None):
+def verify_devfast(folder, rec, current, repo=None, expected_lab_opt_ctrl=None, require_timing_met=False):
     require(rec.get("dev_fast") is True and rec.get("official_signoff") is False and
             Path(rec["sbit"]).resolve() == (folder / BIT).resolve(), "Invalid DevFast descriptor/path")
+    require(isinstance(rec.get("lab_opt_ctrl"), bool), "Invalid DevFast lab_opt_ctrl flag")
+    require(isinstance(rec.get("timing_met"), bool), "Invalid DevFast timing_met flag")
+    if expected_lab_opt_ctrl is not None:
+        require(rec["lab_opt_ctrl"] is bool(expected_lab_opt_ctrl),
+                f"DevFast lab_opt_ctrl mismatch (expected {bool(expected_lab_opt_ctrl)})")
+    if require_timing_met:
+        require(rec["timing_met"] is True, "DevFast routed timing not met")
     verify_image(folder, rec, current)
-    if rec.get("lab_opt_ctrl") is True:
-        repo_path = Path(repo) if repo is not None else Path(__file__).resolve().parents[2]
+    repo_path = Path(repo) if repo is not None else Path(__file__).resolve().parents[2]
+    if rec["lab_opt_ctrl"]:
         lab_cdc = repo_path / "pds_prj/diagnostics/mes50hp_lab_opt_cdc.fdc"
         require(lab_cdc.is_file() and str(rec.get("lab_cdc_sha256", "")).lower() == sha(lab_cdc),
                 "STALE: lab optical CDC FDC changed or missing")
+    else:
+        require(not rec.get("lab_cdc_sha256"), "Non-lab DevFast descriptor must not carry lab_cdc_sha256")
+    rtr = folder / (TOP + ".rtr")
+    if rtr.is_file():
+        rtr_met = "Design Summary : All Constraints Met." in read_pds_text(rtr)
+        require(rec["timing_met"] is rtr_met, "DevFast descriptor timing_met disagrees with routed RTR")
 
 
 def verify(folder, repo, rec):
@@ -280,6 +293,9 @@ def main():
     p.add_argument("--stage", type=Path)
     p.add_argument("--evidence", type=Path)
     p.add_argument("--confirmation", type=Path)
+    p.add_argument("--expect-lab", action="store_true")
+    p.add_argument("--expect-no-lab", action="store_true")
+    p.add_argument("--require-timing-met", action="store_true")
     p.add_argument("--json", action="store_true")
     args = p.parse_args()
     repo = args.repo.resolve()
@@ -297,7 +313,10 @@ def main():
             record(folder, repo, args.stage.resolve())
         if args.action == "devfast-status":
             rec = load(folder / "devfast_bitstream.json")
-            verify_devfast(folder, rec, fingerprint(repo), repo)
+            exp_lab = True if args.expect_lab else (False if args.expect_no_lab else None)
+            verify_devfast(folder, rec, fingerprint(repo), repo,
+                           expected_lab_opt_ctrl=exp_lab,
+                           require_timing_met=args.require_timing_met)
         else:
             rec = load(folder / "bitstream.json")
             verify(folder, repo, rec)

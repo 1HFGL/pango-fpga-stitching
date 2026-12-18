@@ -355,6 +355,7 @@ module tb_opt_ctrl;
     );
 
     defparam dut.hdmi_init.CLK_FREQ = 400000;
+    defparam dut.core.FLAT_PRESET = 1;
     defparam dut.core.u_sccb_dual.CLK_FREQ = 800000;
     defparam dut.core.u_vout_timing_gen.H_ACT  = B_PW;
     defparam dut.core.u_vout_timing_gen.H_SYNC = 12'd8;
@@ -433,7 +434,7 @@ module tb_opt_ctrl;
     end
 
     initial begin
-        #500_000_000;
+        #900_000_000;
         fail("GLOBAL WATCHDOG TIMEOUT");
     end
 
@@ -658,10 +659,16 @@ module tb_opt_ctrl;
         repeat (5) drive_rx_card_frame(test_pkt, 8, 8, 0, 1'b0);
         if (rx_fires != 8) fail("A5 force=1 static hold must fire exactly once");
 
-        // A6: 4 blank frames re-arm card_consumed -> same force=1 card fires ONCE again
+        // A6: 4 blank frames re-arm card_consumed -> same force=1 NOP_PING (0x0F) fires ONCE again
         repeat (4) drive_rx_blank_or_cb(0);
         repeat (3) drive_rx_card_frame(test_pkt, 8, 8, 0, 1'b0);
-        if (rx_fires != 9) fail("A6 force=1 re-arm after 4 blank frames failed");
+        if (rx_fires != 9) fail("A6 force=1 NOP_PING re-arm after 4 blank frames failed");
+
+        // A6b (Astra A02): Non-0x0F command (0x31 preset) with force=1 and SAME seq=7 must NOT re-execute
+        repeat (4) drive_rx_blank_or_cb(0);
+        test_pkt = make_pkt(1'b1, 6'd7, 8'h31, 32'h0000_0005);
+        repeat (3) drive_rx_card_frame(test_pkt, 8, 8, 0, 1'b0);
+        if (rx_fires != 9) fail("A6b force=1 must be ignored for non-0x0F op_addr (A02)");
 
         // A7: Negative false-trigger guard (10 frames of checkerboards + PRBS noise)
         repeat (4) drive_rx_blank_or_cb(1); // 24px checkerboard
@@ -727,6 +734,22 @@ module tb_opt_ctrl;
         if (hm_telem_word[35:24] != 12'h400 || hm_telem_word[18:8] != 11'h400)
             fail("B4 WB_MANUAL_SET color_equalizer telemetry 0x03 mismatch");
 
+        // B4b (Astra A05): Partial WB NACK leaves shadow at INIT, yet preset MUST unconditionally re-flush WB
+        send_opt_and_expect(1'b0, 6'd28, 8'h31, 32'h0000_0005, 2'd1); // preset -> resets shadow to WB_R_INIT/WB_B_INIT
+        wait_hdmi_frames(2);
+        // Wait for factory WB flush triggered by preset to finish on SCCB before injecting NACK
+        while (dut.core.opt_sccb_busy) @(posedge b_clk50);
+        force_nack_r = 1'b1;
+        send_opt_and_expect(1'b0, 6'd29, 8'h41, (32'h500 << 12) | 32'h380, 2'd3); // partial WB fails -> SCCB_ERR
+        force_nack_r = 1'b0;
+        // Shadow is still at WB_R_INIT/WB_B_INIT; preset must STILL toggle wb_req_toggle in lab mode
+        wb_tog_snap = dut.core.wb_req_toggle;
+        send_opt_and_expect(1'b0, 6'd30, 8'h31, 32'h0000_0005, 2'd1); // preset recovery
+        wait_hdmi_frames(2);
+        if (dut.core.wb_req_toggle == wb_tog_snap[0])
+            fail("B4b preset must unconditionally re-flush factory WB in lab mode after NACK (A05)");
+        while (dut.core.opt_sccb_busy) @(posedge b_clk50);
+
         // B5: COLOR_GAIN_OVR (0x51): out-of-range rejected, per-channel set, single-channel l:r:off via bit[16], clear all
         send_opt_and_expect(1'b0, 6'd12, 8'h51, (32'd64 << 4) | 32'h1, 2'd2); // < 128 -> BAD_ARG
         send_opt_and_expect(1'b0, 6'd13, 8'h51, (32'd1024 << 4) | 32'h1, 2'd1); // Left R = 2.0x
@@ -749,10 +772,14 @@ module tb_opt_ctrl;
             dut.core.opt_veg_y_min != 8'd30 || dut.core.opt_veg_y_max != 8'd220)
             fail("B6 VEG_THRESH_CFG not applied");
 
-        // B7: Geometry hot-update (H_L_02 + OV_X_START + COMMIT) & telemetry readback
+        // B7: Geometry hot-update (H_L_02 + OV_X_START + COMMIT) & telemetry readback + opt_tx_active isolation (A04)
         send_opt_and_expect(1'b0, 6'd17, 8'h02, 32'h0012_0000, 2'd1);
+        if (!dut.core.u_calib_param_reg.opt_tx_active)
+            fail("B7 calib_param_reg.opt_tx_active must latch during optical staging (A04)");
         send_opt_and_expect(1'b0, 6'd18, 8'h20, 32'd300,       2'd1);
         send_opt_and_expect(1'b0, 6'd19, 8'hFF, 32'd0,         2'd1);
+        if (dut.core.u_calib_param_reg.opt_tx_active)
+            fail("B7 calib_param_reg.opt_tx_active must clear after COMMIT (A04)");
         wait_hdmi_frames(2);
         send_opt_and_expect(1'b0, 6'd20, 8'h60, 32'h0000_0012, 2'd1);
         if (hm_telem_word[35:8] != 28'h012_0000) fail("B7 H_L_02 commit readback 0x12 mismatch");

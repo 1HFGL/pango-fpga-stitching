@@ -104,7 +104,7 @@
 - **4 条带拼装 64-bit 完整指令包** `{slice[0], slice[1], slice[2], slice[3]}`：
   - `[63:62]`：`flags[1:0]`
     - `flags[1]`：保留，须为 `0`（协议版本检查，非 0 丢弃）
-    - `flags[0]`：`force_exec`（`0`=常规 `seq` 去重执行；`1`=允许同 `seq` 在经过空白隔离帧后再次触发并同步 `last_seq`，仅用于 `NOP_PING` 等幂等链路重同步，不绕过单次卡片驻留边沿锁）
+    - `flags[0]`：`force_exec`（`0`=常规 `seq` 去重执行；`1`=**仅在 `op_addr == 8'h0F` (`NOP_PING`) 时生效**，允许同 `seq` 在经过空白隔离帧后再次触发并同步 `last_seq`，RTL 与主机双侧均对非 `0x0F` 指令忽略/拒绝 `force_exec`，不绕过单次卡片驻留边沿锁）
   - `[61:56]`：`seq[5:0]`（指令序号 `1..63` 循环；上电 `last_seq = 0`，避免首条 `seq=1` 被跳过）
   - `[55:48]`：`op_addr[7:0]`（寄存器/命令地址）
   - `[47:16]`：`data[31:0]`（32-bit 参数载荷）
@@ -262,7 +262,7 @@ cam_l_pclk (48MHz)             clk_ctrl (50MHz)                   clk_vout (49.2
    - `ping`：发送随机 32-bit `NOP_PING`，校验 HDMI 回执精确一致并回报往返延迟（ms）；
    - `cmd`：发送单条寄存器写/动作指令，先读当前 HDMI 遥测条 `last_seq` 取 `seq = (last_seq % 63) + 1` 发送，自动轮询采集卡直至 `ack_seq == seq` 并返回最终 `status`（`OK/BAD_ARG/SCCB_ERR`）；若单卡超时（如反光或遮挡），先重读当前 `last_seq` 确认未执行后再重试，避免对非幂等动作误用 `force_exec`（`force_exec` 仅用于 `ping` 且重发前自动插入 ≥100 ms 空白隔离帧）。支持 `--restore-scene <png> --snap <out.png>` 在执行完毕后恢复场景并回传实拍图；
    - `read`：按槽位列表依次查询 `TELEM_SELECT`，输出全量片上寄存器/遥测 JSON；
-   - `push-calib <calib.json>`：先过 `uart_push_params.py` 32 行滑窗门禁，再按回执步进自动连续下发 20 个几何词 + `COMMIT`（每条确认 ACK 后立刻切下一张）；
+   - `push-calib <calib.json>`：先过 `uart_push_params.py` 32 行滑窗门禁，再先发 `0xFE` 清空残留 staging，按回执步进下发 20 个几何词 + `COMMIT`，最后完整回读 `0x10..0x22` 校验 live 寄存器与目标一致（中途任一步失败/超时均先 `PING` 重同步序号再发并验证 `0xFE` 回滚）；
    - `capture-pair`：自动光学切 `VIEW 1` 抓 `640×480` 左原图 → 切 `VIEW 2` 抓 `640×480` 右原图 → 切回 `VIEW 0` 抓全景图，一键形成“抓原图 → 离线算标定/分析 → 光学回写 FPGA → 复拍验效”全自动闭环。
 
 ---

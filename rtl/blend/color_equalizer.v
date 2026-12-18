@@ -152,6 +152,7 @@ module color_equalizer #(
     wire [35:0] wb_num = wb_mul_gain * sum_g[27:4];
     wire wb_reset_evt = (wb_rst_d != wb_reset_toggle);
     wire opt_wb_sync  = (OPT_CTRL_EN != 0) && opt_wb_sync_pulse;
+    wire wb_arm_block = (OPT_CTRL_EN != 0) && (wb_reset_evt || opt_wb_sync);
     reg [27:0] pair_sum;
     always @* begin
         case(job)
@@ -174,17 +175,19 @@ module color_equalizer #(
             vs_d<=sample_vs;
             wb_rst_d<=wb_reset_toggle;
             // Stagger wb_req_toggle by 1 clk_vout cycle after wb_r_gain/wb_b_gain settle.
-            // Suppress toggle when wb_reset_evt or opt_wb_sync updates wb gains on the same edge.
-            if (wb_arm && !wb_reset_evt && !opt_wb_sync) begin
+            // In lab mode, suppress toggle if wb_reset_evt or opt_wb_sync updates gains on the same edge.
+            if (wb_arm && !wb_arm_block) begin
                 wb_req_toggle<=!wb_req_toggle;
             end
-            if (wb_arm || wb_reset_evt || opt_wb_sync) begin
+            if (wb_arm || wb_arm_block) begin
                 wb_arm<=1'b0;
             end
             if (wb_reset_evt) begin
                 wb_delay<=2'd0;
                 wb_run<=1'b0;
-                if (wb_r_gain != WB_R_INIT || wb_b_gain != WB_B_INIT) begin
+                // In lab mode, unconditionally re-flush all 7 factory WB registers so recovery
+                // works even after a partial NACK'd 0x41 manual WB transaction left sensor state dirty.
+                if ((OPT_CTRL_EN != 0) || wb_r_gain != WB_R_INIT || wb_b_gain != WB_B_INIT) begin
                     wb_r_gain<=WB_R_INIT;
                     wb_b_gain<=WB_B_INIT;
                     wb_arm<=1'b1;

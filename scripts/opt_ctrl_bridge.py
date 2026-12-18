@@ -542,30 +542,72 @@ class OpticalBridgeSession:
             time.sleep(0.01)
         return None, None, None
 
-    def next_seq(self) -> int:
+    def ensure_synced_seq(self) -> int:
         if self._last_seq is None:
             _, _, telem = self.poll_telemetry(timeout_s=0.35)
             if telem is not None:
                 self._last_seq = telem["seq"]
-        cur = 0 if self._last_seq is None else self._last_seq
+        if self._last_seq is None:
+            self.ping()
+        if self._last_seq is None:
+            raise TimeoutError("Cannot synchronize baseline seq: HDMI telemetry unavailable")
+        return self._last_seq
+
+    def next_seq(self) -> int:
+        cur = self.ensure_synced_seq()
         return (cur % 63) + 1
 
+    def ping(self, cookie: int = None, seq: int = None) -> dict:
+        if cookie is None:
+            cookie = random.getrandbits(32)
+        cookie &= 0xFFFFFFFF
+        return self.send_command(0x0F, cookie, seq=seq, force=True)
+
     def send_command(self, op_addr: int, data: int, seq: int = None, force: bool = False, expect_fn=None):
-        if seq is None:
-            seq = self.next_seq()
-        elif not (1 <= seq <= 63):
-            raise ValueError(f"seq must be in [1..63], got {seq}")
-        prior_seq = self._last_seq
-        if prior_seq is None:
-            _, _, init_telem = self.poll_telemetry(timeout_s=0.15)
-            if init_telem is not None:
-                prior_seq = init_telem["seq"]
-        same_or_unknown = (prior_seq is None) or (seq == prior_seq)
-        if (seq == prior_seq) and not force:
+        op_addr &= 0xFF
+        if force and (op_addr != 0x0F):
             raise ValueError(
-                f"Explicit seq={seq} equals current FPGA last_seq={prior_seq}; "
-                "omit --seq or pass --force for idempotent re-execution"
+                f"force_exec is restricted to idempotent NOP_PING (0x0F); refused for op=0x{op_addr:02x}"
             )
+        if seq is not None and not (1 <= seq <= 63):
+            raise ValueError(f"seq must be in [1..63], got {seq}")
+
+        init_telem = None
+        if op_addr != 0x0F:
+            # Non-PING commands strictly require a verified live baseline seq and a distinct next seq
+            # so a stale HDMI frame can never be mistaken for an ACK of the newly displayed card.
+            prior_seq = self.ensure_synced_seq()
+            if seq is None:
+                seq = (prior_seq % 63) + 1
+            if seq == prior_seq:
+                raise ValueError(
+                    f"Explicit seq={seq} equals current FPGA last_seq={prior_seq}; "
+                    f"cannot reuse seq for non-PING op=0x{op_addr:02x}"
+                )
+            same_or_unknown = False
+        else:
+            cookie = data & 0xFFFFFFFF
+            base_expect = expect_fn
+            expect_fn = lambda t, c=cookie, fn=base_expect: (
+                t["telem_sel"] == 0xFF and t["telem_data"] == c and (fn is None or fn(t))
+            )
+            if self._last_seq is None:
+                _, _, init_telem = self.poll_telemetry(timeout_s=0.15)
+            prior_seq = self._last_seq
+            if seq is None:
+                seq = 1 if prior_seq is None else ((prior_seq % 63) + 1)
+            if (seq == prior_seq) and not force:
+                raise ValueError(
+                    f"Explicit seq={seq} equals current FPGA last_seq={prior_seq}; "
+                    "omit --seq or pass --force with a fresh cookie for NOP_PING"
+                )
+            if init_telem is not None and init_telem["seq"] == seq and expect_fn(init_telem):
+                raise ValueError(
+                    f"Explicit PING (seq={seq}, cookie=0x{cookie:08x}) already matches current telemetry; "
+                    "use a fresh cookie or omit --seq"
+                )
+            same_or_unknown = (prior_seq is None) or (seq == prior_seq)
+
         t0 = time.monotonic()
         for attempt in range(1, self.retries + 1):
             if force and (attempt > 1 or same_or_unknown):
@@ -594,7 +636,75 @@ class OpticalBridgeSession:
                 rtt_ms = (time.monotonic() - t0) * 1000.0
                 return dict(ok=(check["status"] == "OK"), rtt_ms=round(rtt_ms, 1),
                             attempt=attempt, **check)
+        # Clear cached seq on timeout so recovery commands must re-sync against live FPGA state
+        self._last_seq = None
         raise TimeoutError(f"Optical command op=0x{op_addr:02x} seq={seq} timed out after {self.retries} attempts")
+
+    def verify_live_calib(self, hl: list, hr: list, ov_s: int, ov_e: int) -> tuple:
+        expected = [(0x10 + i, v & 0x0FFFFFFF) for i, v in enumerate(hl)] + \
+                   [(0x19 + i, v & 0x0FFFFFFF) for i, v in enumerate(hr)] + \
+                   [(0x22, ((ov_e & 0x7FF) << 16) | (ov_s & 0x7FF))]
+        mismatches = []
+        for sid, exp_val in expected:
+            res = self.send_command(0x60, sid, expect_fn=lambda t, s=sid: t["telem_sel"] == s)
+            got_val = res["telem_data"] & 0xFFFFFFFF
+            if got_val != exp_val:
+                mismatches.append(dict(slot=f"0x{sid:02x}", expected=f"0x{exp_val:08x}", got=f"0x{got_val:08x}"))
+        return (len(mismatches) == 0), mismatches
+
+    def push_calib_words(self, hl: list, hr: list, ov_s: int, ov_e: int, commit_settle_s: float = 0.04) -> dict:
+        write_cmds = [(i, v & 0x0FFFFFFF) for i, v in enumerate(hl)] + \
+                     [(16 + i, v & 0x0FFFFFFF) for i, v in enumerate(hr)] + \
+                     [(0x20, ov_s), (0x21, ov_e)]
+        t0 = time.monotonic()
+        # Clear any stale staging_dirty / uart_poisoned left by an earlier interrupted session or KEY7
+        pre_abort = self.send_command(0xFE, 0)
+        if not pre_abort["ok"]:
+            raise RuntimeError(f"FPGA rejected pre-transaction CALIB_ABORT (0xFE): {pre_abort}")
+        staged = False
+        try:
+            for op, val in write_cmds:
+                # Mark staged BEFORE transmitting the first word so even an ACK-lost first write triggers ABORT
+                staged = True
+                res = self.send_command(op, val)
+                if not res["ok"]:
+                    raise RuntimeError(f"FPGA rejected op=0x{op:02x}: {res}")
+            try:
+                commit_res = self.send_command(0xFF, 0)
+                if not commit_res["ok"]:
+                    raise RuntimeError(f"FPGA rejected CALIB_COMMIT (0xFF): {commit_res}")
+            except TimeoutError:
+                # COMMIT may have executed despite lost ACK: resync seq and check live registers
+                self.ping()
+                if commit_settle_s > 0:
+                    time.sleep(commit_settle_s)
+                live_ok, mismatches = self.verify_live_calib(hl, hr, ov_s, ov_e)
+                if not live_ok:
+                    raise RuntimeError(f"CALIB_COMMIT timed out and live verification failed: {mismatches[:3]}")
+                staged = False
+            else:
+                if commit_settle_s > 0:
+                    time.sleep(commit_settle_s)
+                live_ok, mismatches = self.verify_live_calib(hl, hr, ov_s, ov_e)
+                if not live_ok:
+                    raise RuntimeError(
+                        f"CALIB_COMMIT reported OK but live geometry mismatched (e.g. KEY7 poisoned staging): {mismatches[:3]}"
+                    )
+                staged = False
+        except Exception as orig_exc:
+            if staged:
+                try:
+                    # Re-sync live seq with random-cookie PING before ABORT so ABORT cannot reuse a timed-out seq
+                    self.ping()
+                    abort_res = self.send_command(0xFE, 0)
+                    if not abort_res["ok"]:
+                        raise RuntimeError(f"Rollback 0xFE rejected: {abort_res}")
+                except Exception as rb_exc:
+                    raise RuntimeError(f"{orig_exc} (rollback CALIB_ABORT failed: {rb_exc})") from orig_exc
+            raise
+        elapsed = time.monotonic() - t0
+        return dict(pushed_commands=len(write_cmds) + 2, verified_live_slots=19,
+                    elapsed_s=round(elapsed, 3), ov_x_start=ov_s, ov_x_end=ov_e, ok=True)
 
 
 # -----------------------------------------------------------------------------
@@ -884,10 +994,7 @@ def main():
         )
         if args.subcmd == "ping":
             cookie = (parse_int(args.cookie) if args.cookie else random.getrandbits(32)) & 0xFFFFFFFF
-            res = session.send_command(
-                0x0F, cookie, force=True,
-                expect_fn=lambda t, c=cookie: t["telem_sel"] == 0xFF and t["telem_data"] == c,
-            )
+            res = session.ping(cookie=cookie)
             matched = (res["telem_sel"] == 0xFF and res["telem_data"] == cookie)
             res["cookie_matched"] = matched
             print(json.dumps(res, indent=2))
@@ -933,31 +1040,9 @@ def main():
             hl = uart_push_params.matrix_words(params, "h_l", "h_left")
             hr = uart_push_params.matrix_words(params, "h_r", "h_right")
             ov_s, ov_e = uart_push_params.overlap_bounds(params, 1024)
-            cmds = [(i, v & 0x0FFFFFFF) for i, v in enumerate(hl)] + \
-                   [(16 + i, v & 0x0FFFFFFF) for i, v in enumerate(hr)] + \
-                   [(0x20, ov_s), (0x21, ov_e), (0xFF, 0)]
-            t0 = time.monotonic()
-            staged = False
-            try:
-                for op, val in cmds:
-                    res = session.send_command(op, val)
-                    if not res["ok"]:
-                        raise RuntimeError(f"FPGA rejected op=0x{op:02x}: {res}")
-                    if op == 0xFF:
-                        staged = False
-                    else:
-                        staged = True
-            except Exception:
-                if staged:
-                    try:
-                        session.send_command(0xFE, 0)
-                    except Exception:
-                        pass
-                raise
-            elapsed = time.monotonic() - t0
+            summary = session.push_calib_words(hl, hr, ov_s, ov_e)
             _save_snaps(session, args.restore_scene, args.snap, args.snap_full, args.settle)
-            print(json.dumps(dict(pushed_commands=len(cmds), elapsed_s=round(elapsed, 3),
-                                  ov_x_start=ov_s, ov_x_end=ov_e, ok=True), indent=2))
+            print(json.dumps(summary, indent=2))
             return 0
 
         if args.subcmd == "capture-pair":

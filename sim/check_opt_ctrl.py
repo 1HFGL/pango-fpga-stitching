@@ -265,7 +265,7 @@ def main():
         mons = opt.list_windows_monitors()
         assert isinstance(mons, list), mons
 
-    # Verify send_command stale-ACK rejection and force=True attempt-1 blanking
+    # Verify send_command stale-ACK rejection, A01/A02/A03/A04 fault injection & force=True attempt-1 blanking
     class _FakeDisplay:
         width, height = 640, 480
         def __init__(self):
@@ -280,36 +280,140 @@ def main():
         def close(self):
             pass
 
-    sess = opt.OpticalBridgeSession.__new__(opt.OpticalBridgeSession)
-    sess.display = _FakeDisplay()
-    sess.card_scale = 0.88
-    sess.timeout_s = 0.25
-    sess.retries = 2
-    sess.verbose = False
-    sess._last_seq = 5
-    fake_frames = [
-        dict(seq=5, status="OK", telem_sel=0x00, telem_data=0x11111111, decoded={}),
-        dict(seq=5, status="OK", telem_sel=0xFF, telem_data=0xCAFEBABE, decoded={}),
-    ]
-    def _fake_grab(flush=1):
-        t = fake_frames[0] if len(fake_frames) == 1 else fake_frames.pop(0)
-        sess._last_seq = t["seq"]
-        return None, None, t
-    sess.grab_frame = _fake_grab
+    def _make_fake_session(frames, last_seq=None, timeout_s=0.05, retries=1):
+        s = opt.OpticalBridgeSession.__new__(opt.OpticalBridgeSession)
+        s.display = _FakeDisplay()
+        s.card_scale = 0.88
+        s.timeout_s = timeout_s
+        s.retries = retries
+        s.verbose = False
+        s._last_seq = last_seq
+        q = list(frames)
+        def _grab(flush=1):
+            t = q[0] if len(q) == 1 else q.pop(0)
+            if t is not None:
+                s._last_seq = t["seq"]
+            return None, None, t
+        s.grab_frame = _grab
+        return s
+
+    # A01 #1: initial telemetry unavailable, then stale seq=1, OK stays on screen -> MUST TimeoutError (never false OK)
+    s_a01 = _make_fake_session(
+        [None] * 8 + [dict(seq=1, status="OK", telem_sel=0x00, telem_data=0x0, decoded={})],
+        last_seq=None, timeout_s=0.04, retries=1,
+    )
     try:
-        sess.send_command(0x30, 0x01, seq=5, force=False)
-        raise AssertionError("Expected ValueError on explicit seq == prior_seq without force")
+        s_a01.send_command(0x00, 0x00010000)
+        raise AssertionError("A01 #1: stale seq=1 falsely accepted when initial telemetry failed")
+    except TimeoutError:
+        pass
+    assert s_a01._last_seq is None, "Timeout must clear cached _last_seq"
+
+    # A01 #2: explicit PING with seq/cookie already matching current telemetry -> MUST ValueError
+    s_a01b = _make_fake_session(
+        [dict(seq=5, status="OK", telem_sel=0xFF, telem_data=0xCAFEBABE, decoded={})],
+        last_seq=None, timeout_s=0.04, retries=1,
+    )
+    try:
+        s_a01b.send_command(0x0F, 0xCAFEBABE, seq=5, force=True)
+        raise AssertionError("A01 #2: stale identical PING must be rejected")
     except ValueError:
         pass
-    res = sess.send_command(
-        0x0F, 0xCAFEBABE, seq=5, force=True,
-        expect_fn=lambda t: t["telem_sel"] == 0xFF and t["telem_data"] == 0xCAFEBABE,
-    )
-    assert res["ok"] and res["telem_data"] == 0xCAFEBABE, res
-    # First shown card must be the uniform bright blank re-arm card (mean ~245), second the B&W command card
-    assert len(sess.display.shown_means) == 2 and sess.display.shown_means[0] >= 240.0 and sess.display.shown_means[1] < 220.0, sess.display.shown_means
 
-    print(f"CHECK_OPT_CTRL PASS perturbations={len(cases)} charts={chart_checked} veg_scenes={scene_checked} telemetry_slots=4")
+    # A02: force=True refused on non-0x0F commands (e.g. preset 0x31)
+    s_a02 = _make_fake_session(
+        [dict(seq=5, status="OK", telem_sel=0x00, telem_data=0, decoded={})],
+        last_seq=5, timeout_s=0.05, retries=1,
+    )
+    try:
+        s_a02.send_command(0x31, 0x05, force=True)
+        raise AssertionError("A02: force=True must be rejected for non-0x0F op_addr")
+    except ValueError:
+        pass
+
+    # Same-seq non-PING refused even without force
+    try:
+        s_a02.send_command(0x30, 0x01, seq=5, force=False)
+        raise AssertionError("Expected ValueError on explicit seq == prior_seq")
+    except ValueError:
+        pass
+
+    # Valid forced PING (cookie differs from stale frame) -> blank re-arm card shown first, then command card
+    s_ping = _make_fake_session(
+        [
+            dict(seq=5, status="OK", telem_sel=0x00, telem_data=0x11111111, decoded={}),
+            dict(seq=5, status="OK", telem_sel=0xFF, telem_data=0xCAFEBABE, decoded={}),
+        ],
+        last_seq=5, timeout_s=0.25, retries=2,
+    )
+    res = s_ping.send_command(0x0F, 0xCAFEBABE, seq=5, force=True)
+    assert res["ok"] and res["telem_data"] == 0xCAFEBABE, res
+    assert len(s_ping.display.shown_means) == 2 and s_ping.display.shown_means[0] >= 240.0 and s_ping.display.shown_means[1] < 220.0, s_ping.display.shown_means
+
+    # A03 fault injection: 1st write (op=0x00) times out after FPGA secretly executed it -> MUST ping() resync + 0xFE ABORT
+    hl = [0x00010000] * 9
+    hr = [0x00020000] * 9
+    s_a03 = _make_fake_session([dict(seq=1, status="OK", telem_sel=0x00, telem_data=0, decoded={})], last_seq=1)
+    a03_trace = []
+    def _mock_a03_send(op_addr, data, seq=None, force=False, expect_fn=None):
+        a03_trace.append((op_addr, force))
+        if op_addr == 0x00:
+            s_a03._last_seq = None
+            raise TimeoutError("simulated lost ACK after FPGA executed first staging write")
+        return dict(ok=True, seq=2, status="OK", telem_sel=0xFF if op_addr == 0x0F else 0x00, telem_data=data)
+    s_a03.send_command = _mock_a03_send
+    try:
+        s_a03.push_calib_words(hl, hr, 384, 639, commit_settle_s=0.0)
+        raise AssertionError("A03: expected TimeoutError on failed first write")
+    except TimeoutError:
+        pass
+    assert a03_trace == [(0xFE, False), (0x00, False), (0x0F, True), (0xFE, False)], a03_trace
+
+    # A04 host verification: verify_live_calib detects poisoned/mismatched live slot
+    s_vcal = _make_fake_session([dict(seq=1, status="OK", telem_sel=0x00, telem_data=0, decoded={})], last_seq=1)
+    def _mock_send_vcal(op_addr, data, seq=None, force=False, expect_fn=None):
+        assert op_addr == 0x60
+        if data == 0x12:
+            return dict(ok=True, telem_sel=0x12, telem_data=0x00099999)  # tampered/uncommitted live word
+        if 0x10 <= data <= 0x18:
+            return dict(ok=True, telem_sel=data, telem_data=hl[data - 0x10])
+        if 0x19 <= data <= 0x21:
+            return dict(ok=True, telem_sel=data, telem_data=hr[data - 0x19])
+        return dict(ok=True, telem_sel=0x22, telem_data=(639 << 16) | 384)
+    s_vcal.send_command = _mock_send_vcal
+    ok_live, mm = s_vcal.verify_live_calib(hl, hr, 384, 639)
+    assert (not ok_live) and len(mm) == 1 and mm[0]["slot"] == "0x12", (ok_live, mm)
+
+    # Guard check: verify_devfast rejects tampered lab_opt_ctrl / timing_met vs RTR
+    import tempfile
+    sys.path.insert(0, str(ROOT / "pds_prj/diagnostics"))
+    import video_bitstream_guard as vbg
+    with tempfile.TemporaryDirectory(prefix="devfast-guard-test-") as td:
+        folder = Path(td)
+        sbit = folder / vbg.BIT
+        sbit.write_bytes(b"synthetic-sbit")
+        (folder / (vbg.TOP + ".rtr")).write_text("Design Summary : All Constraints Met.\n", encoding="utf-8")
+        cur_fp = vbg.fingerprint(ROOT)
+        lab_sha = vbg.sha(ROOT / "pds_prj/diagnostics/mes50hp_lab_opt_cdc.fdc")
+        base_rec = dict(
+            dev_fast=True, official_signoff=False, top=vbg.TOP, device=vbg.DEVICE, file=vbg.BIT,
+            sbit=str(sbit), bytes=sbit.stat().st_size, sbit_sha256=vbg.sha(sbit),
+            lab_opt_ctrl=True, lab_cdc_sha256=lab_sha, timing_met=True, **cur_fp,
+        )
+        vbg.verify_devfast(folder, base_rec, cur_fp, ROOT, expected_lab_opt_ctrl=True, require_timing_met=True)
+        for label, bad_rec, kw in (
+            ("wrong expected_lab", dict(base_rec), dict(expected_lab_opt_ctrl=False)),
+            ("tampered lab flag with cdc hash", dict(base_rec, lab_opt_ctrl=False), {}),
+            ("timing_met disagrees with rtr", dict(base_rec, timing_met=False), {}),
+            ("require_timing_met on failed rtr", dict(base_rec, timing_met=False), dict(require_timing_met=True)),
+        ):
+            try:
+                vbg.verify_devfast(folder, bad_rec, cur_fp, ROOT, **kw)
+                raise AssertionError(f"verify_devfast unexpectedly accepted: {label}")
+            except ValueError:
+                pass
+
+    print(f"CHECK_OPT_CTRL PASS perturbations={len(cases)} charts={chart_checked} veg_scenes={scene_checked} telemetry_slots=4 fault_injection=A01..A04+guard")
 
 
 if __name__ == "__main__":

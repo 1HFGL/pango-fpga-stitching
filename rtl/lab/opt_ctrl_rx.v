@@ -176,6 +176,8 @@ module opt_ctrl_rx (
     wire       eof_flags_v0 = (eof_pkt[63] == 1'b0);
     wire       eof_force    = eof_pkt[62];
     wire [5:0] eof_seq      = eof_pkt[61:56];
+    wire [7:0] eof_op_addr  = eof_pkt[55:48];
+    wire       eof_force_ok = eof_force && (eof_op_addr == 8'h0F);
     wire [47:0] eof_body    = eof_pkt[63:16];
 
     integer idx;
@@ -351,7 +353,7 @@ module opt_ctrl_rx (
                         blank_frames <= 3'd0;
                         if (prev_valid && (prev_body == eof_body)) begin
                             if ((!card_consumed || (eof_body != last_exec_body)) &&
-                                ((eof_seq != last_exec_seq) || eof_force)) begin
+                                ((eof_seq != last_exec_seq) || eof_force_ok)) begin
                                 tx_pkt         <= eof_body[45:0];
                                 tx_stagger     <= 2'd1;
                                 card_consumed  <= 1'b1;

@@ -334,21 +334,21 @@ module sccb_dual_master #(
 
     wire left_done,right_done,left_ok,right_ok;
     wire use_opt_raw = (OPT_CTRL_EN != 0) && opt_raw_active;
-    wire launch_l = launch && (!use_opt_raw || opt_raw_target[0]);
-    wire launch_r = launch && (!use_opt_raw || opt_raw_target[1]);
+    wire launch_l = (OPT_CTRL_EN != 0) ? (launch && (!opt_raw_active || opt_raw_target[0])) : launch;
+    wire launch_r = (OPT_CTRL_EN != 0) ? (launch && (!opt_raw_active || opt_raw_target[1])) : launch;
     wire [23:0] tx_word = use_opt_raw ? opt_raw_word : (wb_active ? wb_word : config_word(index));
     wire [31:0] command={8'h78, tx_word};
     stitch_sccb_writer #(CLK_FREQ) left(clk_ctrl,rst_ctrl_n,launch_l,command,cam_l_scl,cam_l_sda,left_done,left_ok);
     stitch_sccb_writer #(CLK_FREQ) right(clk_ctrl,rst_ctrl_n,launch_r,command,cam_r_scl,cam_r_sda,right_done,right_ok);
 
-    wire need_l = !use_opt_raw || opt_raw_target[0];
-    wire need_r = !use_opt_raw || opt_raw_target[1];
-    wire cur_l_done = left_done_lat || left_done;
-    wire cur_r_done = right_done_lat || right_done;
-    wire cur_l_ok = left_done ? left_ok : left_ok_lat;
-    wire cur_r_ok = right_done ? right_ok : right_ok_lat;
-    wire tx_all_done = (!need_l || cur_l_done) && (!need_r || cur_r_done);
-    wire tx_all_ok = (!need_l || cur_l_ok) && (!need_r || cur_r_ok);
+    wire need_l = (OPT_CTRL_EN != 0) ? (!opt_raw_active || opt_raw_target[0]) : 1'b1;
+    wire need_r = (OPT_CTRL_EN != 0) ? (!opt_raw_active || opt_raw_target[1]) : 1'b1;
+    wire cur_l_done = (OPT_CTRL_EN != 0) ? (left_done_lat || left_done) : left_done;
+    wire cur_r_done = (OPT_CTRL_EN != 0) ? (right_done_lat || right_done) : right_done;
+    wire cur_l_ok = (OPT_CTRL_EN != 0) ? (left_done ? left_ok : left_ok_lat) : left_ok;
+    wire cur_r_ok = (OPT_CTRL_EN != 0) ? (right_done ? right_ok : right_ok_lat) : right_ok;
+    wire tx_all_done = (OPT_CTRL_EN != 0) ? ((!need_l || cur_l_done) && (!need_r || cur_r_done)) : (left_done && right_done);
+    wire tx_all_ok = (OPT_CTRL_EN != 0) ? ((!need_l || cur_l_ok) && (!need_r || cur_r_ok)) : (left_ok && right_ok);
 
     assign opt_sccb_busy = (OPT_CTRL_EN != 0) &&
                            (opt_raw_active || opt_wb_active || opt_pend_raw || opt_pend_wb || wb_active || !cam_init_done);
@@ -385,15 +385,19 @@ module sccb_dual_master #(
             if (!cam_rst_n_sync) begin
                 index<=0; pause_count<=RESET_DELAY; waiting<=0; cam_init_done<=0;
                 wb_active<=0; wb_step<=0; wb_retry<=0;
-                opt_raw_active<=0; opt_wb_active<=0; opt_pend_raw<=0; opt_pend_wb<=0;
-                left_done_lat<=0; right_done_lat<=0; left_ok_lat<=0; right_ok_lat<=0;
+                if (OPT_CTRL_EN != 0) begin
+                    opt_raw_active<=0; opt_wb_active<=0; opt_pend_raw<=0; opt_pend_wb<=0;
+                    left_done_lat<=0; right_done_lat<=0; left_ok_lat<=0; right_ok_lat<=0;
+                end
             end else if (pause_count!=0) begin
                 pause_count<=pause_count-1'b1;
             end else if (!waiting && !cam_init_done) begin
-                launch<=1; waiting<=1; left_done_lat<=0; right_done_lat<=0;
+                launch<=1; waiting<=1;
+                if (OPT_CTRL_EN != 0) begin left_done_lat<=0; right_done_lat<=0; end
             end else if (!waiting && cam_init_done && !wb_active && !use_opt_raw && wb_sync[1]!=wb_seen) begin
                 wb_seen<=wb_sync[1]; wb_r_lat<=wb_r_gain; wb_b_lat<=wb_b_gain;
-                wb_active<=1'b1; opt_wb_active<=1'b0; wb_step<=3'd0; wb_retry<=2'd0;
+                wb_active<=1'b1; wb_step<=3'd0; wb_retry<=2'd0;
+                if (OPT_CTRL_EN != 0) opt_wb_active<=1'b0;
             end else if ((OPT_CTRL_EN != 0) && !waiting && cam_init_done && !wb_active && !opt_raw_active && opt_pend_raw) begin
                 opt_pend_raw<=1'b0; opt_raw_active<=1'b1;
                 opt_raw_target<=opt_pend_target; opt_raw_word<=opt_pend_word;
@@ -403,12 +407,16 @@ module sccb_dual_master #(
                 wb_r_lat<=opt_pend_wb_r; wb_b_lat<=opt_pend_wb_b;
                 wb_step<=3'd0; wb_retry<=2'd0;
             end else if (!waiting && (wb_active || use_opt_raw)) begin
-                launch<=1; waiting<=1; left_done_lat<=0; right_done_lat<=0;
+                launch<=1; waiting<=1;
+                if (OPT_CTRL_EN != 0) begin left_done_lat<=0; right_done_lat<=0; end
             end else if (waiting) begin
-                if (left_done)  begin left_done_lat<=1'b1;  left_ok_lat<=left_ok;   end
-                if (right_done) begin right_done_lat<=1'b1; right_ok_lat<=right_ok; end
+                if (OPT_CTRL_EN != 0) begin
+                    if (left_done)  begin left_done_lat<=1'b1;  left_ok_lat<=left_ok;   end
+                    if (right_done) begin right_done_lat<=1'b1; right_ok_lat<=right_ok; end
+                end
                 if (tx_all_done) begin
-                    waiting<=0; left_done_lat<=0; right_done_lat<=0;
+                    waiting<=0;
+                    if (OPT_CTRL_EN != 0) begin left_done_lat<=0; right_done_lat<=0; end
                     if (use_opt_raw) begin
                         if (tx_all_ok || (wb_retry == 2'd3)) begin
                             opt_raw_active      <= 1'b0;
