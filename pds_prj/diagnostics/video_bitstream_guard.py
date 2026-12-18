@@ -226,8 +226,12 @@ def verify_devfast(folder, rec, current, repo=None, expected_lab_opt_ctrl=None, 
         require(not rec.get("lab_cdc_sha256"), "Non-lab DevFast descriptor must not carry lab_cdc_sha256")
     rtr = folder / (TOP + ".rtr")
     if rtr.is_file():
-        rtr_met = "Design Summary : All Constraints Met." in read_pds_text(rtr)
+        rtr_text = read_pds_text(rtr)
+        rtr_met = "Design Summary : All Constraints Met." in rtr_text
         require(rec["timing_met"] is rtr_met, "DevFast descriptor timing_met disagrees with routed RTR")
+        if "gen_opt_ctrl." in rtr_text:
+            require(rec["lab_opt_ctrl"] is True,
+                    "DevFast descriptor lab_opt_ctrl=False disagrees with lab endpoints in routed RTR")
 
 
 def verify(folder, repo, rec):

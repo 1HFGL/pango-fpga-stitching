@@ -369,6 +369,32 @@ def main():
         pass
     assert a03_trace == [(0xFE, False), (0x00, False), (0x0F, True), (0xFE, False)], a03_trace
 
+    # N01: out-of-range op_addr must raise ValueError instead of wrapping via & 0xFF
+    try:
+        s_a02.send_command(0x131, 0x05)
+        raise AssertionError("N01: out-of-range op_addr 0x131 must be rejected")
+    except ValueError:
+        pass
+
+    # N02: COMMIT timeout when live already matches MUST still send & verify 0xFE cleanup
+    s_n02 = _make_fake_session([dict(seq=1, status="OK", telem_sel=0x00, telem_data=0, decoded={})], last_seq=1)
+    n02_ops = []
+    def _mock_n02_send(op_addr, data, seq=None, force=False, expect_fn=None):
+        n02_ops.append(op_addr)
+        if op_addr == 0xFF:
+            s_n02._last_seq = None
+            raise TimeoutError("simulated lost COMMIT ACK on re-pushed identical matrix")
+        if op_addr == 0x60:
+            if 0x10 <= data <= 0x18:
+                return dict(ok=True, telem_sel=data, telem_data=hl[data - 0x10])
+            if 0x19 <= data <= 0x21:
+                return dict(ok=True, telem_sel=data, telem_data=hr[data - 0x19])
+            return dict(ok=True, telem_sel=0x22, telem_data=(639 << 16) | 384)
+        return dict(ok=True, seq=2, status="OK", telem_sel=0xFF if op_addr == 0x0F else 0x00, telem_data=data)
+    s_n02.send_command = _mock_n02_send
+    n02_res = s_n02.push_calib_words(hl, hr, 384, 639, commit_settle_s=0.0)
+    assert n02_res["ok"] and n02_ops[-1] == 0xFE and n02_ops.count(0xFE) == 2, (n02_res, n02_ops)
+
     # A04 host verification: verify_live_calib detects poisoned/mismatched live slot
     s_vcal = _make_fake_session([dict(seq=1, status="OK", telem_sel=0x00, telem_data=0, decoded={})], last_seq=1)
     def _mock_send_vcal(op_addr, data, seq=None, force=False, expect_fn=None):
@@ -392,7 +418,9 @@ def main():
         folder = Path(td)
         sbit = folder / vbg.BIT
         sbit.write_bytes(b"synthetic-sbit")
-        (folder / (vbg.TOP + ".rtr")).write_text("Design Summary : All Constraints Met.\n", encoding="utf-8")
+        (folder / (vbg.TOP + ".rtr")).write_text(
+            "Design Summary : All Constraints Met.\ncore/gen_opt_ctrl.u_opt_rx/tx_pkt\n", encoding="utf-8"
+        )
         cur_fp = vbg.fingerprint(ROOT)
         lab_sha = vbg.sha(ROOT / "pds_prj/diagnostics/mes50hp_lab_opt_cdc.fdc")
         base_rec = dict(
@@ -404,6 +432,7 @@ def main():
         for label, bad_rec, kw in (
             ("wrong expected_lab", dict(base_rec), dict(expected_lab_opt_ctrl=False)),
             ("tampered lab flag with cdc hash", dict(base_rec, lab_opt_ctrl=False), {}),
+            ("tampered lab flag AND cleared cdc hash vs lab RTR", dict(base_rec, lab_opt_ctrl=False, lab_cdc_sha256=""), {}),
             ("timing_met disagrees with rtr", dict(base_rec, timing_met=False), {}),
             ("require_timing_met on failed rtr", dict(base_rec, timing_met=False), dict(require_timing_met=True)),
         ):

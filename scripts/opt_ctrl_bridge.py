@@ -564,7 +564,8 @@ class OpticalBridgeSession:
         return self.send_command(0x0F, cookie, seq=seq, force=True)
 
     def send_command(self, op_addr: int, data: int, seq: int = None, force: bool = False, expect_fn=None):
-        op_addr &= 0xFF
+        if not (0 <= op_addr <= 0xFF):
+            raise ValueError(f"op_addr must be in [0..0xFF], got {op_addr}")
         if force and (op_addr != 0x0F):
             raise ValueError(
                 f"force_exec is restricted to idempotent NOP_PING (0x0F); refused for op=0x{op_addr:02x}"
@@ -681,6 +682,11 @@ class OpticalBridgeSession:
                 live_ok, mismatches = self.verify_live_calib(hl, hr, ov_s, ov_e)
                 if not live_ok:
                     raise RuntimeError(f"CALIB_COMMIT timed out and live verification failed: {mismatches[:3]}")
+                # Even when live matches (e.g. re-pushing identical matrix while COMMIT was lost),
+                # always send & verify CALIB_ABORT (0xFE) to clear any residual opt_tx_active / staging_dirty.
+                cleanup_res = self.send_command(0xFE, 0)
+                if not cleanup_res["ok"]:
+                    raise RuntimeError(f"CALIB_COMMIT timeout cleanup 0xFE rejected: {cleanup_res}")
                 staged = False
             else:
                 if commit_settle_s > 0:

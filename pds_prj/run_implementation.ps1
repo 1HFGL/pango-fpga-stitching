@@ -229,7 +229,7 @@ if ($DevFast) {
     $curFp = Get-VideoFingerprint $Python $videoGuard $sourceRoot
     $devBitPath = Join-Path $devOutDir 'mes50hp_board_top.sbit'
     $devDescPath = Join-Path $devOutDir 'devfast_bitstream.json'
-    $effLabSeed = if ($PnRSeed -gt 0) { $PnRSeed } elseif ($LabOptCtrl) { 3 } else { 58 }
+    $effLabSeed = if ($PnRSeed -gt 0) { $PnRSeed } elseif ($LabOptCtrl) { 11 } else { 58 }
     $labCdcSrc = Join-Path $PSScriptRoot 'diagnostics/mes50hp_lab_opt_cdc.fdc'
     $curLabCdcSha = if ($LabOptCtrl) {
         if (!(Test-Path -LiteralPath $labCdcSrc -PathType Leaf)) { throw "Missing $labCdcSrc" }

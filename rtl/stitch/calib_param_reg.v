@@ -196,7 +196,14 @@ module calib_param_reg #(
             if ((OPT_CTRL_EN != 0) && opt_push) begin
                 opt_tx_active <= (opt_index != COMMIT) && (opt_index != ABORT);
             end
-            if (!uart_masked) begin
+            if (uart_masked) begin
+                // Discard any UART transaction interrupted by an active optical transaction
+                // until its terminating COMMIT arrives, preventing partial-write leakage.
+                if (commit_pkt)
+                    dropping <= 1'b0;
+                else if (decoded || bad_data_pkt)
+                    dropping <= 1'b1;
+            end else begin
                 if(rollback_pending && !full) rollback_pending<=0;
                 if(commit_pkt) begin
                     dropping<=0;
