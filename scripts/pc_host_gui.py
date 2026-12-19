@@ -16,6 +16,7 @@ from datetime import datetime
 import json
 import os
 from pathlib import Path
+import random
 import socket
 import struct
 import sys
@@ -35,12 +36,13 @@ import cv2
 import numpy as np
 from PIL import Image, ImageDraw, ImageTk
 
-from hdmi_capture import CaptureViewport, capture_device_info, normalize_hdmi_capture_frame, open_capture_device
+from hdmi_capture import BAND as HDMI_BAND, CaptureViewport, capture_device_info, normalize_hdmi_capture_frame, open_capture_device
 from acceptance_io import write_frame_report
 from calib_stereo_h import test_chart, textured_scene
 from fixed_golden_model import expand565, luma8, rgb565
+import opt_ctrl_bridge as opt_ctrl
 import pc_host_terminal as host
-from uart_push_params import mapping_safety, push as uart_push
+from uart_push_params import mapping_safety, matrix_words, overlap_bounds, push as uart_push
 
 
 # Optical-instrument dark palette
@@ -325,6 +327,132 @@ class DemoStreamSender:
                     self._stop.wait(remain)
 
 
+VEG_OSD_GRID = (176, 48, 112, 128, 3, 6)  # GRID_X0, GRID_Y0, CELL_W, CELL_H, ROWS, COLS
+VEG_OSD_COLORS_BGR = (
+    ("R", (56, 56, 255)),     # Priority Red border (#ff3838, 3px)
+    ("Y", (56, 206, 255)),    # Watch Yellow border (#ffce38, 3px)
+    ("N", (136, 237, 56)),    # Normal Green border (#38ed88, 1px)
+    ("G", (160, 152, 144)),   # Missing Gray border (#9098a0, 3px)
+)
+VEG_OSD_BADGE_BGR = (
+    ("R", (56, 56, 255)),     # Priority Red badge_bg (#ff3838)
+    ("Y", (56, 206, 255)),    # Watch Yellow badge_bg (#ffce38)
+    ("N", (72, 49, 21)),      # Normal badge_bg (#153148)
+    ("G", (112, 104, 96)),    # Missing Gray badge_bg (#606870)
+)
+
+
+def _write_png_safe(path: Path, bgr: np.ndarray) -> Path:
+    """Atomically write BGR image to PNG supporting non-ASCII Windows paths."""
+    p = Path(path)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    ok, buf = cv2.imencode(".png", bgr)
+    if not ok:
+        raise RuntimeError(f"PNG 编码失败: {p}")
+    tmp = p.with_name(f".{p.name}.{os.getpid()}.{threading.get_ident()}.tmp")
+    try:
+        buf.tofile(str(tmp))
+        os.replace(str(tmp), str(p))
+    except Exception:
+        try:
+            tmp.unlink(missing_ok=True)
+        except OSError:
+            pass
+        raise
+    return p
+
+
+def _write_json_safe(path: Path, payload: dict) -> Path:
+    """Atomically write UTF-8 JSON file."""
+    p = Path(path)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    tmp = p.with_name(f".{p.name}.{os.getpid()}.{threading.get_ident()}.tmp")
+    text = json.dumps(payload, ensure_ascii=False, indent=2)
+    try:
+        tmp.write_text(text, encoding="utf-8")
+        os.replace(str(tmp), str(p))
+    except Exception:
+        try:
+            tmp.unlink(missing_ok=True)
+        except OSError:
+            pass
+        raise
+    return p
+
+
+def classify_veg_osd_cells(frame_bgr: np.ndarray) -> dict:
+    """Inspect the 18 OSD cell badges & borders (GRID_X0=176, CELL_W=112, CELL_H=128) on 1024x600 or 1024x480 frames.
+
+    Matches rtl/display/osd_overlay.v (1px Normal green border + 3px Red/Yellow/Gray border + 56x16 cell badge_bg)
+    and works identically under both OPT_CTRL_EN=1 and OPT_CTRL_EN=0 release bitstreams, even through UVC YUY2 scaling.
+    """
+    empty = {"valid": False, "detected": 0, "R": 0, "Y": 0, "G": 0, "N": 0, "cells": []}
+    if frame_bgr is None or getattr(frame_bgr, "ndim", 0) != 3 or frame_bgr.shape[2] < 3:
+        return empty
+    h, w = frame_bgr.shape[:2]
+    if w != 1024 or h not in (480, 600):
+        return empty
+    y_off = 48 if h == 600 else 0
+    gx0, gy0, cw, ch, rows, cols = VEG_OSD_GRID
+    border_ref_map = dict(VEG_OSD_COLORS_BGR)
+    counts = {"R": 0, "Y": 0, "G": 0, "N": 0}
+    cells = []
+    detected = 0
+    for r in range(rows):
+        cy0 = y_off + gy0 + r * ch
+        for c in range(cols):
+            cx0 = gx0 + c * cw
+            # 56x16 cell badge interior (lx=6..57, ly=5..18) + glyph-free bottom strip (ly=16..18)
+            badge = frame_bgr[cy0 + 5 : cy0 + 19, cx0 + 6 : cx0 + 58, :3].reshape(-1, 3).astype(np.int32)
+            b_med = np.median(badge, axis=0)
+            best_lbl = "?"
+            best_badge_d = 999
+            for lbl, ref_bgr in VEG_OSD_BADGE_BGR:
+                d = int(np.max(np.abs(b_med - ref_bgr)))
+                if d < best_badge_d:
+                    best_badge_d = d
+                    best_lbl = lbl
+            if best_badge_d > 42:
+                cells.append("?")
+                continue
+            # Solid glyph-free bottom strip of badge (ly=18..19, lx=6..57) rejects checkerboards
+            badge_bot = frame_bgr[cy0 + 18 : cy0 + 20, cx0 + 6 : cx0 + 58, :3].reshape(-1, 3).astype(np.int32)
+            if float(np.max(np.median(np.abs(badge_bot - b_med), axis=0))) > 24.0:
+                cells.append("?")
+                continue
+            # Cross-check horizontal top (ly=0..1, right of badge) and bottom (ly=126..127) border rows
+            strips4 = (
+                frame_bgr[cy0 + 0, cx0 + 64 : cx0 + cw - 8, :3].astype(np.int32),
+                frame_bgr[cy0 + 1, cx0 + 64 : cx0 + cw - 8, :3].astype(np.int32),
+                frame_bgr[cy0 + ch - 2, cx0 + 24 : cx0 + cw - 24, :3].astype(np.int32),
+                frame_bgr[cy0 + ch - 1, cx0 + 24 : cx0 + cw - 24, :3].astype(np.int32),
+            )
+            bref = border_ref_map[best_lbl]
+            border_ok = False
+            for st in strips4:
+                rm = np.median(st, axis=0)
+                if int(np.max(np.abs(rm - bref))) <= 65:
+                    if best_lbl == "G" and float(np.mean(rm) - np.mean(b_med)) < 20.0:
+                        continue
+                    border_ok = True
+                    break
+            if border_ok:
+                counts[best_lbl] += 1
+                detected += 1
+                cells.append(best_lbl)
+            else:
+                cells.append("?")
+    return {
+        "valid": detected >= 9,
+        "detected": detected,
+        "R": counts["R"],
+        "Y": counts["Y"],
+        "G": counts["G"],
+        "N": counts["N"],
+        "cells": cells,
+    }
+
+
 class HostSession:
     """Thread-safe controller owning HDMI capture card, UDP 6102 receiver, seam profiler, calibration, and UART."""
 
@@ -332,7 +460,8 @@ class HostSession:
                  params_path="", capture_dir=".", clamp_dp_window=False,
                  calib_method="auto", calib_grid=None,
                  source_mode="capture", capture_index=0, capture_crop_mode="hdmi_band",
-                 capture_fourcc="YUY2", capture_viewport="auto", capture_fps=60, capture_min_fps=None):
+                 capture_fourcc="YUY2", capture_viewport="auto", capture_fps=60, capture_min_fps=None,
+                 auto_event_shot=True, snap_req_path=""):
         self._lock = threading.Lock()
         self.bind = bind
         self.udp_port = int(udp_port)
@@ -354,6 +483,7 @@ class HostSession:
         self.capture_crop_mode = capture_crop_mode if capture_crop_mode in ("hdmi_band", "full_frame") else "hdmi_band"
 
         self.show_hud = False
+        self.show_full_osd = False
         self.blind_enabled = True
         self.beep_enabled = False
         self.frozen = False
@@ -375,9 +505,30 @@ class HostSession:
         self._last_fid = None
         self._last_disc = 0
         self._current_bgr = None
+        self._current_full_bgr = None
         self._current_id = None
         self._previous_gray = None
         self._frame_seq = 0
+
+        self._opt_cond = threading.Condition(self._lock)
+        self._opt_exec_lock = threading.Lock()
+        self._opt_telemetry = None
+        self._opt_telemetry_ts = 0.0
+        self._opt_telemetry_frame = 0
+        self._opt_valid_frames = 0
+        self._opt_slots = {}
+        self._opt_last_seq = None
+        self._opt_busy = False
+
+        self.auto_event_shot = bool(auto_event_shot)
+        self.snap_req_path = str(Path(snap_req_path).resolve()) if str(snap_req_path or "").strip() else ""
+        self._veg_cells_latest = None
+        self._auto_evt_stable_ryg = None
+        self._auto_evt_stable_phase = None
+        self._auto_evt_cand_sig = None
+        self._auto_evt_cand_streak = 0
+        self._auto_evt_count = 0
+        self._auto_evt_last = None
 
         self._boxes = []
         self._left_hold = 0
@@ -395,8 +546,8 @@ class HostSession:
         self._events = deque(maxlen=120)
         self._event_seq = 0
         self._demo = None
-        self._log("系统就绪。视频底板可点击「打开采集卡」接入 HDMI-OUT (1024×600 自动裁切 1024×480)，"
-                  "或切换 UDP 6102 / 开启「内置模拟流」演练；标定热更新走 UART 115200 (J16.15/16)。")
+        self._log("系统就绪。点击「打开采集卡」接入 HDMI-OUT（自动解码底栏 64-bit OPT 遥测条），"
+                  "可在右侧「光学闭环」页签执行 PING / 切视图 / 调参 / 标定；旧底板仍支持 UDP 6102 与 UART。")
 
     def _log(self, msg, level="info"):
         entry = (datetime.now().strftime("%H:%M:%S"), level, str(msg))
@@ -406,10 +557,22 @@ class HostSession:
 
     def _reset_live_frame(self):
         """Reset the published sample under _lock when attaching a different source."""
-        self._current_bgr = self._current_id = None
+        self._current_bgr = self._current_full_bgr = self._current_id = None
         self._frame_metadata = {}
         self._frame_seq += 1
         self._previous_gray = None
+        self._opt_telemetry = None
+        self._opt_telemetry_ts = 0.0
+        self._opt_telemetry_frame = 0
+        self._opt_valid_frames = 0
+        self._opt_slots.clear()
+        self._opt_last_seq = None
+        self._veg_cells_latest = None
+        self._auto_evt_stable_ryg = None
+        self._auto_evt_stable_phase = None
+        self._auto_evt_cand_sig = None
+        self._auto_evt_cand_streak = 0
+        self._opt_cond.notify_all()
         self._boxes = []
         self._left_hold = self._right_hold = 0
         self._fps_ema = 0.0
@@ -524,13 +687,30 @@ class HostSession:
                             return
                         cmode = self.capture_crop_mode
                         self._cap_raw_size = (int(raw.shape[1]), int(raw.shape[0]))
-                    bgr = normalize_hdmi_capture_frame(raw, crop_mode=cmode, viewport=viewport)
+                    if cmode == "hdmi_band" and self.capture_viewport != "active":
+                        full_bgr = opt_ctrl.extract_full_1024x600(raw, viewport)
+                        bgr = full_bgr[HDMI_BAND].copy()
+                        opt_telem = opt_ctrl.decode_hdmi_telemetry(full_bgr)
+                    else:
+                        full_bgr = None
+                        opt_telem = None
+                        bgr = normalize_hdmi_capture_frame(raw, crop_mode=cmode, viewport=viewport)
                     metadata = {"input": "injected" if using_custom else "uvc", "device": device_info, **viewport.metadata}
                     fid = (fid + 1) & 0xFFFF
                     with self._lock:
                         if stop.is_set():
                             return
                         self._cap_frames += 1
+                        frozen = self.frozen
+                        if not frozen:
+                            self._current_full_bgr = full_bgr
+                        if opt_telem is not None:
+                            self._opt_telemetry = opt_telem
+                            self._opt_telemetry_ts = now
+                            self._opt_telemetry_frame = self._cap_frames
+                            self._opt_valid_frames += 1
+                            self._opt_last_seq = opt_telem["seq"]
+                            self._opt_slots[opt_telem["telem_sel"]] = dict(opt_telem["decoded"])
                         if self._last_frame_ts is not None and now > self._last_frame_ts:
                             inst = 1.0 / (now - self._last_frame_ts)
                             self._fps_ema = inst if self._fps_ema == 0.0 else self._fps_ema * 0.8 + inst * 0.2
@@ -538,6 +718,9 @@ class HostSession:
                         if now - last_hist_ts >= 0.35:
                             self._fps_history.append(round(self._fps_ema, 1))
                             last_hist_ts = now
+                        self._opt_cond.notify_all()
+                    if not frozen:
+                        self._evaluate_auto_event(full_bgr, bgr, opt_telem)
                     self._process_frame(bgr, fid, now, metadata, stop)
             except Exception as exc:
                 err_holder.append(str(exc))
@@ -552,6 +735,7 @@ class HostSession:
                 with self._lock:
                     if self._cap_stop is stop:
                         self._capturing = False
+                    self._opt_cond.notify_all()
                 started.set()
 
         with self._lock:
@@ -580,6 +764,7 @@ class HostSession:
             worker = self._cap_thread
             self._cap_thread = None
             self._capturing = False
+            self._opt_cond.notify_all()
         if worker is not None:
             worker.join(timeout=2.5)
 
@@ -757,6 +942,349 @@ class HostSession:
             self._last_frame_ts = None
             self._fps_history.clear()
         self._log(f"计数区间已重置。上一区间: {prev} | capture_frames={cap_prev}", "info")
+
+    def get_full_osd_frame(self):
+        """Return (frame_seq, full_1024x600_bgr_or_None) for optional full-raster preview."""
+        with self._lock:
+            seq = self._frame_seq
+            if self._current_full_bgr is None:
+                return seq, None
+            return seq, self._current_full_bgr.copy()
+
+    def get_opt_telemetry(self):
+        """Return (cap_frame, telemetry_dict_or_None, age_s)."""
+        now = time.monotonic()
+        with self._lock:
+            if self._opt_telemetry is None:
+                return self._cap_frames, None, float("inf")
+            return self._opt_telemetry_frame, dict(self._opt_telemetry), max(0.0, now - self._opt_telemetry_ts)
+
+    def wait_opt_frame(self, after_frame, timeout_s=0.35, cancel_event=None):
+        """Wait until a newer HDMI capture frame arrives and return (cap_frame, fresh_telem_or_None)."""
+        deadline = time.monotonic() + max(0.02, float(timeout_s))
+        with self._opt_cond:
+            while True:
+                if cancel_event is not None and cancel_event.is_set():
+                    return self._cap_frames, None
+                if not self._capturing:
+                    return self._cap_frames, None
+                if self._cap_frames > after_frame:
+                    t = dict(self._opt_telemetry) if (self._opt_telemetry is not None and self._opt_telemetry_frame == self._cap_frames) else None
+                    return self._cap_frames, t
+                rem = deadline - time.monotonic()
+                if rem <= 0:
+                    return self._cap_frames, None
+                self._opt_cond.wait(timeout=min(0.05, rem))
+
+    def _poll_opt_telemetry(self, timeout_s=0.45, cancel_event=None):
+        deadline = time.monotonic() + timeout_s
+        with self._lock:
+            cur_f = self._cap_frames
+            if self._opt_telemetry is not None and (time.monotonic() - self._opt_telemetry_ts) < 0.25:
+                return dict(self._opt_telemetry)
+        while time.monotonic() < deadline:
+            if cancel_event is not None and cancel_event.is_set():
+                return None
+            cur_f, telem = self.wait_opt_frame(cur_f, timeout_s=min(0.15, max(0.02, deadline - time.monotonic())),
+                                               cancel_event=cancel_event)
+            if telem is not None:
+                return telem
+        return None
+
+    def _opt_send_locked(self, display_cb, op_addr, data, seq=None, force=False, expect_fn=None,
+                         timeout_s=0.9, retries=3, card_scale=0.85, cancel_event=None):
+        if not (0 <= op_addr <= 0xFF):
+            raise ValueError(f"op_addr must be in [0..0xFF], got {op_addr}")
+        if force and op_addr != 0x0F:
+            raise ValueError(f"force_exec is restricted to NOP_PING (0x0F); refused for op=0x{op_addr:02x}")
+        if seq is not None and not (1 <= seq <= 63):
+            raise ValueError(f"seq must be in [1..63], got {seq}")
+        if not self.telemetry()["capturing"]:
+            raise RuntimeError("请先打开 USB HDMI 采集卡，再执行光学闭环指令。")
+
+        if op_addr != 0x0F:
+            prior_t = self._poll_opt_telemetry(timeout_s=0.4, cancel_event=cancel_event)
+            if prior_t is None:
+                # Try one PING sync if baseline telemetry was unavailable
+                self._opt_send_locked(
+                    display_cb, 0x0F, random.getrandbits(32), force=True,
+                    timeout_s=timeout_s, retries=retries, card_scale=card_scale, cancel_event=cancel_event,
+                )
+                prior_t = self._poll_opt_telemetry(timeout_s=0.35, cancel_event=cancel_event)
+            if prior_t is None:
+                raise TimeoutError("无法读取底栏 64-bit OPT 遥测条，请确认烧录了 -LabOptCtrl 位流且采图模式为 HDMI 裁切。")
+            prior_seq = prior_t["seq"]
+            if seq is None:
+                seq = (prior_seq % 63) + 1
+            if seq == prior_seq:
+                raise ValueError(f"seq={seq} 与当前 FPGA last_seq 相同，拒绝重复下发非 PING 指令 0x{op_addr:02x}")
+            same_or_unknown = False
+        else:
+            cookie = data & 0xFFFFFFFF
+            base_expect = expect_fn
+            expect_fn = lambda t, c=cookie, fn=base_expect: (
+                t["telem_sel"] == 0xFF and t["telem_data"] == c and (fn is None or fn(t))
+            )
+            init_t = self._poll_opt_telemetry(timeout_s=0.2, cancel_event=cancel_event)
+            prior_seq = None if init_t is None else init_t["seq"]
+            if seq is None:
+                seq = 1 if prior_seq is None else ((prior_seq % 63) + 1)
+            if seq == prior_seq and not force:
+                raise ValueError(f"PING seq={seq} 与当前 FPGA last_seq 相同")
+            same_or_unknown = (prior_seq is None) or (seq == prior_seq)
+
+        t0 = time.monotonic()
+        for attempt in range(1, max(1, int(retries)) + 1):
+            if cancel_event is not None and cancel_event.is_set():
+                raise RuntimeError("光学指令已取消。")
+            if force and (attempt > 1 or same_or_unknown):
+                display_cb("blank", None, card_scale)
+                end_b = time.monotonic() + 0.12
+                while time.monotonic() < end_b:
+                    if cancel_event is not None and cancel_event.is_set():
+                        raise RuntimeError("光学指令已取消。")
+                    time.sleep(0.015)
+
+            pkt64 = opt_ctrl.encode_packet(seq, op_addr, data, force=force)
+            with self._lock:
+                start_frame = self._cap_frames
+            display_cb("card", pkt64, card_scale)
+            if same_or_unknown:
+                # Wait at least 2 frames after card paint before evaluating fresh ACK
+                cur_f = start_frame
+                for _ in range(2):
+                    cur_f, _ = self.wait_opt_frame(cur_f, timeout_s=0.12, cancel_event=cancel_event)
+            else:
+                cur_f = start_frame
+
+            deadline = time.monotonic() + timeout_s
+            while time.monotonic() < deadline:
+                if cancel_event is not None and cancel_event.is_set():
+                    raise RuntimeError("光学指令已取消。")
+                cur_f, telem = self.wait_opt_frame(cur_f, timeout_s=min(0.12, max(0.02, deadline - time.monotonic())),
+                                                   cancel_event=cancel_event)
+                if telem is not None and telem["seq"] == seq:
+                    if expect_fn is None or expect_fn(telem):
+                        rtt_ms = (time.monotonic() - t0) * 1000.0
+                        return {
+                            "ok": (telem["status"] == "OK"),
+                            "rtt_ms": round(rtt_ms, 1),
+                            "attempt": attempt,
+                            **telem,
+                        }
+            # Re-check one fresh frame before retrying non-force command
+            _, check = self.wait_opt_frame(cur_f, timeout_s=0.12, cancel_event=cancel_event)
+            if check is not None and check["seq"] == seq and (expect_fn is None or expect_fn(check)):
+                rtt_ms = (time.monotonic() - t0) * 1000.0
+                return {
+                    "ok": (check["status"] == "OK"),
+                    "rtt_ms": round(rtt_ms, 1),
+                    "attempt": attempt,
+                    **check,
+                }
+        with self._lock:
+            self._opt_last_seq = None
+        raise TimeoutError(f"光学指令 op=0x{op_addr:02x} seq={seq} 超时（重试 {retries} 次未收到 HDMI 回执）")
+
+    def opt_send_command(self, display_cb, op_addr, data, seq=None, force=False, expect_fn=None,
+                         timeout_s=0.9, retries=3, card_scale=0.85, cancel_event=None, hide_after=True):
+        if not self._opt_exec_lock.acquire(blocking=False):
+            raise RuntimeError("另一条光学闭环任务正在执行中，请稍候。")
+        with self._lock:
+            self._opt_busy = True
+        try:
+            res = self._opt_send_locked(
+                display_cb, op_addr, data, seq=seq, force=force, expect_fn=expect_fn,
+                timeout_s=timeout_s, retries=retries, card_scale=card_scale, cancel_event=cancel_event,
+            )
+            return res
+        finally:
+            if hide_after:
+                try:
+                    display_cb("hide", None, card_scale)
+                except Exception:
+                    pass
+            with self._lock:
+                self._opt_busy = False
+            self._opt_exec_lock.release()
+
+    def opt_ping(self, display_cb, cookie=None, timeout_s=0.9, retries=3, card_scale=0.85,
+                 cancel_event=None, hide_after=True):
+        val = (random.getrandbits(32) if cookie is None else int(cookie)) & 0xFFFFFFFF
+        res = self.opt_send_command(
+            display_cb, 0x0F, val, force=True,
+            timeout_s=timeout_s, retries=retries, card_scale=card_scale,
+            cancel_event=cancel_event, hide_after=hide_after,
+        )
+        res["cookie"] = val
+        res["cookie_matched"] = bool(res["telem_sel"] == 0xFF and res["telem_data"] == val)
+        return res
+
+    def opt_read_slots(self, display_cb, slot_ids, timeout_s=0.9, retries=3, card_scale=0.85,
+                       cancel_event=None, hide_after=True):
+        if not self._opt_exec_lock.acquire(blocking=False):
+            raise RuntimeError("另一条光学闭环任务正在执行中，请稍候。")
+        with self._lock:
+            self._opt_busy = True
+        try:
+            out = {}
+            for sid in slot_ids:
+                res = self._opt_send_locked(
+                    display_cb, 0x60, sid, expect_fn=lambda t, s=sid: t["telem_sel"] == s,
+                    timeout_s=timeout_s, retries=retries, card_scale=card_scale, cancel_event=cancel_event,
+                )
+                out[f"0x{sid:02x}"] = res["decoded"]
+            return out
+        finally:
+            if hide_after:
+                try:
+                    display_cb("hide", None, card_scale)
+                except Exception:
+                    pass
+            with self._lock:
+                self._opt_busy = False
+            self._opt_exec_lock.release()
+
+    def opt_push_calib(self, display_cb, params_path=None, timeout_s=0.9, retries=3,
+                       card_scale=0.85, cancel_event=None, progress_cb=None):
+        p = Path(params_path or self.params_path)
+        if not p.is_file():
+            raise FileNotFoundError(f"找不到标定 JSON 文件: {p}")
+        params = json.loads(p.read_text(encoding="utf-8"))
+        metrics = mapping_safety(params)
+        if not metrics["safe_for_uart"]:
+            raise ValueError(f"安全闸门拦截光学下发: {metrics.get('quality_reason')} / {metrics.get('video_window_reason')}")
+        hl = matrix_words(params, "h_l", "h_left")
+        hr = matrix_words(params, "h_r", "h_right")
+        ov_s, ov_e = overlap_bounds(params, 1024)
+        write_cmds = [(i, v & 0x0FFFFFFF) for i, v in enumerate(hl)] + \
+                     [(16 + i, v & 0x0FFFFFFF) for i, v in enumerate(hr)] + \
+                     [(0x20, ov_s), (0x21, ov_e)]
+        expected_live = [(0x10 + i, v & 0x0FFFFFFF) for i, v in enumerate(hl)] + \
+                        [(0x19 + i, v & 0x0FFFFFFF) for i, v in enumerate(hr)] + \
+                        [(0x22, ((ov_e & 0x7FF) << 16) | (ov_s & 0x7FF))]
+
+        if not self._opt_exec_lock.acquire(blocking=False):
+            raise RuntimeError("另一条光学闭环任务正在执行中，请稍候。")
+        with self._lock:
+            self._opt_busy = True
+        staged = False
+        t0 = time.monotonic()
+        total_steps = len(write_cmds) + 2 + len(expected_live)
+        step = 0
+        try:
+            pre = self._opt_send_locked(display_cb, 0xFE, 0, timeout_s=timeout_s, retries=retries,
+                                        card_scale=card_scale, cancel_event=cancel_event)
+            if not pre["ok"]:
+                raise RuntimeError(f"FPGA 拒绝预清理 CALIB_ABORT (0xFE): {pre}")
+            step += 1
+            if progress_cb:
+                progress_cb(step, total_steps, "预清理完成")
+            for op, val in write_cmds:
+                staged = True
+                res = self._opt_send_locked(display_cb, op, val, timeout_s=timeout_s, retries=retries,
+                                            card_scale=card_scale, cancel_event=cancel_event)
+                if not res["ok"]:
+                    raise RuntimeError(f"FPGA 拒绝 op=0x{op:02x}: {res}")
+                step += 1
+                if progress_cb:
+                    progress_cb(step, total_steps, f"已写入 0x{op:02x}")
+            commit = self._opt_send_locked(display_cb, 0xFF, 0, timeout_s=timeout_s, retries=retries,
+                                           card_scale=card_scale, cancel_event=cancel_event)
+            if not commit["ok"]:
+                raise RuntimeError(f"FPGA 拒绝 CALIB_COMMIT (0xFF): {commit}")
+            step += 1
+            if progress_cb:
+                progress_cb(step, total_steps, "已 COMMIT，正在回读校验")
+            time.sleep(0.05)
+            mismatches = []
+            for sid, exp_val in expected_live:
+                r = self._opt_send_locked(display_cb, 0x60, sid, expect_fn=lambda t, s=sid: t["telem_sel"] == s,
+                                          timeout_s=timeout_s, retries=retries, card_scale=card_scale,
+                                          cancel_event=cancel_event)
+                if (r["telem_data"] & 0xFFFFFFFF) != exp_val:
+                    mismatches.append((f"0x{sid:02x}", f"0x{exp_val:08x}", f"0x{r['telem_data']:08x}"))
+                step += 1
+                if progress_cb:
+                    progress_cb(step, total_steps, f"回读 0x{sid:02x}")
+            if mismatches:
+                raise RuntimeError(f"光学回读校验不一致: {mismatches[:3]}")
+            staged = False
+            self._opt_send_locked(display_cb, 0x60, 0x00, expect_fn=lambda t: t["telem_sel"] == 0x00,
+                                  timeout_s=timeout_s, retries=retries, card_scale=card_scale, cancel_event=cancel_event)
+            elapsed = round(time.monotonic() - t0, 2)
+            self._log(f"光学下发标定成功: 20 词 + COMMIT + 19 槽回读一致 ({elapsed}s, ov={ov_s}..{ov_e})", "ok")
+            return {"ok": True, "elapsed_s": elapsed, "ov_x_start": ov_s, "ov_x_end": ov_e, "verified_live_slots": 19}
+        except Exception as exc:
+            if staged:
+                try:
+                    self._opt_send_locked(display_cb, 0x0F, random.getrandbits(32), force=True,
+                                          timeout_s=timeout_s, retries=retries, card_scale=card_scale,
+                                          cancel_event=cancel_event)
+                    self._opt_send_locked(display_cb, 0xFE, 0, timeout_s=timeout_s, retries=retries,
+                                          card_scale=card_scale, cancel_event=cancel_event)
+                except Exception:
+                    pass
+            self._log(f"光学下发标定失败: {exc}", "error")
+            raise
+        finally:
+            try:
+                display_cb("hide", None, card_scale)
+            except Exception:
+                pass
+            with self._lock:
+                self._opt_busy = False
+            self._opt_exec_lock.release()
+
+    def opt_capture_pair(self, display_cb, settle_s=0.45, timeout_s=0.9, retries=3,
+                         card_scale=0.85, cancel_event=None, progress_cb=None):
+        """Switch VIEW 1 -> grab Left -> VIEW 2 -> grab Right -> release HMI override."""
+        if not self._opt_exec_lock.acquire(blocking=False):
+            raise RuntimeError("另一条光学闭环任务正在执行中，请稍候。")
+        with self._lock:
+            self._opt_busy = True
+        overridden = False
+        crops = {}
+        try:
+            for side, view_id, label in (("left", 1, "左目 VIEW 1"), ("right", 2, "右目 VIEW 2")):
+                if progress_cb:
+                    progress_cb(f"光学切换至 {label}...")
+                word = opt_ctrl.build_hmi_override_word(view=view_id, blend=2, color=1, dp=1, osd=0, ovr_en=1)
+                res = self._opt_send_locked(display_cb, 0x30, word, timeout_s=timeout_s, retries=retries,
+                                            card_scale=card_scale, cancel_event=cancel_event)
+                if not res["ok"]:
+                    raise RuntimeError(f"切换 {label} 被拒绝: {res}")
+                overridden = True
+                display_cb("hide", None, card_scale)
+                end_s = time.monotonic() + max(0.15, float(settle_s))
+                while time.monotonic() < end_s:
+                    if cancel_event is not None and cancel_event.is_set():
+                        raise RuntimeError("光学采图已取消。")
+                    time.sleep(0.02)
+                ok_c, msg_c, crop = self.capture_calib_eye(side)
+                if not ok_c or crop is None:
+                    raise RuntimeError(f"抓取 {label} 失败: {msg_c}")
+                crops[side] = crop
+            if progress_cb:
+                progress_cb("恢复全景并归还物理按键...")
+            self._opt_send_locked(display_cb, 0x30, 0, timeout_s=timeout_s, retries=retries,
+                                  card_scale=card_scale, cancel_event=cancel_event)
+            overridden = False
+            return crops
+        finally:
+            if overridden and (cancel_event is None or not cancel_event.is_set()):
+                try:
+                    self._opt_send_locked(display_cb, 0x30, 0, timeout_s=timeout_s, retries=2,
+                                          card_scale=card_scale, cancel_event=None)
+                except Exception:
+                    pass
+            try:
+                display_cb("hide", None, card_scale)
+            except Exception:
+                pass
+            with self._lock:
+                self._opt_busy = False
+            self._opt_exec_lock.release()
 
     def get_display_frame(self):
         """Return (frame_seq, display_bgr, boxes, blind_l, blind_r, hud_baked)."""
@@ -960,7 +1488,304 @@ class HostSession:
             self._log(msg, "error")
             return False, msg
 
+    def set_auto_event_shot(self, enabled: bool):
+        with self._lock:
+            self.auto_event_shot = bool(enabled)
+            if not self.auto_event_shot:
+                self._auto_evt_cand_sig = None
+                self._auto_evt_cand_streak = 0
+                self._auto_evt_stable_ryg = None
+                self._auto_evt_stable_phase = None
+        self._log(f"植被状态变化自动事件截图已{'开启' if enabled else '暂停'}。", "info")
+
+    def _evaluate_auto_event(self, full_bgr, active_bgr, opt_telem):
+        """Inspect 18 OSD cell borders (+ live slot 0x04 when available), debounce 3 frames, save PNG on change."""
+        inspect_img = full_bgr if full_bgr is not None else active_bgr
+        if inspect_img is None:
+            return None
+        osd_info = classify_veg_osd_cells(inspect_img)
+        telem04 = (
+            opt_telem.get("decoded")
+            if (opt_telem is not None and opt_telem.get("telem_sel") == 0x04)
+            else None
+        )
+        if telem04 is not None:
+            phase_obs = int(telem04.get("veg_phase", 0))
+            r_cnt = int(telem04.get("veg_red_cnt", 0))
+            y_cnt = int(telem04.get("veg_yel_cnt", 0))
+            g_cnt = int(telem04.get("veg_gry_cnt", 0))
+            src = "telem04+osd" if osd_info["valid"] else "telem04"
+        elif osd_info["valid"]:
+            phase_obs = None
+            r_cnt = int(osd_info["R"])
+            y_cnt = int(osd_info["Y"])
+            g_cnt = int(osd_info["G"])
+            src = "osd18"
+        else:
+            return None
+
+        latest_summary = {
+            "R": r_cnt,
+            "Y": y_cnt,
+            "G": g_cnt,
+            "N": int(osd_info["N"]),
+            "osd_detected": int(osd_info["detected"]),
+            "osd_valid": bool(osd_info["valid"]),
+            "phase": phase_obs,
+            "source": src,
+        }
+
+        trigger_info = None
+        with self._lock:
+            self._veg_cells_latest = latest_summary
+            if not self.auto_event_shot:
+                return None
+            # When phase was never observed yet, silently adopt first slot-0x04 phase if R/Y/G is unchanged
+            if (
+                phase_obs is not None
+                and self._auto_evt_stable_phase is None
+                and self._auto_evt_stable_ryg == (r_cnt, y_cnt, g_cnt)
+            ):
+                self._auto_evt_stable_phase = phase_obs
+                return None
+
+            eff_phase = phase_obs if phase_obs is not None else self._auto_evt_stable_phase
+            sig = (eff_phase, r_cnt, y_cnt, g_cnt)
+            cur_stable = (
+                None
+                if self._auto_evt_stable_ryg is None
+                else (self._auto_evt_stable_phase, *self._auto_evt_stable_ryg)
+            )
+            if sig == cur_stable:
+                self._auto_evt_cand_sig = None
+                self._auto_evt_cand_streak = 0
+                return None
+
+            if sig == self._auto_evt_cand_sig:
+                self._auto_evt_cand_streak += 1
+            else:
+                self._auto_evt_cand_sig = sig
+                self._auto_evt_cand_streak = 1
+
+            if self._auto_evt_cand_streak < 3:
+                return None
+
+            prev_ryg = self._auto_evt_stable_ryg
+            prev_phase = self._auto_evt_stable_phase
+            self._auto_evt_stable_ryg = (r_cnt, y_cnt, g_cnt)
+            if phase_obs is not None:
+                self._auto_evt_stable_phase = phase_obs
+            self._auto_evt_cand_sig = None
+            self._auto_evt_cand_streak = 0
+            if prev_ryg is None:
+                return None
+
+            cdir = self.capture_dir
+            trigger_info = (prev_phase, prev_ryg, eff_phase, (r_cnt, y_cnt, g_cnt), src, cdir)
+
+        prev_p, (prev_r, prev_y, prev_g), cur_p, (cur_r, cur_y, cur_g), src, cdir = trigger_info
+        if cur_p is not None and prev_p is not None and cur_p != prev_p:
+            if cur_p == 2 and prev_p in (0, 1):
+                tag = "base_lock"
+            elif cur_p == 1:
+                tag = "rebase"
+            else:
+                tag = f"phase{cur_p}"
+        elif cur_r > prev_r or (cur_r > 0 and prev_r == 0):
+            tag = "priority"
+        elif cur_y > prev_y or (cur_y > 0 and prev_y == 0 and cur_r == 0):
+            tag = "watch"
+        elif cur_r == 0 and cur_y == 0 and (prev_r > 0 or prev_y > 0):
+            tag = "recover"
+        elif cur_r < prev_r or cur_y < prev_y:
+            tag = "improve"
+        elif cur_g != prev_g:
+            tag = "gray"
+        else:
+            tag = "change"
+
+        now_dt = datetime.now()
+        auto_dir = Path(cdir) / "auto_events"
+        fname = f"{now_dt.strftime('%Y%m%d_%H%M%S')}_R{cur_r:02d}_Y{cur_y:02d}_G{cur_g:02d}_{tag}.png"
+        out_path = auto_dir / fname
+        if out_path.exists():
+            fname = f"{now_dt.strftime('%Y%m%d_%H%M%S_%f')[:19]}_R{cur_r:02d}_Y{cur_y:02d}_G{cur_g:02d}_{tag}.png"
+            out_path = auto_dir / fname
+        try:
+            _write_png_safe(out_path, inspect_img.copy())
+        except Exception as exc:
+            self._log(f"自动事件截图写入失败: {exc}", "error")
+            return None
+
+        evt_rec = {
+            "ts": now_dt.strftime("%H:%M:%S"),
+            "timestamp": now_dt.isoformat(timespec="milliseconds"),
+            "filename": out_path.name,
+            "path": str(out_path),
+            "tag": tag,
+            "R": cur_r,
+            "Y": cur_y,
+            "G": cur_g,
+            "phase": cur_p,
+            "source": src,
+        }
+        with self._lock:
+            self._auto_evt_count += 1
+            self._auto_evt_last = evt_rec
+        lvl = "warn" if tag in ("priority", "watch") else "ok"
+        self._log(
+            f"自动事件截图 [{tag}] R{cur_r:02d} Y{cur_y:02d} G{cur_g:02d} ({src}) -> auto_events/{out_path.name}",
+            lvl,
+        )
+        return evt_rec
+
+    def get_snap_req_path(self) -> Path:
+        with self._lock:
+            custom = self.snap_req_path
+            cdir = self.capture_dir
+        return Path(custom) if custom else (Path(cdir) / "_snap_req.json")
+
+    def poll_snap_request(self):
+        """Poll _snap_req.json and save latest full 1024x600 PNG + .meta.json without closing GUI or capture."""
+        req_path = self.get_snap_req_path()
+        if not req_path.is_file():
+            return None
+        try:
+            raw_txt = req_path.read_text(encoding="utf-8-sig").strip()
+        except OSError:
+            return None
+
+        if not raw_txt:
+            req_obj = {}
+        else:
+            try:
+                parsed = json.loads(raw_txt)
+                req_obj = parsed if isinstance(parsed, dict) else {}
+            except json.JSONDecodeError:
+                try:
+                    age = time.time() - req_path.stat().st_mtime
+                except OSError:
+                    age = 1.0
+                if age < 0.5:
+                    return None
+                req_obj = {}
+
+        now_mono = time.monotonic()
+        with self._lock:
+            cdir = self.capture_dir
+            full_f = None if self._current_full_bgr is None else self._current_full_bgr.copy()
+            act_f = None if self._current_bgr is None else self._current_bgr.copy()
+            fps = round(float(self._fps_ema), 1)
+            cap_frames = int(self._cap_frames)
+            active_src = "capture" if self._capturing else ("udp" if self._listening else "idle")
+            opt_fresh = self._opt_telemetry is not None and (now_mono - self._opt_telemetry_ts) < 2.0
+            opt_t = dict(self._opt_telemetry) if opt_fresh else None
+            opt_slots = {k: dict(v) for k, v in self._opt_slots.items()} if opt_fresh else {}
+            auto_en = bool(self.auto_event_shot)
+            auto_cnt = int(self._auto_evt_count)
+            auto_last = dict(self._auto_evt_last) if self._auto_evt_last else None
+
+        out_raw = str(req_obj.get("out") or "").strip()
+        if out_raw:
+            out_path = Path(out_raw)
+            if not out_path.is_absolute():
+                out_path = Path(cdir) / out_path
+        else:
+            out_path = Path(cdir) / datetime.now().strftime("live_snap_%Y%m%d_%H%M%S_%f.png")
+        meta_path = Path(str(out_path) + ".meta.json")
+
+        frame = full_f if full_f is not None else act_f
+        if frame is None:
+            try:
+                age = time.time() - req_path.stat().st_mtime
+            except OSError:
+                age = 5.0
+            if age < 2.0:
+                return None
+            meta = {
+                "ok": False,
+                "error": "no_frame_available",
+                "timestamp": datetime.now().isoformat(timespec="milliseconds"),
+                "pid": os.getpid(),
+                "fps": fps,
+                "telem": {"locked": False, "slots": {}},
+                "veg_cells_ryg": {"R": 0, "Y": 0, "G": 0, "N": 0, "osd_detected": 0, "osd_valid": False},
+            }
+            try:
+                _write_json_safe(meta_path, meta)
+            finally:
+                req_path.unlink(missing_ok=True)
+            return meta
+
+        veg_cells = classify_veg_osd_cells(frame)
+        veg_ryg = {
+            "R": int(veg_cells["R"]),
+            "Y": int(veg_cells["Y"]),
+            "G": int(veg_cells["G"]),
+            "N": int(veg_cells["N"]),
+            "osd_detected": int(veg_cells["detected"]),
+            "osd_valid": bool(veg_cells["valid"]),
+            "cells": veg_cells["cells"],
+        }
+        if 0x04 in opt_slots:
+            s04 = opt_slots[0x04]
+            veg_ryg["telem04"] = {
+                "veg_phase": s04.get("veg_phase"),
+                "R": s04.get("veg_red_cnt"),
+                "Y": s04.get("veg_yel_cnt"),
+                "G": s04.get("veg_gry_cnt"),
+            }
+        telem_payload = (
+            {
+                "locked": True,
+                "seq": opt_t.get("seq"),
+                "status": opt_t.get("status"),
+                "telem_sel": f"0x{opt_t.get('telem_sel', 0):02x}",
+                "telem_hex": opt_t.get("telem_hex"),
+                "contrast": round(float(opt_t.get("contrast", 0.0)), 1),
+                "decoded": opt_t.get("decoded"),
+                "slots": {f"0x{k:02x}": v for k, v in opt_slots.items()},
+            }
+            if (opt_fresh and opt_t is not None)
+            else {"locked": False, "slots": {}}
+        )
+
+        meta = {
+            "ok": True,
+            "timestamp": datetime.now().isoformat(timespec="milliseconds"),
+            "pid": os.getpid(),
+            "out": str(out_path),
+            "width": int(frame.shape[1]),
+            "height": int(frame.shape[0]),
+            "is_full_osd": bool(full_f is not None),
+            "source": active_src,
+            "capture_frames": cap_frames,
+            "fps": fps,
+            "telem": telem_payload,
+            "veg_cells_ryg": veg_ryg,
+            "auto_event_shot_enabled": auto_en,
+            "auto_event_count": auto_cnt,
+            "auto_event_last": auto_last,
+        }
+        try:
+            _write_png_safe(out_path, frame)
+            _write_json_safe(meta_path, meta)
+        except Exception as exc:
+            self._log(f"IPC 无感取帧写入失败: {exc}", "error")
+            return None
+        finally:
+            try:
+                req_path.unlink(missing_ok=True)
+            except OSError:
+                pass
+        self._log(
+            f"IPC 无感取帧完成 ({frame.shape[1]}×{frame.shape[0]}, R{veg_ryg['R']:02d} Y{veg_ryg['Y']:02d} G{veg_ryg['G']:02d}) -> {out_path.name}",
+            "ok",
+        )
+        return meta
+
     def telemetry(self):
+        now = time.monotonic()
         with self._lock:
             rx = self._rx
             demo_on = self._demo is not None and self._demo.running
@@ -972,6 +1797,8 @@ class HostSession:
                 active = "udp"
             else:
                 active = "idle"
+            opt_fresh = self._opt_telemetry is not None and (now - self._opt_telemetry_ts) < 2.0
+            opt_t = dict(self._opt_telemetry) if opt_fresh else None
             return {
                 "active_source": active,
                 "last_source": self._last_source,
@@ -982,9 +1809,11 @@ class HostSession:
                 "capture_frames": self._cap_frames,
                 "capture_dropped": self._cap_dropped,
                 "capture_raw_size": self._cap_raw_size,
+                "viewport_mode": self._frame_metadata.get("viewport_mode", "--"),
                 "demo_running": demo_on,
                 "demo_scene": self._demo.get_scene() if self._demo is not None else "panorama",
                 "has_frame": self._current_bgr is not None,
+                "has_full_osd": self._current_full_bgr is not None,
                 "fps": round(self._fps_ema, 1),
                 "fps_history": list(self._fps_history),
                 "complete_frames": rx.complete_frames,
@@ -999,6 +1828,15 @@ class HostSession:
                 "blind_right": self._right_hold > 0,
                 "left_ready": self._calib_left is not None,
                 "right_ready": self._calib_right is not None,
+                "opt_locked": opt_fresh,
+                "opt_telemetry": opt_t,
+                "opt_valid_frames": self._opt_valid_frames,
+                "opt_slots": {k: dict(v) for k, v in self._opt_slots.items()},
+                "opt_busy": self._opt_busy,
+                "auto_event_shot": self.auto_event_shot,
+                "auto_event_count": self._auto_evt_count,
+                "auto_event_last": dict(self._auto_evt_last) if self._auto_evt_last else None,
+                "veg_cells_latest": dict(self._veg_cells_latest) if self._veg_cells_latest else None,
                 "event_seq": self._event_seq,
                 "events": list(self._events)[:60],
             }
@@ -1077,6 +1915,153 @@ class LatencyStopwatchWindow(tk.Toplevel):
         self._on_close()
 
 
+class OpticalCardOverlay:
+    """Thread-safe borderless topmost Toplevel displaying 4-strip BMC optical command cards."""
+
+    def __init__(self, master: tk.Tk, on_cancel=None, monitor_index: int = 0):
+        self.master = master
+        self._on_cancel = on_cancel
+        self.monitor_index = int(monitor_index)
+        self._monitors = []
+        self._win = None
+        self._label = None
+        self._photo = None
+        self._visible = False
+        self._closed = False
+        self.refresh_monitors()
+
+    def refresh_monitors(self):
+        try:
+            mons = opt_ctrl.list_windows_monitors()
+        except Exception:
+            mons = []
+        if not mons:
+            mons = [{"index": 0, "x": 0, "y": 0, "width": 1920, "height": 1080, "primary": True}]
+        self._monitors = mons
+        if self.monitor_index < 0:
+            self.monitor_index = next((m["index"] for m in mons if not m.get("primary")), 0)
+        elif self.monitor_index >= len(mons):
+            self.monitor_index = 0
+        return list(self._monitors)
+
+    def current_monitor(self):
+        if not self._monitors:
+            self.refresh_monitors()
+        idx = max(0, min(len(self._monitors) - 1, self.monitor_index))
+        return self._monitors[idx]
+
+    def set_monitor_index(self, idx: int):
+        if not self._monitors:
+            self.refresh_monitors()
+        self.monitor_index = max(0, min(len(self._monitors) - 1, int(idx)))
+
+    def _ensure_window(self):
+        if self._win is not None and self._win.winfo_exists():
+            return
+        win = tk.Toplevel(self.master)
+        win.withdraw()
+        win.overrideredirect(True)
+        win.attributes("-topmost", True)
+        win.configure(bg="white")
+        lbl = tk.Label(win, borderwidth=0, highlightthickness=0, bg="white")
+        lbl.pack(fill="both", expand=True)
+
+        def _abort(_event=None):
+            self._hide_ui()
+            if self._on_cancel:
+                self._on_cancel()
+
+        win.bind("<Escape>", _abort)
+        lbl.bind("<Escape>", _abort)
+        win.bind("<Button-3>", _abort)
+        lbl.bind("<Button-3>", _abort)
+        self._win = win
+        self._label = lbl
+
+    def _show_bgr_ui(self, bgr: np.ndarray):
+        self._ensure_window()
+        mon = self.current_monitor()
+        w, h, x, y = mon["width"], mon["height"], mon["x"], mon["y"]
+        if bgr.shape[1] != w or bgr.shape[0] != h:
+            bgr = cv2.resize(bgr, (w, h), interpolation=cv2.INTER_AREA)
+        rgb = cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB)
+        self._photo = ImageTk.PhotoImage(Image.fromarray(rgb))
+        self._win.geometry(f"{w}x{h}+{x}+{y}")
+        self._label.configure(image=self._photo)
+        if not self._visible:
+            self._win.deiconify()
+            self._visible = True
+        self._win.attributes("-topmost", True)
+        self._win.lift()
+        self._win.update_idletasks()
+        self._win.update()
+
+    def _hide_ui(self):
+        if self._win is not None and self._win.winfo_exists():
+            try:
+                self._win.withdraw()
+                self._win.update_idletasks()
+                self._win.update()
+            except Exception:
+                pass
+        self._visible = False
+
+    def dispatch(self, action: str, payload=None, card_scale: float = 0.85):
+        """Called from worker or main thread: paints card/blank or hides overlay synchronously."""
+        if self._closed:
+            return
+        if threading.current_thread() is threading.main_thread():
+            self._apply(action, payload, card_scale)
+            return
+        done = threading.Event()
+        err = []
+
+        def _run():
+            try:
+                if not self._closed:
+                    self._apply(action, payload, card_scale)
+            except Exception as exc:
+                err.append(exc)
+            finally:
+                done.set()
+
+        try:
+            self.master.after(0, _run)
+        except Exception:
+            return
+        done.wait(timeout=2.5)
+        if err:
+            raise err[0]
+
+    def _apply(self, action: str, payload, card_scale: float):
+        if action == "hide":
+            self._hide_ui()
+            return
+        mon = self.current_monitor()
+        w, h = mon["width"], mon["height"]
+        if action == "blank":
+            bgr = opt_ctrl.render_blank_card(width=w, height=h)
+            self._show_bgr_ui(bgr)
+        elif action == "card":
+            bgr = opt_ctrl.render_optical_card(int(payload), width=w, height=h, card_scale=float(card_scale))
+            self._show_bgr_ui(bgr)
+        elif action == "image":
+            self._show_bgr_ui(payload)
+
+    def close(self):
+        self._closed = True
+        if self._win is not None:
+            try:
+                if self._win.winfo_exists():
+                    self._win.destroy()
+            except Exception:
+                pass
+            self._win = None
+            self._label = None
+            self._photo = None
+            self._visible = False
+
+
 GRID_CHOICES = [
     ("自动 (11×8 Q12 / 7×5)", None),
     ("11×8 内角点 (Q12-50-3 12×9格)", (11, 8)),
@@ -1092,10 +2077,12 @@ class StitchStudioApp:
     def S(self, px):
         return max(1, int(round(px * self._scale)))
 
-    def __init__(self, root: tk.Tk, session: HostSession):
+    def __init__(self, root: tk.Tk, session: HostSession, opt_monitor: int = -1,
+                 opt_scale: float = 0.85, show_osd: bool = False):
         self.root = root
         self.session = session
-        self.root.title("MES50HP 双目实时拼接上位机")
+        self.session.show_full_osd = bool(show_osd)
+        self.root.title("MES50HP 双目拼接 & 光学闭环工作台")
         self.root.configure(bg=C_BG)
 
         sw = self.root.winfo_screenwidth()
@@ -1104,12 +2091,12 @@ class StitchStudioApp:
             self._scale = max(1.0, float(self.root.winfo_fpixels("1i")) / 96.0)
         except Exception:
             self._scale = 1.0
-        win_w = min(sw - self.S(48), self.S(1420))
-        win_h = min(sh - self.S(80), self.S(840))
+        win_w = min(sw - self.S(40), self.S(1480))
+        win_h = min(sh - self.S(72), self.S(860))
         px = max(0, (sw - win_w) // 2)
         py = max(0, (sh - win_h) // 2 - self.S(12))
         self.root.geometry(f"{win_w}x{win_h}+{px}+{py}")
-        self.root.minsize(min(sw - self.S(48), self.S(1160)), min(sh - self.S(80), self.S(700)))
+        self.root.minsize(min(sw - self.S(40), self.S(1160)), min(sh - self.S(72), self.S(700)))
 
         self._f_ui = ("Microsoft YaHei UI", -self.S(13))
         self._f_ui_sm = ("Microsoft YaHei UI", -self.S(12))
@@ -1140,6 +2127,10 @@ class StitchStudioApp:
         self._stopwatch = None
         self._closing = False
 
+        self._opt_cancel = threading.Event()
+        self._opt_overlay = OpticalCardOverlay(self.root, on_cancel=self._on_opt_cancel, monitor_index=opt_monitor)
+        self._opt_action_widgets = []
+
         self.var_source = tk.StringVar(
             value=next((lbl for lbl, val in SOURCE_MODE_CHOICES if val == session.source_mode), SOURCE_MODE_CHOICES[0][0])
         )
@@ -1150,6 +2141,7 @@ class StitchStudioApp:
         self.var_bind = tk.StringVar(value=session.bind)
         self.var_step = tk.StringVar(value=f"步进 {session.frame_step}")
         self.var_com = tk.StringVar(value=session.com_port)
+        self.var_show_osd = tk.BooleanVar(value=bool(show_osd))
         self.var_hud = tk.BooleanVar(value=session.show_hud)
         self.var_blind = tk.BooleanVar(value=session.blind_enabled)
         self.var_beep = tk.BooleanVar(value=session.beep_enabled)
@@ -1162,11 +2154,30 @@ class StitchStudioApp:
         self.var_clamp_dp = tk.BooleanVar(value=session.clamp_dp_window)
         self.var_params = tk.StringVar(value=session.params_path)
         self.var_capture_dir = tk.StringVar(value=session.capture_dir)
-        self.var_status = tk.StringVar(value="就绪  |  点击画面可拖动接缝检视列，按 Space 冻结，1/2/C 现场标定")
+        self.var_status = tk.StringVar(value="就绪  |  P 光学 PING，O 切换含 OSD 预览，Space 冻结，1/2/C 标定")
+
+        # Optical closed-loop control state variables
+        self.var_opt_monitor = tk.StringVar(value="")
+        self.var_opt_scale = tk.StringVar(value=f"{max(0.35, min(0.96, float(opt_scale))):.2f}")
+        self.var_opt_view = tk.IntVar(value=0)
+        self.var_opt_blend = tk.IntVar(value=2)
+        self.var_opt_color = tk.BooleanVar(value=True)
+        self.var_opt_dp = tk.BooleanVar(value=True)
+        self.var_opt_osd = tk.BooleanVar(value=True)
+        self.var_opt_wb_r = tk.StringVar(value="0x528")
+        self.var_opt_wb_b = tk.StringVar(value="0x485")
+        self.var_opt_sccb_tgt = tk.StringVar(value="both")
+        self.var_opt_sccb_reg = tk.StringVar(value="0x3406")
+        self.var_opt_sccb_val = tk.StringVar(value="0x01")
+        self.var_opt_veg_exg = tk.StringVar(value="24")
+        self.var_opt_veg_min = tk.StringVar(value="28")
+        self.var_opt_veg_max = tk.StringVar(value="235")
+        self.var_auto_event = tk.BooleanVar(value=session.auto_event_shot)
 
         self._build_ui()
         self._bind_shortcuts()
         self._refresh_ports()
+        self._refresh_opt_monitors(select_index=opt_monitor)
         self._draw_standby_frame()
         self._draw_empty_thumb("left")
         self._draw_empty_thumb("right")
@@ -1190,6 +2201,11 @@ class StitchStudioApp:
         style.map("TCheckbutton",
                   background=[("active", C_PANEL)],
                   indicatorcolor=[("selected", C_ACCENT), ("pressed", C_ACCENT_HI)])
+        style.configure("Card.TCheckbutton", background=C_SURF, foreground=C_FG, indicatorcolor=C_ELEV,
+                        font=self._f_ui_sm)
+        style.map("Card.TCheckbutton",
+                  background=[("active", C_SURF)],
+                  indicatorcolor=[("selected", C_ACCENT), ("pressed", C_ACCENT_HI)])
         style.configure("TEntry", fieldbackground=C_SURF, foreground=C_FG, insertcolor=C_FG,
                         bordercolor=C_LINE, lightcolor=C_LINE, darkcolor=C_LINE, padding=(S(6), S(3)))
         style.configure("TCombobox", fieldbackground=C_SURF, foreground=C_FG, background=C_ELEV,
@@ -1202,6 +2218,10 @@ class StitchStudioApp:
         style.configure("TButton", background=C_SURF, foreground=C_FG, bordercolor=C_LINE_HI,
                         padding=(S(11), S(5)), relief="flat", font=self._f_ui_sm)
         style.map("TButton", background=[("active", C_ELEV), ("disabled", C_PANEL)],
+                  foreground=[("disabled", "#5c6d80")])
+        style.configure("Card.TButton", background=C_ELEV, foreground=C_FG, bordercolor=C_LINE_HI,
+                        borderwidth=1, padding=(S(6), S(4)), relief="solid", font=self._f_ui_sm)
+        style.map("Card.TButton", background=[("active", "#2a3d52"), ("disabled", C_PANEL)],
                   foreground=[("disabled", "#5c6d80")])
         style.configure("Accent.TButton", background=C_ACCENT, foreground=C_ACCENT_DARK,
                         bordercolor=C_ACCENT, padding=(S(12), S(5)), font=("Microsoft YaHei UI", -S(13), "bold"))
@@ -1239,7 +2259,7 @@ class StitchStudioApp:
         badge.create_rectangle(S(5), S(6), S(12), S(20), outline=C_ACCENT, width=max(1, S(1.5)))
         badge.create_rectangle(S(14), S(6), S(21), S(20), outline=C_ACCENT, width=max(1, S(1.5)))
         badge.create_line(S(13), S(4), S(13), S(22), fill=C_ACCENT_HI, dash=(2, 2))
-        tk.Label(brand, text="MES50HP 双目实时拼接工作台", bg=C_PANEL, fg=C_FG,
+        tk.Label(brand, text="MES50HP 双目拼接 & 光学闭环工作台", bg=C_PANEL, fg=C_FG,
                  font=self._f_brand).pack(side="left")
 
         ctrl = tk.Frame(topbar, bg=C_PANEL)
@@ -1287,13 +2307,6 @@ class StitchStudioApp:
                                      style="Accent.TButton", command=self.toggle_listen)
         self.btn_listen.pack(side="left")
 
-        tk.Label(ctrl, text="串口", bg=C_PANEL, fg=C_MUTED, font=self._f_ui_sm).pack(side="left", padx=(0, S(4)))
-        self.cmb_com = ttk.Combobox(ctrl, textvariable=self.var_com, width=11, font=self._f_mono)
-        self.cmb_com.pack(side="left", padx=(0, S(4)))
-        self.cmb_com.bind("<<ComboboxSelected>>", lambda _e: self._on_com_selected())
-        self.cmb_com.bind("<FocusOut>", lambda _e: self._on_com_selected())
-        ttk.Button(ctrl, text="刷新", command=self._refresh_ports).pack(side="left", padx=(0, S(6)))
-
         self.btn_demo = ttk.Button(ctrl, text="内置模拟流", command=self.toggle_demo)
         self.btn_demo.pack(side="left")
 
@@ -1321,14 +2334,15 @@ class StitchStudioApp:
         statusbar.pack_propagate(False)
         tk.Label(statusbar, textvariable=self.var_status, bg=C_PANEL, fg=C_MUTED,
                  font=self._f_ui_sm, anchor="w").pack(side="left", padx=S(14), fill="x", expand=True)
-        tk.Label(statusbar, text="输入: USB HDMI 采集卡 / UDP 6102  |  UART 115200 (J16.15/16)", bg=C_PANEL, fg="#6d8299",
-                 font=self._f_mono).pack(side="right", padx=S(14))
+        self.lbl_link_badge = tk.Label(statusbar, text="USB HDMI + 64-bit OPT 光学闭环  |  旧底板支持 UDP/UART",
+                                       bg=C_PANEL, fg="#6d8299", font=self._f_mono)
+        self.lbl_link_badge.pack(side="right", padx=S(14))
 
         # 4. Main Workspace Split
         main = tk.Frame(self.root, bg=C_BG)
         main.pack(fill="both", expand=True)
 
-        right = tk.Frame(main, bg=C_PANEL, width=S(436))
+        right = tk.Frame(main, bg=C_PANEL, width=S(480))
         right.pack(side="right", fill="y")
         right.pack_propagate(False)
         tk.Frame(main, bg=C_LINE, width=1).pack(side="right", fill="y")
@@ -1353,19 +2367,20 @@ class StitchStudioApp:
         sw_frame = tk.Frame(toolbar, bg=C_PANEL)
         sw_frame.pack(side="left", padx=S(12))
         for text, var, cb in [
+            ("含 OSD (O)", self.var_show_osd, self._sync_flags),
+            ("冻结 (Space)", self.var_freeze, self._sync_flags),
+            ("640×480 框", self.var_crop_guide, self._mark_redraw),
             ("座舱 HUD", self.var_hud, self._sync_flags),
             ("盲区检测", self.var_blind, self._sync_flags),
             ("提示音", self.var_beep, self._sync_flags),
-            ("冻结 (Space)", self.var_freeze, self._sync_flags),
-            ("640×480 框", self.var_crop_guide, self._mark_redraw),
         ]:
-            ttk.Checkbutton(sw_frame, text=text, variable=var, command=cb).pack(side="left", padx=(0, S(8)))
+            ttk.Checkbutton(sw_frame, text=text, variable=var, command=cb).pack(side="left", padx=(0, S(7)))
 
         act_frame = tk.Frame(toolbar, bg=C_PANEL)
         act_frame.pack(side="right", padx=S(12))
-        ttk.Button(act_frame, text="保存截图 (S)", command=self.save_screenshot).pack(side="left", padx=S(2))
-        ttk.Button(act_frame, text="延时秒表 (T)", command=self.toggle_stopwatch).pack(side="left", padx=S(2))
-        ttk.Button(act_frame, text="重置计数 (R)", command=self.reset_counters).pack(side="left", padx=S(2))
+        ttk.Button(act_frame, text="截图 (S)", command=self.save_screenshot).pack(side="left", padx=S(2))
+        ttk.Button(act_frame, text="秒表 (T)", command=self.toggle_stopwatch).pack(side="left", padx=S(2))
+        ttk.Button(act_frame, text="重置 (R)", command=self.reset_counters).pack(side="left", padx=S(2))
 
         tk.Frame(left, bg=C_LINE, height=1).pack(fill="x")
         tele = tk.Frame(left, bg=C_PANEL, height=S(112))
@@ -1407,7 +2422,8 @@ class StitchStudioApp:
         c3 = tk.Frame(tele, bg=C_PANEL)
         c3.grid(row=0, column=3, sticky="nsew", padx=(S(10), S(14)), pady=S(10))
         tk.Frame(tele, bg=C_LINE, width=1).place(relx=0.75, rely=0.1, relheight=0.8)
-        tk.Label(c3, text="侧方盲区状态", bg=C_PANEL, fg=C_MUTED, font=self._f_ui_sm).pack(anchor="w", pady=(0, S(6)))
+        self.lbl_c3_title = tk.Label(c3, text="侧方盲区状态", bg=C_PANEL, fg=C_MUTED, font=self._f_ui_sm)
+        self.lbl_c3_title.pack(anchor="w", pady=(0, S(6)))
         self.lbl_blind_l = tk.Label(c3, text="左盲区  正常", bg=C_SURF, fg="#8ee6bb", anchor="w", padx=S(10), pady=S(3),
                                     font=self._f_ui_bold, relief="flat")
         self.lbl_blind_l.pack(fill="x", pady=(0, S(5)))
@@ -1419,16 +2435,23 @@ class StitchStudioApp:
         self.notebook = ttk.Notebook(right)
         self.notebook.pack(fill="both", expand=True, padx=S(10), pady=S(10))
 
+        self.tab_opt = tk.Frame(self.notebook, bg=C_PANEL)
         self.tab_seam = tk.Frame(self.notebook, bg=C_PANEL)
         self.tab_calib = tk.Frame(self.notebook, bg=C_PANEL)
         self.tab_logs = tk.Frame(self.notebook, bg=C_PANEL)
+        self.notebook.add(self.tab_opt, text=" 光学闭环 ")
         self.notebook.add(self.tab_seam, text=" 接缝质检 ")
-        self.notebook.add(self.tab_calib, text=" 现场标定 & 刷参 ")
+        self.notebook.add(self.tab_calib, text=" 标定 & 刷参 ")
         self.notebook.add(self.tab_logs, text=" 诊断日志 ")
 
+        self._build_opt_tab(self.tab_opt)
         self._build_seam_tab(self.tab_seam)
         self._build_calib_tab(self.tab_calib)
         self._build_logs_tab(self.tab_logs)
+        if self.session.source_mode == "udp":
+            self.notebook.select(self.tab_seam)
+        else:
+            self.notebook.select(self.tab_opt)
 
     def _kv_row(self, parent, key, init_val, color):
         row = tk.Frame(parent, bg=C_PANEL)
@@ -1438,6 +2461,217 @@ class StitchStudioApp:
         val = tk.Label(row, text=init_val, bg=C_PANEL, fg=color, font=self._f_mono_bold)
         val.pack(side="right")
         return klbl, val
+
+    def _build_opt_tab(self, parent):
+        S = self.S
+        outer = tk.Frame(parent, bg=C_PANEL)
+        outer.pack(fill="both", expand=True)
+        canvas = tk.Canvas(outer, bg=C_PANEL, highlightthickness=0, borderwidth=0)
+        sb = ttk.Scrollbar(outer, orient="vertical", command=canvas.yview)
+        canvas.configure(yscrollcommand=sb.set)
+        sb.pack(side="right", fill="y")
+        canvas.pack(side="left", fill="both", expand=True)
+
+        pad = tk.Frame(canvas, bg=C_PANEL)
+        win_id = canvas.create_window((0, 0), window=pad, anchor="nw")
+
+        def _sync_scroll(_e=None):
+            canvas.configure(scrollregion=canvas.bbox("all"))
+
+        def _sync_width(event):
+            canvas.itemconfigure(win_id, width=max(100, event.width))
+
+        pad.bind("<Configure>", _sync_scroll)
+        canvas.bind("<Configure>", _sync_width)
+
+        def _on_wheel(event):
+            if self.notebook.select() == str(self.tab_opt):
+                canvas.yview_scroll(int(-event.delta / 120), "units")
+
+        canvas.bind_all("<MouseWheel>", _on_wheel, add="+")
+
+        body = tk.Frame(pad, bg=C_PANEL)
+        body.pack(fill="both", expand=True, padx=S(8), pady=S(6))
+
+        # Card 1: Live OPT Telemetry & Ping
+        card1 = tk.Frame(body, bg=C_SURF, padx=S(9), pady=S(7), highlightbackground=C_LINE, highlightthickness=1)
+        card1.pack(fill="x", pady=(0, S(6)))
+        c1h = tk.Frame(card1, bg=C_SURF)
+        c1h.pack(fill="x", pady=(0, S(4)))
+        tk.Label(c1h, text="1. OPT 光学链路与实时回执", bg=C_SURF, fg=C_FG, font=self._f_ui_bold).pack(side="left")
+        self.lbl_opt_badge = tk.Label(c1h, text="未锁定", bg=C_ELEV, fg=C_MUTED, padx=S(8), pady=S(1),
+                                      font=self._f_mono_bold)
+        self.lbl_opt_badge.pack(side="right")
+
+        self.lbl_opt_summary = tk.Label(
+            card1, text="SEQ --  |  STATUS --  |  SLOT --  |  对比度 --\nVIEW -- · BLEND -- · SYNC -- · 亮差 --",
+            bg=C_SURF, fg=C_MUTED, font=self._f_mono, anchor="w", justify="left",
+        )
+        self.lbl_opt_summary.pack(fill="x", pady=(0, S(5)))
+
+        mrow = tk.Frame(card1, bg=C_SURF)
+        mrow.pack(fill="x", pady=(0, S(5)))
+        tk.Label(mrow, text="发卡屏", bg=C_SURF, fg=C_MUTED, font=self._f_ui_sm).pack(side="left", padx=(0, S(4)))
+        self.cmb_opt_mon = ttk.Combobox(mrow, textvariable=self.var_opt_monitor, state="readonly", width=16,
+                                        font=self._f_mono)
+        self.cmb_opt_mon.pack(side="left", fill="x", expand=True, padx=(0, S(4)))
+        self.cmb_opt_mon.bind("<<ComboboxSelected>>", lambda _e: self._on_opt_monitor_changed())
+        ttk.Button(mrow, text="刷新", style="Card.TButton", width=4, command=self._refresh_opt_monitors).pack(side="left", padx=(0, S(5)))
+        tk.Label(mrow, text="缩放", bg=C_SURF, fg=C_MUTED, font=self._f_ui_sm).pack(side="left", padx=(0, S(3)))
+        ttk.Entry(mrow, textvariable=self.var_opt_scale, width=5, font=self._f_mono).pack(side="left")
+
+        prow = tk.Frame(card1, bg=C_SURF)
+        prow.pack(fill="x", pady=(0, S(3)))
+        self.btn_opt_ping = ttk.Button(prow, text="光学 PING (P)", style="Accent.TButton", command=self.opt_ping_now)
+        self.btn_opt_ping.pack(side="left", fill="x", expand=True, padx=(0, S(4)))
+        self.btn_opt_read = ttk.Button(prow, text="读全量遥测", style="Card.TButton", command=self.opt_read_all_now)
+        self.btn_opt_read.pack(side="left", fill="x", expand=True, padx=(0, S(4)))
+        self.btn_opt_cancel = ttk.Button(prow, text="取消/收卡", style="Danger.TButton", command=self._on_opt_cancel)
+        self.btn_opt_cancel.pack(side="left")
+        self._opt_action_widgets.extend([self.btn_opt_ping, self.btn_opt_read])
+
+        self.lbl_opt_result = tk.Label(card1, text="提示：发卡时全屏弹出黑白码，收到 HDMI 回执自动收起（Esc 可中断）。",
+                                       bg=C_SURF, fg=C_MUTED, font=self._f_ui_sm, anchor="w",
+                                       wraplength=S(410), justify="left")
+        self.lbl_opt_result.pack(fill="x", pady=(S(2), 0))
+
+        erow = tk.Frame(card1, bg=C_SURF)
+        erow.pack(fill="x", pady=(S(5), 0))
+        ttk.Checkbutton(
+            erow, text="自动事件截图", variable=self.var_auto_event,
+            style="Card.TCheckbutton", command=self._on_toggle_auto_event,
+        ).pack(side="left", padx=(0, S(6)))
+        self.lbl_auto_event = tk.Label(
+            erow, text="待监测（OSD 18格 / 槽0x04）", bg=C_SURF, fg=C_MUTED,
+            font=self._f_mono, anchor="w", justify="left",
+        )
+        self.lbl_auto_event.pack(side="left", fill="x", expand=True)
+
+        # Card 2: HMI Override (0x30)
+        card2 = tk.Frame(body, bg=C_SURF, padx=S(9), pady=S(7), highlightbackground=C_LINE, highlightthickness=1)
+        card2.pack(fill="x", pady=(0, S(6)))
+        tk.Label(card2, text="2. 视图与融合远程控制 (0x30 HMI)", bg=C_SURF, fg=C_FG,
+                 font=self._f_ui_bold).pack(anchor="w", pady=(0, S(4)))
+
+        vrow = tk.Frame(card2, bg=C_SURF)
+        vrow.pack(fill="x", pady=(0, S(3)))
+        vrow.columnconfigure(0, minsize=S(46))
+        for ci in range(1, 5):
+            vrow.columnconfigure(ci, weight=1, uniform="v4")
+        tk.Label(vrow, text="VIEW", bg=C_SURF, fg=C_MUTED, font=self._f_mono, anchor="w").grid(row=0, column=0, sticky="w")
+        for ci, (vid, vtxt) in enumerate(((0, "0 全景"), (1, "1 左眼"), (2, "2 右眼"), (3, "3 调试")), start=1):
+            b = ttk.Button(vrow, text=vtxt, style="Card.TButton", command=lambda v=vid: self.opt_quick_view(v))
+            b.grid(row=0, column=ci, sticky="ew", padx=S(2))
+            self._opt_action_widgets.append(b)
+
+        brow = tk.Frame(card2, bg=C_SURF)
+        brow.pack(fill="x", pady=(0, S(4)))
+        brow.columnconfigure(0, minsize=S(46))
+        for ci in range(1, 5):
+            brow.columnconfigure(ci, weight=1, uniform="b4")
+        tk.Label(brow, text="BLEND", bg=C_SURF, fg=C_MUTED, font=self._f_mono, anchor="w").grid(row=0, column=0, sticky="w")
+        for ci, (bid, btxt) in enumerate(((0, "0 硬切"), (1, "1 宽羽"), (2, "2 DP窄"), (3, "3 双频")), start=1):
+            b = ttk.Button(brow, text=btxt, style="Card.TButton", command=lambda m=bid: self.opt_quick_blend(m))
+            b.grid(row=0, column=ci, sticky="ew", padx=S(2))
+            self._opt_action_widgets.append(b)
+
+        trow = tk.Frame(card2, bg=C_SURF)
+        trow.pack(fill="x", pady=(0, S(4)))
+        for txt, var in (("色彩均衡", self.var_opt_color), ("DP 拼接缝", self.var_opt_dp), ("OSD 叠字", self.var_opt_osd)):
+            ttk.Checkbutton(trow, text=txt, variable=var, style="Card.TCheckbutton").pack(side="left", padx=(0, S(10)))
+
+        hrow = tk.Frame(card2, bg=C_SURF)
+        hrow.pack(fill="x")
+        hrow.columnconfigure(0, weight=1, uniform="h2")
+        hrow.columnconfigure(1, weight=1, uniform="h2")
+        b_apply = ttk.Button(hrow, text="应用 HMI 接管", style="Accent.TButton", command=self.opt_apply_hmi_now)
+        b_apply.grid(row=0, column=0, sticky="ew", padx=(0, S(3)))
+        b_rel = ttk.Button(hrow, text="归还物理按键", style="Card.TButton", command=self.opt_release_hmi_now)
+        b_rel.grid(row=0, column=1, sticky="ew", padx=(S(3), 0))
+        self._opt_action_widgets.extend([b_apply, b_rel])
+
+        # Card 3: One-Shot Board Actions (0x31)
+        card3 = tk.Frame(body, bg=C_SURF, padx=S(9), pady=S(7), highlightbackground=C_LINE, highlightthickness=1)
+        card3.pack(fill="x", pady=(0, S(6)))
+        tk.Label(card3, text="3. 一键板载动作 (0x31) 与光学标定", bg=C_SURF, fg=C_FG,
+                 font=self._f_ui_bold).pack(anchor="w", pady=(0, S(4)))
+
+        ar1 = tk.Frame(card3, bg=C_SURF)
+        ar1.pack(fill="x", pady=(0, S(3)))
+        for ci in range(4):
+            ar1.columnconfigure(ci, weight=1, uniform="a4")
+        for ci, (act_key, lbl) in enumerate((("auto_calib", "片上自标定"), ("auto_cancel", "取消标定"),
+                                             ("veg_base", "植被建档"), ("preset", "切预设"))):
+            b = ttk.Button(ar1, text=lbl, style="Card.TButton", command=lambda k=act_key, t=lbl: self.opt_action_now(k, t))
+            b.grid(row=0, column=ci, sticky="ew", padx=S(2))
+            self._opt_action_widgets.append(b)
+
+        ar2 = tk.Frame(card3, bg=C_SURF)
+        ar2.pack(fill="x", pady=(0, S(5)))
+        for ci in range(3):
+            ar2.columnconfigure(ci, weight=1, uniform="a3")
+        for ci, (act_key, lbl) in enumerate((("clr_err", "清错"), ("hdmi_reinit", "重连 HDMI"), ("release_all", "释放全部覆盖"))):
+            b = ttk.Button(ar2, text=lbl, style="Card.TButton", command=lambda k=act_key, t=lbl: self.opt_action_now(k, t))
+            b.grid(row=0, column=ci, sticky="ew", padx=S(2))
+            self._opt_action_widgets.append(b)
+
+        cal_row = tk.Frame(card3, bg=C_SURF)
+        cal_row.pack(fill="x")
+        cal_row.columnconfigure(0, weight=1, uniform="c2")
+        cal_row.columnconfigure(1, weight=1, uniform="c2")
+        b_pair = ttk.Button(cal_row, text="一键光学采左/右目", style="Accent.TButton", command=self.opt_capture_pair_now)
+        b_pair.grid(row=0, column=0, sticky="ew", padx=(0, S(3)))
+        b_push = ttk.Button(cal_row, text="光学下发当前 JSON", style="Card.TButton", command=self.opt_push_calib_now)
+        b_push.grid(row=0, column=1, sticky="ew", padx=(S(3), 0))
+        self._opt_action_widgets.extend([b_pair, b_push])
+
+        # Card 4: WB / SCCB / VEG Tuning
+        card4 = tk.Frame(body, bg=C_SURF, padx=S(9), pady=S(7), highlightbackground=C_LINE, highlightthickness=1)
+        card4.pack(fill="x", pady=(0, S(6)))
+        tk.Label(card4, text="4. 手动 WB / SCCB / 植被门限联调", bg=C_SURF, fg=C_FG,
+                 font=self._f_ui_bold).pack(anchor="w", pady=(0, S(4)))
+
+        wb_r = tk.Frame(card4, bg=C_SURF)
+        wb_r.pack(fill="x", pady=(0, S(3)))
+        tk.Label(wb_r, text="WB R", bg=C_SURF, fg=C_MUTED, font=self._f_mono).pack(side="left", padx=(0, S(3)))
+        ttk.Entry(wb_r, textvariable=self.var_opt_wb_r, width=7, font=self._f_mono).pack(side="left", padx=(0, S(6)))
+        tk.Label(wb_r, text="B", bg=C_SURF, fg=C_MUTED, font=self._f_mono).pack(side="left", padx=(0, S(3)))
+        ttk.Entry(wb_r, textvariable=self.var_opt_wb_b, width=7, font=self._f_mono).pack(side="left", padx=(0, S(6)))
+        b_wb = ttk.Button(wb_r, text="写手动 WB", style="Card.TButton", command=self.opt_write_wb_now)
+        b_wb.pack(side="right")
+        self._opt_action_widgets.append(b_wb)
+
+        sc_r = tk.Frame(card4, bg=C_SURF)
+        sc_r.pack(fill="x", pady=(0, S(3)))
+        ttk.Combobox(sc_r, textvariable=self.var_opt_sccb_tgt, values=["both", "l", "r"], state="readonly",
+                     width=5, font=self._f_mono).pack(side="left", padx=(0, S(4)))
+        ttk.Entry(sc_r, textvariable=self.var_opt_sccb_reg, width=7, font=self._f_mono).pack(side="left", padx=(0, S(4)))
+        ttk.Entry(sc_r, textvariable=self.var_opt_sccb_val, width=5, font=self._f_mono).pack(side="left", padx=(0, S(4)))
+        b_sc = ttk.Button(sc_r, text="写 SCCB", style="Card.TButton", command=self.opt_write_sccb_now)
+        b_sc.pack(side="right")
+        self._opt_action_widgets.append(b_sc)
+
+        vg_r = tk.Frame(card4, bg=C_SURF)
+        vg_r.pack(fill="x")
+        tk.Label(vg_r, text="ExG", bg=C_SURF, fg=C_MUTED, font=self._f_mono).pack(side="left", padx=(0, S(2)))
+        ttk.Entry(vg_r, textvariable=self.var_opt_veg_exg, width=4, font=self._f_mono).pack(side="left", padx=(0, S(4)))
+        tk.Label(vg_r, text="Y", bg=C_SURF, fg=C_MUTED, font=self._f_mono).pack(side="left", padx=(0, S(2)))
+        ttk.Entry(vg_r, textvariable=self.var_opt_veg_min, width=4, font=self._f_mono).pack(side="left", padx=(0, S(2)))
+        ttk.Entry(vg_r, textvariable=self.var_opt_veg_max, width=4, font=self._f_mono).pack(side="left", padx=(0, S(4)))
+        b_vg_off = ttk.Button(vg_r, text="默认", style="Card.TButton", width=5, command=lambda: self.opt_write_veg_now(disable=True))
+        b_vg_off.pack(side="right", padx=(S(3), 0))
+        b_vg_on = ttk.Button(vg_r, text="覆盖", style="Card.TButton", width=5, command=lambda: self.opt_write_veg_now(disable=False))
+        b_vg_on.pack(side="right")
+        self._opt_action_widgets.extend([b_vg_on, b_vg_off])
+
+        # Card 5: Decoded Telemetry Slots Dump
+        card5 = tk.Frame(body, bg=C_SURF, padx=S(9), pady=S(7), highlightbackground=C_LINE, highlightthickness=1)
+        card5.pack(fill="x")
+        tk.Label(card5, text="5. 片上遥测回读摘要", bg=C_SURF, fg=C_FG,
+                 font=self._f_ui_bold).pack(anchor="w", pady=(0, S(3)))
+        self.txt_opt_slots = tk.Text(card5, height=4, bg="#0a1017", fg=C_FG, font=self._f_mono,
+                                     wrap="word", state="disabled", relief="flat", padx=S(6), pady=S(4))
+        self.txt_opt_slots.pack(fill="x")
 
     def _build_seam_tab(self, parent):
         S = self.S
@@ -1579,14 +2813,26 @@ class StitchStudioApp:
         self.lbl_gate_detail.pack(fill="x")
 
         tk.Frame(pad, bg=C_LINE, height=1).pack(fill="x", pady=(0, S(8)))
-        tk.Label(pad, text="3. 已有 JSON 校验与串口热更新", bg=C_PANEL, fg=C_FG,
+        tk.Label(pad, text="3. 已有 JSON 校验与热更新（光学 / 串口）", bg=C_PANEL, fg=C_FG,
                  font=self._f_ui_bold).pack(anchor="w", pady=(0, S(6)))
+        com_row = tk.Frame(pad, bg=C_PANEL)
+        com_row.pack(fill="x", pady=(0, S(5)))
+        tk.Label(com_row, text="串口", bg=C_PANEL, fg=C_MUTED, font=self._f_ui_sm).pack(side="left", padx=(0, S(6)))
+        self.cmb_com = ttk.Combobox(com_row, textvariable=self.var_com, width=16, font=self._f_mono)
+        self.cmb_com.pack(side="left", fill="x", expand=True, padx=(0, S(4)))
+        self.cmb_com.bind("<<ComboboxSelected>>", lambda _e: self._on_com_selected())
+        self.cmb_com.bind("<FocusOut>", lambda _e: self._on_com_selected())
+        ttk.Button(com_row, text="刷新", width=5, command=self._refresh_ports).pack(side="left")
+
         urow = tk.Frame(pad, bg=C_PANEL)
         urow.pack(fill="x", pady=(0, S(5)))
-        ttk.Button(urow, text="校验缓存安全性", command=self.inspect_params).pack(side="left", fill="x", expand=True, padx=(0, S(6)))
-        ttk.Button(urow, text="下发 UART (U)", style="Accent.TButton", command=self.push_uart_now).pack(side="left", fill="x", expand=True)
-        self.lbl_uart_msg = tk.Label(pad, text="115200 8N1 · 21 包 168 字节 · 场消隐原子生效",
-                                     bg=C_PANEL, fg=C_MUTED, font=self._f_ui_sm, anchor="w", wraplength=S(385), justify="left")
+        ttk.Button(urow, text="校验门禁", command=self.inspect_params).pack(side="left", fill="x", expand=True, padx=(0, S(4)))
+        b_opt_cal = ttk.Button(urow, text="光学下发", style="Accent.TButton", command=self.opt_push_calib_now)
+        b_opt_cal.pack(side="left", fill="x", expand=True, padx=(0, S(4)))
+        self._opt_action_widgets.append(b_opt_cal)
+        ttk.Button(urow, text="UART (U)", command=self.push_uart_now).pack(side="left", fill="x", expand=True)
+        self.lbl_uart_msg = tk.Label(pad, text="视频底板推荐光学闭环下发；旧底板支持 UART 115200 (21 包 168 B)",
+                                     bg=C_PANEL, fg=C_MUTED, font=self._f_ui_sm, anchor="w", wraplength=S(405), justify="left")
         self.lbl_uart_msg.pack(fill="x")
 
     def _build_logs_tab(self, parent):
@@ -1618,8 +2864,8 @@ class StitchStudioApp:
         self.txt_log.tag_configure("info", foreground=C_FG)
         self.txt_log.tag_configure("ts", foreground=C_MUTED)
 
-        tk.Label(pad, text="快捷键: Space 冻结 | S 截图 | 1/2 采左右目 | C 标定下发 | U 刷参 | ,/. 移接缝 | T 秒表 | R 重置",
-                 bg=C_PANEL, fg=C_MUTED, font=self._f_ui_sm, wraplength=S(385), justify="left").pack(anchor="w")
+        tk.Label(pad, text="快捷键: P 光学PING | O 含OSD全画面 | Space 冻结 | S 截图 | 1/2 采左右目 | C 标定 | ,/. 移接缝 | T 秒表 | R 重置",
+                 bg=C_PANEL, fg=C_MUTED, font=self._f_ui_sm, wraplength=S(410), justify="left").pack(anchor="w")
 
     def _bind_shortcuts(self):
         def guard(fn):
@@ -1630,6 +2876,10 @@ class StitchStudioApp:
             return _wrapped
 
         self.root.bind("<space>", guard(self._toggle_freeze_key))
+        self.root.bind("p", guard(self.opt_ping_now))
+        self.root.bind("P", guard(self.opt_ping_now))
+        self.root.bind("o", guard(self._toggle_osd_key))
+        self.root.bind("O", guard(self._toggle_osd_key))
         self.root.bind("s", guard(self.save_screenshot))
         self.root.bind("S", guard(self.save_screenshot))
         self.root.bind("1", guard(lambda: (self.notebook.select(self.tab_calib), self.capture_eye("left"))))
@@ -1649,6 +2899,10 @@ class StitchStudioApp:
         self.root.bind("[", guard(lambda: self.set_seam_x(self.var_seam_x.get() - 8)))
         self.root.bind("]", guard(lambda: self.set_seam_x(self.var_seam_x.get() + 8)))
 
+    def _toggle_osd_key(self):
+        self.var_show_osd.set(not self.var_show_osd.get())
+        self._sync_flags()
+
     def _toggle_freeze_key(self):
         self.var_freeze.set(not self.var_freeze.get())
         self._sync_flags()
@@ -1662,6 +2916,7 @@ class StitchStudioApp:
 
     def _sync_flags(self):
         with self.session._lock:
+            self.session.show_full_osd = bool(self.var_show_osd.get())
             self.session.show_hud = bool(self.var_hud.get())
             self.session.blind_enabled = bool(self.var_blind.get())
             self.session.beep_enabled = bool(self.var_beep.get())
@@ -1958,6 +3213,455 @@ class StitchStudioApp:
                 self.root, on_close=lambda: setattr(self, "_stopwatch", None), scale=self._scale
             )
 
+    # ------------------------------------------------------------------
+    # Optical Closed-Loop Control Handlers (in-process zero-contention)
+    # ------------------------------------------------------------------
+    def _refresh_opt_monitors(self, select_index=None):
+        mons = self._opt_overlay.refresh_monitors()
+        labels = [
+            f"显示器 {m['index']}: {m['width']}×{m['height']}" + (" [主]" if m.get("primary") else " [外接/HDMI]")
+            for m in mons
+        ]
+        self.cmb_opt_mon["values"] = labels
+        if select_index is None:
+            idx = self._opt_overlay.monitor_index
+        elif int(select_index) < 0:
+            idx = next((m["index"] for m in mons if not m.get("primary")), 0)
+        else:
+            idx = int(select_index)
+        idx = max(0, min(len(labels) - 1, idx))
+        self._opt_overlay.set_monitor_index(idx)
+        self.var_opt_monitor.set(labels[idx])
+
+    def _on_opt_monitor_changed(self):
+        sel = self.cmb_opt_mon.current()
+        if sel >= 0:
+            self._opt_overlay.set_monitor_index(sel)
+            self.var_status.set(f"光学发卡目标屏幕: {self.var_opt_monitor.get()}")
+
+    def _get_opt_scale(self):
+        try:
+            v = float(self.var_opt_scale.get().strip())
+        except ValueError:
+            v = 0.85
+        v = max(0.35, min(0.96, v))
+        self.var_opt_scale.set(f"{v:.2f}")
+        return v
+
+    def _set_opt_busy_ui(self, busy: bool):
+        state = "disabled" if busy else "normal"
+        for w in self._opt_action_widgets:
+            try:
+                w.configure(state=state)
+            except Exception:
+                pass
+
+    def _on_opt_cancel(self):
+        self._opt_cancel.set()
+        try:
+            self._opt_overlay.dispatch("hide")
+        except Exception:
+            pass
+        self.lbl_opt_result.configure(text="已中断当前光学发卡并收起窗口。", fg=C_WARN)
+        self.var_status.set("已中断光学发卡。")
+
+    def _format_slots_text(self, slots: dict) -> str:
+        if not slots:
+            return "尚未执行全量回读。点击「读全量遥测」可依次读取状态/帧率/WB/植被/自标定/SCCB。"
+        lines = []
+        order = (0x00, 0x05, 0x03, 0x04, 0x01, 0x02, 0x30, 0x22, 0xFF)
+        seen = set()
+        for sid in order:
+            if sid in slots:
+                seen.add(sid)
+                d = slots[sid]
+                slot_name = d.get("slot", f"0x{sid:02x}")
+                pairs = ", ".join(f"{k}={v}" for k, v in d.items() if k != "slot")
+                lines.append(f"[0x{sid:02x} {slot_name}] {pairs}")
+        for sid, d in sorted(slots.items()):
+            if sid in seen:
+                continue
+            slot_name = d.get("slot", f"0x{sid:02x}")
+            pairs = ", ".join(f"{k}={v}" for k, v in d.items() if k != "slot")
+            lines.append(f"[0x{sid:02x} {slot_name}] {pairs}")
+        return "\n".join(lines)
+
+    def _update_opt_slots_box(self, slots: dict):
+        txt = self._format_slots_text(slots)
+        self.txt_opt_slots.configure(state="normal")
+        self.txt_opt_slots.delete("1.0", "end")
+        self.txt_opt_slots.insert("end", txt)
+        self.txt_opt_slots.configure(state="disabled")
+
+    def _run_opt_worker(self, title: str, fn, on_success=None):
+        if self.session.telemetry()["opt_busy"]:
+            self.lbl_opt_result.configure(text="另一条光学任务正在执行，请稍候或点击「取消/收卡」。", fg=C_WARN)
+            return
+        self._opt_cancel.clear()
+        self._set_opt_busy_ui(True)
+        self.lbl_opt_result.configure(text=f"正在执行：{title}（Esc 或右键可中断）...", fg=C_ACCENT)
+        self.var_status.set(f"光学闭环：{title}...")
+
+        def _job():
+            try:
+                res = fn()
+            except Exception as exc:
+                err_msg = str(exc)
+
+                def _fail():
+                    if self._closing:
+                        return
+                    self._set_opt_busy_ui(False)
+                    self.lbl_opt_result.configure(text=f"{title} 失败：{err_msg}", fg=C_DANGER)
+                    self.var_status.set(f"光学闭环失败：{err_msg}")
+                    self.session._log(f"光学闭环 {title} 失败: {err_msg}", "error")
+
+                self.root.after(0, _fail)
+                return
+
+            def _done():
+                if self._closing:
+                    return
+                self._set_opt_busy_ui(False)
+                if on_success:
+                    on_success(res)
+
+            self.root.after(0, _done)
+
+        threading.Thread(target=_job, name="OptCtrlWorker", daemon=True).start()
+
+    def opt_ping_now(self):
+        scale = self._get_opt_scale()
+
+        def _do():
+            return self.session.opt_ping(
+                self._opt_overlay.dispatch, card_scale=scale, cancel_event=self._opt_cancel
+            )
+
+        def _ok(res):
+            matched = res.get("cookie_matched", False)
+            msg = (f"PING {'PASS' if (res['ok'] and matched) else 'MISMATCH'} | "
+                   f"RTT {res['rtt_ms']:.1f} ms (第 {res['attempt']} 次) | "
+                   f"seq={res['seq']} cookie=0x{res['cookie']:08x} contrast={res['contrast']}")
+            self.lbl_opt_result.configure(text=msg, fg=C_OK if (res["ok"] and matched) else C_WARN)
+            self.var_status.set(msg)
+            self.session._log(msg, "ok" if (res["ok"] and matched) else "warn")
+
+        self._run_opt_worker("光学 NOP_PING", _do, _ok)
+
+    def opt_read_all_now(self):
+        scale = self._get_opt_scale()
+        slots = [0x00, 0x05, 0x03, 0x04, 0x01, 0x02, 0x30, 0x22, 0x00]
+
+        def _do():
+            return self.session.opt_read_slots(
+                self._opt_overlay.dispatch, slots, card_scale=scale, cancel_event=self._opt_cancel
+            )
+
+        def _ok(res):
+            t = self.session.telemetry()
+            self._update_opt_slots_box(t["opt_slots"])
+            msg = f"已光学回读 {len(res)} 组片上遥测槽并切回状态槽 0x00。"
+            self.lbl_opt_result.configure(text=msg, fg=C_OK)
+            self.var_status.set(msg)
+            self.session._log(msg, "ok")
+
+        self._run_opt_worker("读取全量遥测", _do, _ok)
+
+    def opt_quick_view(self, view_id: int):
+        self.var_opt_view.set(int(view_id))
+        self.opt_apply_hmi_now(label=f"切换 VIEW {view_id}")
+
+    def opt_quick_blend(self, blend_id: int):
+        self.var_opt_blend.set(int(blend_id))
+        self.opt_apply_hmi_now(label=f"切换 BLEND {blend_id}")
+
+    def opt_apply_hmi_now(self, label="应用 HMI 接管"):
+        scale = self._get_opt_scale()
+        word = opt_ctrl.build_hmi_override_word(
+            view=self.var_opt_view.get(),
+            blend=self.var_opt_blend.get(),
+            color=1 if self.var_opt_color.get() else 0,
+            dp=1 if self.var_opt_dp.get() else 0,
+            osd=1 if self.var_opt_osd.get() else 0,
+            ovr_en=1,
+        )
+
+        def _do():
+            return self.session.opt_send_command(
+                self._opt_overlay.dispatch, 0x30, word, card_scale=scale, cancel_event=self._opt_cancel
+            )
+
+        def _ok(res):
+            msg = f"{label} {'OK' if res['ok'] else res['status']} | RTT {res['rtt_ms']:.1f} ms | seq={res['seq']} (0x{word:02x})"
+            self.lbl_opt_result.configure(text=msg, fg=C_OK if res["ok"] else C_WARN)
+            self.var_status.set(msg)
+            self.session._log(msg, "ok" if res["ok"] else "warn")
+
+        self._run_opt_worker(label, _do, _ok)
+
+    def opt_release_hmi_now(self):
+        scale = self._get_opt_scale()
+
+        def _do():
+            return self.session.opt_send_command(
+                self._opt_overlay.dispatch, 0x30, 0, card_scale=scale, cancel_event=self._opt_cancel
+            )
+
+        def _ok(res):
+            msg = f"已归还物理按键 | RTT {res['rtt_ms']:.1f} ms | seq={res['seq']} status={res['status']}"
+            self.lbl_opt_result.configure(text=msg, fg=C_OK if res["ok"] else C_WARN)
+            self.var_status.set(msg)
+            self.session._log(msg, "ok" if res["ok"] else "warn")
+
+        self._run_opt_worker("归还物理按键", _do, _ok)
+
+    def opt_action_now(self, action_key: str, label: str):
+        code = opt_ctrl.ACTION_MAP[action_key]
+        scale = self._get_opt_scale()
+
+        def _do():
+            return self.session.opt_send_command(
+                self._opt_overlay.dispatch, 0x31, code, card_scale=scale, cancel_event=self._opt_cancel
+            )
+
+        def _ok(res):
+            msg = f"动作「{label}」{res['status']} | RTT {res['rtt_ms']:.1f} ms | seq={res['seq']}"
+            self.lbl_opt_result.configure(text=msg, fg=C_OK if res["ok"] else C_WARN)
+            self.var_status.set(msg)
+            self.session._log(msg, "ok" if res["ok"] else "warn")
+
+        self._run_opt_worker(f"动作 {label}", _do, _ok)
+
+    def opt_capture_pair_now(self):
+        scale = self._get_opt_scale()
+
+        def _progress(msg):
+            self.root.after(0, lambda m=msg: self.lbl_opt_result.configure(text=m, fg=C_ACCENT))
+
+        def _do():
+            return self.session.opt_capture_pair(
+                self._opt_overlay.dispatch, settle_s=0.45, card_scale=scale,
+                cancel_event=self._opt_cancel, progress_cb=_progress,
+            )
+
+        def _ok(crops):
+            if "left" in crops:
+                self._render_thumb("left", crops["left"])
+            if "right" in crops:
+                self._render_thumb("right", crops["right"])
+            msg = "光学采左右目 640×480 完成并已恢复全景，可切至「标定 & 刷参」计算矩阵。"
+            self.lbl_opt_result.configure(text=msg, fg=C_OK)
+            self.var_status.set(msg)
+            self.session._log(msg, "ok")
+
+        self._run_opt_worker("光学采左/右目", _do, _ok)
+
+    def opt_push_calib_now(self):
+        p = self.var_params.get().strip()
+        if not p:
+            self.lbl_opt_result.configure(text="请先在「标定 & 刷参」中选择或生成标定 JSON。", fg=C_WARN)
+            self.var_status.set("未选择标定 JSON 文件。")
+            return
+        scale = self._get_opt_scale()
+
+        def _progress(step, total, note):
+            self.root.after(0, lambda s=step, t=total, n=note: self.lbl_opt_result.configure(
+                text=f"光学下发标定进度 {s}/{t}：{n}...", fg=C_ACCENT))
+
+        def _do():
+            return self.session.opt_push_calib(
+                self._opt_overlay.dispatch, params_path=p, card_scale=scale,
+                cancel_event=self._opt_cancel, progress_cb=_progress,
+            )
+
+        def _ok(res):
+            msg = f"光学下发标定成功 ({res['elapsed_s']}s, 19/19 活寄存器回读一致, ov={res['ov_x_start']}..{res['ov_x_end']})"
+            self.lbl_opt_result.configure(text=msg, fg=C_OK)
+            self.lbl_uart_msg.configure(text=msg, fg=C_OK)
+            self.var_status.set(msg)
+
+        self._run_opt_worker("光学下发标定矩阵", _do, _ok)
+
+    def opt_write_wb_now(self):
+        spec = f"{self.var_opt_wb_r.get().strip()}:{self.var_opt_wb_b.get().strip()}"
+        try:
+            word = opt_ctrl.parse_wb_spec(spec)
+        except Exception as exc:
+            self.lbl_opt_result.configure(text=f"WB 参数无效：{exc}", fg=C_DANGER)
+            return
+        scale = self._get_opt_scale()
+
+        def _do():
+            return self.session.opt_send_command(
+                self._opt_overlay.dispatch, 0x41, word, card_scale=scale, cancel_event=self._opt_cancel
+            )
+
+        def _ok(res):
+            msg = f"写手动 WB ({spec}) -> {res['status']} | RTT {res['rtt_ms']:.1f} ms | seq={res['seq']}"
+            self.lbl_opt_result.configure(text=msg, fg=C_OK if res["ok"] else C_DANGER)
+            self.var_status.set(msg)
+            self.session._log(msg, "ok" if res["ok"] else "error")
+
+        self._run_opt_worker(f"写手动 WB {spec}", _do, _ok)
+
+    def opt_write_sccb_now(self):
+        spec = f"{self.var_opt_sccb_tgt.get().strip()}:{self.var_opt_sccb_reg.get().strip()}:{self.var_opt_sccb_val.get().strip()}"
+        try:
+            word = opt_ctrl.parse_sccb_spec(spec)
+        except Exception as exc:
+            self.lbl_opt_result.configure(text=f"SCCB 参数无效：{exc}", fg=C_DANGER)
+            return
+        scale = self._get_opt_scale()
+
+        def _do():
+            return self.session.opt_send_command(
+                self._opt_overlay.dispatch, 0x40, word, card_scale=scale, cancel_event=self._opt_cancel
+            )
+
+        def _ok(res):
+            msg = f"写 SCCB ({spec}) -> {res['status']} | RTT {res['rtt_ms']:.1f} ms | seq={res['seq']}"
+            self.lbl_opt_result.configure(text=msg, fg=C_OK if res["ok"] else C_DANGER)
+            self.var_status.set(msg)
+            self.session._log(msg, "ok" if res["ok"] else "error")
+
+        self._run_opt_worker(f"写 SCCB {spec}", _do, _ok)
+
+    def opt_write_veg_now(self, disable=False):
+        spec = "off" if disable else f"{self.var_opt_veg_exg.get().strip()}:{self.var_opt_veg_min.get().strip()}:{self.var_opt_veg_max.get().strip()}"
+        try:
+            word = opt_ctrl.parse_veg_spec(spec)
+        except Exception as exc:
+            self.lbl_opt_result.configure(text=f"植被门限无效：{exc}", fg=C_DANGER)
+            return
+        scale = self._get_opt_scale()
+
+        def _do():
+            return self.session.opt_send_command(
+                self._opt_overlay.dispatch, 0x50, word, card_scale=scale, cancel_event=self._opt_cancel
+            )
+
+        def _ok(res):
+            msg = f"植被门限 ({spec}) -> {res['status']} | RTT {res['rtt_ms']:.1f} ms | seq={res['seq']}"
+            self.lbl_opt_result.configure(text=msg, fg=C_OK if res["ok"] else C_DANGER)
+            self.var_status.set(msg)
+            self.session._log(msg, "ok" if res["ok"] else "error")
+
+        self._run_opt_worker(f"植被门限 {spec}", _do, _ok)
+
+    def schedule_live_opt_test(self, out_json_path: str, screenshot_path: str = ""):
+        """Run a non-destructive live hardware optical closed-loop verification after GUI opens."""
+        def _job():
+            report = {"started_at": datetime.now().isoformat(), "steps": {}, "ok": False}
+            try:
+                deadline = time.monotonic() + 8.0
+                while time.monotonic() < deadline and not self._closing:
+                    t = self.session.telemetry()
+                    if t["capturing"] and t["opt_locked"]:
+                        break
+                    time.sleep(0.1)
+                t0 = self.session.telemetry()
+                report["initial_telemetry"] = {
+                    "capturing": t0["capturing"],
+                    "capture_index": t0["capture_index"],
+                    "capture_raw_size": t0["capture_raw_size"],
+                    "viewport_mode": t0["viewport_mode"],
+                    "fps": t0["fps"],
+                    "opt_locked": t0["opt_locked"],
+                    "opt_telemetry": t0["opt_telemetry"],
+                }
+                if not t0["opt_locked"]:
+                    raise RuntimeError("等待 8s 仍未锁定底栏 64-bit OPT 遥测条。")
+
+                scale = self._get_opt_scale()
+                # 1. Optical NOP_PING
+                ping_res = self.session.opt_ping(
+                    self._opt_overlay.dispatch, card_scale=scale, cancel_event=self._opt_cancel,
+                    timeout_s=1.2, retries=3,
+                )
+                report["steps"]["ping"] = ping_res
+                if not (ping_res["ok"] and ping_res["cookie_matched"]):
+                    raise RuntimeError(f"PING cookie mismatch: {ping_res}")
+
+                # 2. Read multiple telemetry slots via 0x60
+                slots = self.session.opt_read_slots(
+                    self._opt_overlay.dispatch, [0x00, 0x05, 0x03, 0x04, 0x30],
+                    card_scale=scale, cancel_event=self._opt_cancel, timeout_s=1.2, retries=3,
+                )
+                report["steps"]["read_slots"] = slots
+
+                # 3. Reversible HMI override round-trip: VIEW 1 -> Release (0x30 data=0)
+                w_v1 = opt_ctrl.build_hmi_override_word(view=1, blend=2, color=1, dp=1, osd=1, ovr_en=1)
+                v1_res = self.session.opt_send_command(
+                    self._opt_overlay.dispatch, 0x30, w_v1, card_scale=scale,
+                    cancel_event=self._opt_cancel, timeout_s=1.2, retries=3,
+                )
+                time.sleep(0.15)
+                chk_v1 = self.session.opt_read_slots(
+                    self._opt_overlay.dispatch, [0x00], card_scale=scale,
+                    cancel_event=self._opt_cancel, timeout_s=1.2, retries=3,
+                )
+                rel_res = self.session.opt_send_command(
+                    self._opt_overlay.dispatch, 0x30, 0, card_scale=scale,
+                    cancel_event=self._opt_cancel, timeout_s=1.2, retries=3,
+                )
+                chk_rel = self.session.opt_read_slots(
+                    self._opt_overlay.dispatch, [0x00], card_scale=scale,
+                    cancel_event=self._opt_cancel, timeout_s=1.2, retries=3,
+                )
+                report["steps"]["hmi_roundtrip"] = {
+                    "view1_ack": v1_res,
+                    "view1_status": chk_v1.get("0x00"),
+                    "release_ack": rel_res,
+                    "release_status": chk_rel.get("0x00"),
+                }
+                v1_ok = (v1_res["ok"] and chk_v1.get("0x00", {}).get("view_mode") == 1
+                         and chk_v1.get("0x00", {}).get("hmi_ovr") == 1)
+                rel_ok = (rel_res["ok"] and chk_rel.get("0x00", {}).get("hmi_ovr") == 0)
+                report["ok"] = bool(ping_res["ok"] and ping_res["cookie_matched"] and v1_ok and rel_ok)
+            except Exception as exc:
+                report["error"] = str(exc)
+                report["ok"] = False
+            finally:
+                try:
+                    self._opt_overlay.dispatch("hide")
+                except Exception:
+                    pass
+                report["finished_at"] = datetime.now().isoformat()
+
+                def _finish_ui():
+                    if self._closing:
+                        return
+                    t_end = self.session.telemetry()
+                    self._update_opt_slots_box(t_end["opt_slots"])
+                    if report["ok"]:
+                        rtt = report["steps"]["ping"]["rtt_ms"]
+                        msg = f"自动光学闭环自测 PASS | PING RTT {rtt:.1f} ms | 5 槽回读 & VIEW1/释放 均一致"
+                        self.lbl_opt_result.configure(text=msg, fg=C_OK)
+                        self.var_status.set(msg)
+                        self.session._log(msg, "ok")
+                    else:
+                        msg = f"自动光学闭环自测未通过：{report.get('error', '请检查镜头是否对准屏幕')}"
+                        self.lbl_opt_result.configure(text=msg, fg=C_DANGER)
+                        self.var_status.set(msg)
+                        self.session._log(msg, "error")
+                    if screenshot_path:
+                        try:
+                            self.root.update_idletasks()
+                            self.root.update()
+                            time.sleep(0.2)
+                            self.root.update()
+                            report["screenshot_saved"] = capture_window_png(self.root, Path(screenshot_path))
+                        except Exception as s_exc:
+                            report["screenshot_error"] = str(s_exc)
+                    out_p = Path(out_json_path)
+                    out_p.parent.mkdir(parents=True, exist_ok=True)
+                    out_p.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
+
+                self.root.after(200, _finish_ui)
+
+        threading.Thread(target=_job, name="OptAutoTestWorker", daemon=True).start()
+
     def _draw_standby_frame(self):
         c = self.video_canvas
         cw = max(self.S(320), c.winfo_width())
@@ -1993,6 +3697,8 @@ class StitchStudioApp:
             return
         try:
             seq, bgr, boxes, blind_l, blind_r, hud_baked = self.session.get_display_frame()
+            show_osd = bool(self.var_show_osd.get()) and not hud_baked
+            full_bgr = self.session.get_full_osd_frame()[1] if show_osd else None
             if bgr is None:
                 if self._force_redraw:
                     self._draw_standby_frame()
@@ -2003,49 +3709,63 @@ class StitchStudioApp:
                 c = self.video_canvas
                 cw = max(self.S(320), c.winfo_width())
                 ch = max(self.S(180), c.winfo_height())
-                scale = min(cw / 1024.0, ch / 480.0)
-                dw, dh = max(64, int(1024 * scale)), max(30, int(480 * scale))
+                if full_bgr is not None:
+                    src = full_bgr
+                    src_w, src_h = 1024, 600
+                else:
+                    src = bgr
+                    src_w, src_h = 1024, 480
+                scale = min(cw / float(src_w), ch / float(src_h))
+                dw, dh = max(64, int(src_w * scale)), max(30, int(src_h * scale))
                 ox, oy = (cw - dw) // 2, (ch - dh) // 2
                 self._video_rect = (ox, oy, dw, dh)
 
-                rgb = cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB)
-                if dw != 1024 or dh != 480:
+                rgb = cv2.cvtColor(src, cv2.COLOR_BGR2RGB)
+                if dw != src_w or dh != src_h:
                     rgb = cv2.resize(rgb, (dw, dh), interpolation=cv2.INTER_LINEAR)
                 self._photo_video = ImageTk.PhotoImage(Image.fromarray(rgb))
                 c.delete("all")
                 c.create_image(ox, oy, anchor="nw", image=self._photo_video)
                 S = self.S
 
+                # Map active 1024x480 vertical band inside either 1024x600 or 1024x480 canvas
+                if src_h == 600:
+                    band_y0 = oy + int(48 / 600.0 * dh)
+                    band_y1 = oy + int(528 / 600.0 * dh)
+                else:
+                    band_y0, band_y1 = oy, oy + dh
+                band_h = max(1, band_y1 - band_y0)
+
                 if self.var_crop_guide.get():
                     gx0 = ox + int(192 / 1024.0 * dw)
                     gx1 = ox + int(832 / 1024.0 * dw)
-                    c.create_rectangle(gx0, oy + 2, gx1, oy + dh - 2, outline=C_WARN, width=2, dash=(7, 5))
-                    c.create_rectangle(gx0 + S(4), oy + S(6), gx0 + S(190), oy + S(28), fill="#0b1016", outline=C_WARN)
-                    c.create_text(gx0 + S(97), oy + S(17), text="640×480 采图区 [192..831]", fill="#f5d27a",
+                    c.create_rectangle(gx0, band_y0 + 2, gx1, band_y1 - 2, outline=C_WARN, width=2, dash=(7, 5))
+                    c.create_rectangle(gx0 + S(4), band_y0 + S(6), gx0 + S(190), band_y0 + S(28), fill="#0b1016", outline=C_WARN)
+                    c.create_text(gx0 + S(97), band_y0 + S(17), text="640×480 采图区 [192..831]", fill="#f5d27a",
                                   font=self._f_mono)
 
-                if not hud_baked and self.var_blind.get():
+                if not hud_baked and self.var_blind.get() and src_h == 480:
                     for bx, by, bw, bh in boxes:
                         x0 = ox + int(bx / 1024.0 * dw)
-                        y0 = oy + int(by / 480.0 * dh)
+                        y0 = band_y0 + int(by / 480.0 * band_h)
                         x1 = ox + int((bx + bw) / 1024.0 * dw)
-                        y1 = oy + int((by + bh) / 480.0 * dh)
+                        y1 = band_y0 + int((by + bh) / 480.0 * band_h)
                         c.create_rectangle(x0, y0, x1, y1, outline="#f5a623", width=max(2, S(2)))
                     if blind_l:
-                        c.create_rectangle(ox, oy, ox + S(7), oy + dh, fill=C_DANGER, outline="")
-                        c.create_rectangle(ox + S(12), oy + S(12), ox + S(124), oy + S(38), fill=C_DANGER, outline="")
-                        c.create_text(ox + S(68), oy + S(25), text="左盲区入侵", fill="#ffffff", font=self._f_ui_bold)
+                        c.create_rectangle(ox, band_y0, ox + S(7), band_y1, fill=C_DANGER, outline="")
+                        c.create_rectangle(ox + S(12), band_y0 + S(12), ox + S(124), band_y0 + S(38), fill=C_DANGER, outline="")
+                        c.create_text(ox + S(68), band_y0 + S(25), text="左盲区入侵", fill="#ffffff", font=self._f_ui_bold)
                     if blind_r:
-                        c.create_rectangle(ox + dw - S(7), oy, ox + dw, oy + dh, fill=C_DANGER, outline="")
-                        c.create_rectangle(ox + dw - S(124), oy + S(12), ox + dw - S(12), oy + S(38), fill=C_DANGER, outline="")
-                        c.create_text(ox + dw - S(68), oy + S(25), text="右盲区入侵", fill="#ffffff", font=self._f_ui_bold)
+                        c.create_rectangle(ox + dw - S(7), band_y0, ox + dw, band_y1, fill=C_DANGER, outline="")
+                        c.create_rectangle(ox + dw - S(124), band_y0 + S(12), ox + dw - S(12), band_y0 + S(38), fill=C_DANGER, outline="")
+                        c.create_text(ox + dw - S(68), band_y0 + S(25), text="右盲区入侵", fill="#ffffff", font=self._f_ui_bold)
 
                 sx = self.var_seam_x.get()
                 cx = ox + int(sx / 1023.0 * dw)
-                c.create_line(cx, oy, cx, oy + dh, fill=C_ACCENT, width=max(1, S(1.5)), dash=(6, 4))
+                c.create_line(cx, band_y0, cx, band_y1, fill=C_ACCENT, width=max(1, S(1.5)), dash=(6, 4))
                 tx = max(ox + S(34), min(ox + dw - S(34), cx))
-                c.create_rectangle(tx - S(30), oy + dh - S(26), tx + S(30), oy + dh - S(4), fill="#0b1016", outline=C_ACCENT)
-                c.create_text(tx, oy + dh - S(15), text=f"x={sx}", fill="#8ef0fa", font=self._f_mono_bold)
+                c.create_rectangle(tx - S(30), band_y1 - S(26), tx + S(30), band_y1 - S(4), fill="#0b1016", outline=C_ACCENT)
+                c.create_text(tx, band_y1 - S(15), text=f"x={sx}", fill="#8ef0fa", font=self._f_mono_bold)
         except Exception as exc:
             self.session._log(f"视频渲染异常: {exc}", "error")
         self._after_video = self.root.after(33, self._tick_video)
@@ -2107,10 +3827,16 @@ class StitchStudioApp:
                 pts.extend((i / (n - 1) * w, h - 8 - (v / 255.0) * (h - 16)))
             pc.create_line(*pts, fill=col, width=max(1, self.S(width)))
 
+    def _on_toggle_auto_event(self):
+        en = bool(self.var_auto_event.get())
+        self.session.set_auto_event_shot(en)
+        self.var_status.set(f"状态变化自动事件截图已{'开启' if en else '暂停'}")
+
     def _tick_telemetry(self):
         if self._closing:
             return
         try:
+            self.session.poll_snap_request()
             t = self.session.telemetry()
             if t["capturing"]:
                 self.btn_capture.configure(text=f"停止采集卡 #{t['capture_index']}", style="Danger.TButton")
@@ -2139,25 +3865,39 @@ class StitchStudioApp:
             show_capture_stats = (t["active_source"] == "capture") or (
                 t["active_source"] == "idle" and t["last_source"] == "capture" and t["capture_frames"] > 0
             )
+            opt_t = t["opt_telemetry"]
+            opt_locked = bool(t["opt_locked"] and opt_t is not None)
             if show_capture_stats:
-                self.lbl_c1_title.configure(text="HDMI 采集统计")
-                self.lbl_k_complete.configure(text="已采帧数")
-                self.lbl_k_partial.configure(text="读取丢帧")
-                self.lbl_k_missing.configure(text="输出规格")
-                self.lbl_complete.configure(text=str(t["capture_frames"]), fg=C_OK)
-                self.lbl_partial.configure(text=str(t["capture_dropped"]), fg=C_WARN if t["capture_dropped"] else C_FG)
-                self.lbl_missing.configure(text="1024×480", fg=C_ACCENT)
-
                 raw_sz = t["capture_raw_size"]
                 raw_txt = f"{raw_sz[0]}×{raw_sz[1]}" if raw_sz else "--"
-                crop_txt = "y=48..527" if t["capture_crop_mode"] == "hdmi_band" else "全帧缩放"
-                self.lbl_c2_title.configure(text="采集卡与裁切")
-                self.lbl_k_halves.configure(text="采集设备")
-                self.lbl_k_intmiss.configure(text="原始输入")
-                self.lbl_k_duplate.configure(text="裁切方式")
-                self.lbl_halves.configure(text=f"HDMI #{t['capture_index']}", fg=C_FG)
-                self.lbl_intmiss.configure(text=raw_txt, fg=C_FG)
-                self.lbl_duplate.configure(text=crop_txt, fg=C_ACCENT)
+                self.lbl_c1_title.configure(text="HDMI 采集与视口")
+                self.lbl_k_complete.configure(text="已采帧数")
+                self.lbl_k_partial.configure(text="原始输入")
+                self.lbl_k_missing.configure(text="视口 / 丢帧")
+                self.lbl_complete.configure(text=str(t["capture_frames"]), fg=C_OK)
+                self.lbl_partial.configure(text=raw_txt, fg=C_FG)
+                self.lbl_missing.configure(
+                    text=f"{t['viewport_mode']} / {t['capture_dropped']}",
+                    fg=C_WARN if t["capture_dropped"] else C_ACCENT,
+                )
+
+                self.lbl_c2_title.configure(text="OPT 64-bit 遥测")
+                self.lbl_k_halves.configure(text="链路状态")
+                self.lbl_k_intmiss.configure(text="SEQ / 回执")
+                self.lbl_k_duplate.configure(text="对比度 / 槽位")
+                if opt_locked:
+                    self.lbl_halves.configure(text="已锁定", fg=C_OK)
+                    self.lbl_intmiss.configure(
+                        text=f"#{opt_t['seq']:02d} {opt_t['status']}",
+                        fg=C_OK if opt_t["status"] in ("OK", "IDLE") else C_DANGER,
+                    )
+                    self.lbl_duplate.configure(
+                        text=f"{opt_t['contrast']:.0f} / 0x{opt_t['telem_sel']:02x}", fg=C_ACCENT
+                    )
+                else:
+                    self.lbl_halves.configure(text="未检测到", fg=C_MUTED)
+                    self.lbl_intmiss.configure(text="--", fg=C_MUTED)
+                    self.lbl_duplate.configure(text="--", fg=C_MUTED)
             else:
                 self.lbl_c1_title.configure(text="帧完整度统计")
                 self.lbl_k_complete.configure(text="完整帧")
@@ -2176,14 +3916,75 @@ class StitchStudioApp:
                                            fg=C_WARN if t["interior_missing_halves"] else C_FG)
                 self.lbl_duplate.configure(text=f"{t['duplicates']} / {t['late_halves']} / {t['discontinuities']}", fg=C_FG)
 
-            if t["blind_left"]:
-                self.lbl_blind_l.configure(text="左盲区  入侵告警", bg=C_DANGER_BG, fg="#ffb2b6")
+            # Update Right Tab 0 (OPT Live Card) and Bottom C3 Pill
+            if opt_locked:
+                self.lbl_opt_badge.configure(
+                    text=f"已锁定 · {opt_t['contrast']:.0f}", bg=C_OK_BG, fg="#8ef0c0"
+                )
+                st0 = t["opt_slots"].get(0x00)
+                if st0:
+                    sync_ok = bool(st0.get("cam_sync_ok")) and not st0.get("cam_drop_l") and not st0.get("cam_drop_r")
+                    line2 = (f"VIEW {st0.get('view_mode')} · BLEND {st0.get('blend_mode')} · "
+                             f"OVR {st0.get('hmi_ovr')} · C{st0.get('en_color')} D{st0.get('en_dp')} O{st0.get('en_osd')} · "
+                             f"SYNC {'OK' if sync_ok else 'ERR'} · 亮差 {st0.get('stat_luma_diff')}")
+                else:
+                    line2 = f"SLOT 0x{opt_t['telem_sel']:02x} ({opt_t['decoded'].get('slot', '--')}) = {opt_t['telem_hex']}"
+                self.lbl_opt_summary.configure(
+                    text=f"SEQ {opt_t['seq']:02d}  |  STATUS {opt_t['status']}  |  SLOT 0x{opt_t['telem_sel']:02x}  |  有效帧 {t['opt_valid_frames']}\n{line2}",
+                    fg=C_FG,
+                )
             else:
-                self.lbl_blind_l.configure(text="左盲区  正常", bg=C_SURF, fg="#8ee6bb")
-            if t["blind_right"]:
-                self.lbl_blind_r.configure(text="右盲区  入侵告警", bg=C_DANGER_BG, fg="#ffb2b6")
+                self.lbl_opt_badge.configure(text="未锁定", bg=C_ELEV, fg=C_MUTED)
+                self.lbl_opt_summary.configure(
+                    text="SEQ --  |  STATUS --  |  SLOT --  |  对比度 --\n等待含 64-bit 遥测条的 1024×600 HDMI 帧（-LabOptCtrl）",
+                    fg=C_MUTED,
+                )
+
+            if not t["auto_event_shot"]:
+                self.lbl_auto_event.configure(text="已暂停（手动勾选恢复）", fg=C_MUTED)
+            elif t["auto_event_last"] is not None:
+                ae = t["auto_event_last"]
+                self.lbl_auto_event.configure(
+                    text=f"已存 {t['auto_event_count']} 张 · {ae['ts']} {ae['tag']} R{ae['R']:02d} Y{ae['Y']:02d} G{ae['G']:02d}",
+                    fg=C_WARN if ae["tag"] in ("priority", "watch") else C_OK,
+                )
+            elif t["veg_cells_latest"] is not None:
+                vc = t["veg_cells_latest"]
+                self.lbl_auto_event.configure(
+                    text=f"监测中 · R{vc['R']:02d} Y{vc['Y']:02d} G{vc['G']:02d} ({vc['source']})",
+                    fg=C_ACCENT,
+                )
             else:
-                self.lbl_blind_r.configure(text="右盲区  正常", bg=C_SURF, fg="#8ee6bb")
+                self.lbl_auto_event.configure(text="待监测（OSD 18格 / 槽0x04）", fg=C_MUTED)
+
+            if show_capture_stats and opt_locked and (0x00 in t["opt_slots"]):
+                st0 = t["opt_slots"][0x00]
+                sync_ok = bool(st0.get("cam_sync_ok")) and not st0.get("cam_drop_l") and not st0.get("cam_drop_r")
+                self.lbl_c3_title.configure(text="FPGA 片上运行状态")
+                if sync_ok and not st0.get("sccb_err"):
+                    self.lbl_blind_l.configure(
+                        text=f"双目同步 OK  ·  亮差 {st0.get('stat_luma_diff', 0)}", bg=C_SURF, fg="#8ee6bb"
+                    )
+                else:
+                    self.lbl_blind_l.configure(
+                        text=f"双目告警  drop={st0.get('cam_drop_l')}/{st0.get('cam_drop_r')} sccb={st0.get('sccb_err')}",
+                        bg=C_DANGER_BG, fg="#ffb2b6",
+                    )
+                ovr_tag = "接管" if st0.get("hmi_ovr") else "按键"
+                self.lbl_blind_r.configure(
+                    text=f"V{st0.get('view_mode')} B{st0.get('blend_mode')} · C{st0.get('en_color')} D{st0.get('en_dp')} O{st0.get('en_osd')} · {ovr_tag}",
+                    bg=C_SURF, fg=C_ACCENT_HI if st0.get("hmi_ovr") else "#cfe6ff",
+                )
+            else:
+                self.lbl_c3_title.configure(text="侧方盲区状态")
+                if t["blind_left"]:
+                    self.lbl_blind_l.configure(text="左盲区  入侵告警", bg=C_DANGER_BG, fg="#ffb2b6")
+                else:
+                    self.lbl_blind_l.configure(text="左盲区  正常", bg=C_SURF, fg="#8ee6bb")
+                if t["blind_right"]:
+                    self.lbl_blind_r.configure(text="右盲区  入侵告警", bg=C_DANGER_BG, fg="#ffb2b6")
+                else:
+                    self.lbl_blind_r.configure(text="右盲区  正常", bg=C_SURF, fg="#8ee6bb")
 
             if t["event_seq"] != self._last_event_seq:
                 self._last_event_seq = t["event_seq"]
@@ -2198,15 +3999,18 @@ class StitchStudioApp:
                 self._update_seam_panel()
         except Exception as exc:
             self.session._log(f"遥测刷新异常: {exc}", "error")
-        self._after_tele = self.root.after(220, self._tick_telemetry)
+        self._after_tele = self.root.after(200, self._tick_telemetry)
 
     def on_close(self):
         self._closing = True
+        self._opt_cancel.set()
         for aid in (self._after_video, self._after_tele):
             try:
                 self.root.after_cancel(aid)
             except Exception:
                 pass
+        if self._opt_overlay is not None:
+            self._opt_overlay.close()
         if self._stopwatch is not None and self._stopwatch.winfo_exists():
             self._stopwatch.close()
         self.session.stop_all_sources()
@@ -2349,7 +4153,142 @@ def _check_hdmi_capture(app, screenshot_dir=None):
         assert summary["seam"]["trace_rows"] == 0 and summaries[-1].with_suffix(".md").exists()
         assert summaries[-1].with_suffix(".png").exists()
         print("GUI frame export PASS: injected HDMI, lossless PNG + JSON + Markdown, missing seam trace reported")
+
+        # Verify in-process 64-bit OPT telemetry decoding + closed-loop PING & TELEM_SELECT round-trip
+        def embed_opt_bar(frame_600, seq_val, status_code, sel_val, data_val):
+            out_f = frame_600.copy()
+            payload56 = (0xA5 << 48) | ((seq_val & 0x3F) << 42) | ((status_code & 3) << 40) | \
+                        ((sel_val & 0xFF) << 32) | (data_val & 0xFFFFFFFF)
+            w64 = (payload56 << 8) | opt_ctrl.crc8_07(payload56)
+            out_f[564:580, 116:128] = (255, 255, 255)
+            out_f[564:580, 896:908] = (8, 12, 16)
+            for b_i in range(64):
+                bit = (w64 >> (63 - b_i)) & 1
+                x0 = 128 + b_i * 12
+                out_f[564:580, x0:x0 + 12] = (255, 255, 255) if bit else (8, 12, 16)
+            return out_f
+
+        mock_fpga = {"seq": 0, "status": 0, "sel": 0x00, "data": 0x0BA02C00}
+        active = embed_opt_bar(template, mock_fpga["seq"], mock_fpga["status"], mock_fpga["sel"], mock_fpga["data"])
+        show_frame(active)
+        t_opt = session.telemetry()
+        assert t_opt["opt_locked"] and t_opt["opt_telemetry"]["seq"] == 0, t_opt
+        assert t_opt["opt_slots"][0x00]["cam_sync_ok"] == 1 and t_opt["opt_slots"][0x00]["stat_luma_diff"] == 44
+
+        def mock_display(action, payload=None, card_scale=0.85):
+            nonlocal active
+            if action == "card":
+                pkt64 = int(payload)
+                seq_rx = (pkt64 >> 56) & 0x3F
+                op_rx = (pkt64 >> 48) & 0xFF
+                dat_rx = (pkt64 >> 16) & 0xFFFFFFFF
+                mock_fpga["seq"] = seq_rx
+                mock_fpga["status"] = 1
+                if op_rx == 0x0F:
+                    mock_fpga["sel"] = 0xFF
+                    mock_fpga["data"] = dat_rx
+                elif op_rx == 0x60:
+                    mock_fpga["sel"] = dat_rx & 0xFF
+                    mock_fpga["data"] = 0x3C3C3C02 if (dat_rx & 0xFF) == 0x05 else 0x0BA02C00
+                active = embed_opt_bar(template, mock_fpga["seq"], mock_fpga["status"], mock_fpga["sel"], mock_fpga["data"])
+
+        ping_r = session.opt_ping(mock_display, cookie=0xCAFEBABE, timeout_s=1.0, retries=2)
+        assert ping_r["ok"] and ping_r["cookie_matched"] and ping_r["seq"] == 1, ping_r
+        slots_r = session.opt_read_slots(mock_display, [0x05, 0x00], timeout_s=1.0, retries=2)
+        assert slots_r["0x05"]["out_fps"] == 60 and slots_r["0x00"]["cam_sync_ok"] == 1, slots_r
+        print(f"GUI OPT closed-loop self-test PASS: PING RTT={ping_r['rtt_ms']}ms, slots 0x05/0x00 verified")
+
+        # Verify 18-cell OSD border+badge classifier + 3-frame debounced auto-event PNG + non-closing IPC snapshot
+        def build_veg_osd_frame(cell_codes):
+            assert len(cell_codes) == 18
+            color_map = dict(VEG_OSD_COLORS_BGR)
+            badge_map = dict(VEG_OSD_BADGE_BGR)
+            f = template.copy()
+            f[48:528, :] = (32, 48, 34)
+            gx0, gy0, cw, ch, rows, cols = VEG_OSD_GRID
+            for idx_c, code in enumerate(cell_codes):
+                rr, cc = divmod(idx_c, cols)
+                cx0 = gx0 + cc * cw
+                cy0 = 48 + gy0 + rr * ch
+                col = color_map[code]
+                bw = 1 if code == "N" else 3
+                f[cy0 : cy0 + bw, cx0 : cx0 + cw] = col
+                f[cy0 + ch - bw : cy0 + ch, cx0 : cx0 + cw] = col
+                f[cy0 : cy0 + ch, cx0 : cx0 + bw] = col
+                f[cy0 : cy0 + ch, cx0 + cw - bw : cx0 + cw] = col
+                # Top-left 56x16 cell badge matching rtl/display/osd_overlay.v
+                f[cy0 + 4 : cy0 + 20, cx0 + 4 : cx0 + 60] = badge_map[code]
+            return f
+
+        mix_codes = ["R"] * 3 + ["Y"] * 2 + ["G"] * 3 + ["N"] * 10
+        f_mix = build_veg_osd_frame(mix_codes)
+        cls_full = classify_veg_osd_cells(f_mix)
+        cls_act = classify_veg_osd_cells(f_mix[48:528])
+        cls_plain = classify_veg_osd_cells(template)
+        assert cls_full["valid"] and cls_full["detected"] == 18 and (cls_full["R"], cls_full["Y"], cls_full["G"], cls_full["N"]) == (3, 2, 3, 10), cls_full
+        assert cls_act["valid"] and cls_act["detected"] == 18 and (cls_act["R"], cls_act["Y"], cls_act["G"], cls_act["N"]) == (3, 2, 3, 10), cls_act
+        assert not cls_plain["valid"] and cls_plain["detected"] == 0, cls_plain
+
+        # Deterministic exact 3-frame debounce check (OPT_CTRL_EN=0 / no telemetry strip!)
+        deb_dir = Path(session.capture_dir) / "debounce_unit"
+        deb_sess = HostSession(capture_dir=str(deb_dir), auto_event_shot=True)
+        f_all_green = build_veg_osd_frame(["N"] * 18)
+        f_alert = build_veg_osd_frame(["R"] * 3 + ["Y"] * 2 + ["G"] * 1 + ["N"] * 12)
+        for _ in range(3):
+            assert deb_sess._evaluate_auto_event(f_all_green, f_all_green[48:528], None) is None
+        assert not (deb_dir / "auto_events").exists()
+        # 2 frames of alert must NOT trigger yet, and 1 green frame resets streak
+        assert deb_sess._evaluate_auto_event(f_alert, f_alert[48:528], None) is None
+        assert deb_sess._evaluate_auto_event(f_alert, f_alert[48:528], None) is None
+        assert deb_sess._evaluate_auto_event(f_all_green, f_all_green[48:528], None) is None
+        assert deb_sess._evaluate_auto_event(f_alert, f_alert[48:528], None) is None
+        assert deb_sess._evaluate_auto_event(f_alert, f_alert[48:528], None) is None
+        assert deb_sess.telemetry()["auto_event_count"] == 0
+        evt1 = deb_sess._evaluate_auto_event(f_alert, f_alert[48:528], None)
+        assert evt1 is not None and evt1["tag"] == "priority" and Path(evt1["path"]).is_file(), evt1
+        assert "_R03_Y02_G01_priority.png" in evt1["filename"], evt1
+        saved_evt_img = cv2.imdecode(np.fromfile(evt1["path"], dtype=np.uint8), cv2.IMREAD_COLOR)
+        assert saved_evt_img is not None and saved_evt_img.shape == (600, 1024, 3)
+        # Recover back to all green after 3 consecutive frames
+        assert deb_sess._evaluate_auto_event(f_all_green, f_all_green[48:528], None) is None
+        assert deb_sess._evaluate_auto_event(f_all_green, f_all_green[48:528], None) is None
+        evt2 = deb_sess._evaluate_auto_event(f_all_green, f_all_green[48:528], None)
+        assert evt2 is not None and evt2["tag"] == "recover" and "_R00_Y00_G00_recover.png" in evt2["filename"], evt2
+
+        # Live capture-loop Auto-Event + Non-Closing _snap_req.json IPC via GUI _tick_telemetry()
+        show_frame(f_all_green)
+        base_ae_cnt = session.telemetry()["auto_event_count"]
+        show_frame(f_mix)
+        deadline_ae = time.monotonic() + 2.0
+        while session.telemetry()["auto_event_count"] <= base_ae_cnt and time.monotonic() < deadline_ae:
+            app.root.update()
+            time.sleep(0.02)
+        t_ae = session.telemetry()
+        assert t_ae["auto_event_count"] > base_ae_cnt and t_ae["auto_event_last"]["tag"] == "priority", t_ae
+
+        ipc_png = Path(session.capture_dir) / "ipc_live_snap.png"
+        req_file = session.get_snap_req_path()
+        req_file.write_text(json.dumps({"out": str(ipc_png)}), encoding="utf-8")
+        deadline_ipc = time.monotonic() + 2.5
+        while req_file.exists() and time.monotonic() < deadline_ipc:
+            app.root.update()
+            time.sleep(0.02)
+        assert not req_file.exists(), "IPC _snap_req.json was not consumed"
+        assert ipc_png.is_file(), "IPC snapshot PNG missing"
+        meta_file = Path(str(ipc_png) + ".meta.json")
+        assert meta_file.is_file(), "IPC snapshot .meta.json missing"
+        ipc_meta = json.loads(meta_file.read_text(encoding="utf-8"))
+        ipc_img = cv2.imdecode(np.fromfile(str(ipc_png), dtype=np.uint8), cv2.IMREAD_COLOR)
+        assert ipc_img is not None and ipc_img.shape == (600, 1024, 3)
+        assert ipc_meta["ok"] and ipc_meta["pid"] == os.getpid() and ipc_meta["width"] == 1024 and ipc_meta["height"] == 600, ipc_meta
+        assert ipc_meta["veg_cells_ryg"]["R"] == 3 and ipc_meta["veg_cells_ryg"]["Y"] == 2 and ipc_meta["veg_cells_ryg"]["G"] == 3, ipc_meta
+        assert session.telemetry()["capturing"], "Capture card unexpectedly closed during IPC snapshot"
+        print(f"GUI Auto-Event + IPC Snapshot self-test PASS: events={t_ae['auto_event_count']}, ipc_pid={ipc_meta['pid']}, R/Y/G=3/2/3")
+
         if screenshot_dir:
+            app.notebook.select(app.tab_opt)
+            app.root.update()
+            capture_window_png(app.root, Path(screenshot_dir) / "gui_tab0_opt.png")
             app.notebook.select(app.tab_seam)
             app.root.update()
             capture_window_png(app.root, Path(screenshot_dir) / "gui_hdmi_capture.png")
@@ -2411,6 +4350,7 @@ def self_test(screenshot_dir=None, hdmi_only=False):
             print(f"UDP loopback {session.bind}:{session.udp_port} "
                   f"complete_frames={session.telemetry()['complete_frames']} "
                   f"unique_halves={session.telemetry()['unique_halves']}")
+            app.notebook.select(app.tab_seam)
             app.set_seam_x(512)
             pump(0.45)
 
@@ -2498,6 +4438,13 @@ def main():
     parser.add_argument("--capture-crop", default="hdmi_band", choices=("hdmi_band", "full_frame"),
                         help="采集卡裁切模式: hdmi_band (1024x600->y=48..527) 或 full_frame")
     parser.add_argument("--auto-capture", action="store_true", help="启动后自动打开 USB HDMI 采集卡")
+    parser.add_argument("--show-osd", action="store_true", help="启动时默认开启 1024×600 含 OSD 全画面预览")
+    parser.add_argument("--opt-monitor", type=int, default=-1, help="光学编码卡弹出目标显示器编号 (-1=自动优先外接 HDMI_IN1, 0=主屏)")
+    parser.add_argument("--opt-scale", type=float, default=0.85, help="光学编码卡缩放占比 0.35..0.96 (默认 0.85)")
+    parser.add_argument("--no-auto-event-shot", action="store_true", help="禁用植被状态变化自动事件截图（默认开启）")
+    parser.add_argument("--snap-req-path", default="", help="无感取帧 IPC 请求 JSON 路径（默认 <capture-dir>/_snap_req.json）")
+    parser.add_argument("--run-opt-test", default="", help="启动并锁定采集卡后执行一次实机光学闭环自测并写入 JSON")
+    parser.add_argument("--screenshot-path", default="", help="配合 --run-opt-test 保存主窗口实拍渲染 PNG")
     parser.add_argument("--bind", default="0.0.0.0", help="UDP 监听网卡 IP (默认 0.0.0.0)")
     parser.add_argument("--udp-port", type=int, default=6102, help="UDP 图像端口 (默认 6102)")
     parser.add_argument("--frame-step", type=int, default=2, choices=(1, 2), help="FPGA 帧号步进")
@@ -2532,6 +4479,8 @@ def main():
             source_mode=source_mode, capture_index=args.capture_index, capture_crop_mode=args.capture_crop,
             capture_fourcc=args.capture_fourcc, capture_viewport=args.capture_viewport, capture_fps=args.capture_fps,
             capture_min_fps=args.capture_min_fps,
+            auto_event_shot=not args.no_auto_event_shot,
+            snap_req_path=args.snap_req_path,
         )
         if args.demo:
             session.start_demo("panorama")
@@ -2541,7 +4490,9 @@ def main():
             session.start_capture()
 
         root = tk.Tk()
-        StitchStudioApp(root, session)
+        app = StitchStudioApp(root, session, opt_monitor=args.opt_monitor, opt_scale=args.opt_scale, show_osd=args.show_osd)
+        if args.run_opt_test:
+            app.schedule_live_opt_test(args.run_opt_test, screenshot_path=args.screenshot_path)
         root.mainloop()
     except Exception as exc:
         try:

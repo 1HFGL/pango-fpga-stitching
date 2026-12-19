@@ -188,7 +188,7 @@ def _peak(values, valid, x, rows):
 
 def _osd_geometry(x, y, w, h):
     # Mirrors osd_overlay.v 3x6 vegetation grid borders and cell badges.
-    cell_w = 128 if w >= 1024 else 48 if w >= 384 else 24 if w >= 192 else 16
+    cell_w = 112 if w >= 1024 else 48 if w >= 384 else 24 if w >= 192 else 16
     cell_h = 128 if h >= 480 else 32 if h >= 120 else 12 if h >= 36 else 4
     gx0, gy0 = (w - 6*cell_w)//2, (h - 3*cell_h)//2
     in_g = (x >= gx0) & (x < gx0 + 6*cell_w) & (y >= gy0) & (y < gy0 + 3*cell_h)
