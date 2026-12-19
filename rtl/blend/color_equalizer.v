@@ -121,8 +121,8 @@ module color_equalizer #(
     localparam [11:0] WB_R_MAX  = 12'h820;
     localparam [10:0] WB_B_MIN  = 11'h300;
     localparam [10:0] WB_B_MAX  = 11'h5E0;
-    localparam [11:0] WB_R_INIT = 12'h560;
-    localparam [10:0] WB_B_INIT = 11'h410;
+    localparam [11:0] WB_R_INIT = 12'h528;
+    localparam [10:0] WB_B_INIT = 11'h485;
     wire [11:0] wb_lo = (job == 4'd7) ? WB_R_MIN : {1'b0, WB_B_MIN};
     wire [11:0] wb_hi = (job == 4'd7) ? WB_R_MAX : {1'b0, WB_B_MAX};
     wire [11:0] wb_clamped = next_quotient < {24'd0, wb_lo} ? wb_lo :

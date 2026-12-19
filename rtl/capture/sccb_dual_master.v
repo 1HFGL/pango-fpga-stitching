@@ -123,7 +123,8 @@ module sccb_dual_master #(
                 8'd76: config_word=24'h430061;
                 8'd77: config_word=24'h501f01;
                 8'd78: config_word=24'h5000a7;
-                8'd79: config_word=24'h5001a3;
+                // Enable UV average (bit[2]=1 -> 0xA7) to suppress Bayer green/magenta edge zipper.
+                8'd79: config_word=24'h5001a7;
                 8'd80: config_word=24'h474020;
                 // Standard OV5640 ISP tables: AWB, CMX, CIP, Gamma and SDE.
                 8'd81: config_word=24'h5180ff;
@@ -170,15 +171,17 @@ module sccb_dual_master #(
                 8'd122: config_word=24'h538b98;
                 8'd123: config_word=24'h530008;
                 8'd124: config_word=24'h530130;
-                8'd125: config_word=24'h530210;
+                // Manual CIP anti-halo profile (paired with 0x5308=0x65 before stream-on):
+                // eliminates B/W edge overshoot & false-green ExG halos while preserving sharpness.
+                8'd125: config_word=24'h530200;
                 8'd126: config_word=24'h530300;
                 8'd127: config_word=24'h530408;
                 8'd128: config_word=24'h530530;
-                8'd129: config_word=24'h530608;
-                8'd130: config_word=24'h530716;
+                8'd129: config_word=24'h530600;
+                8'd130: config_word=24'h530700;
                 8'd131: config_word=24'h530908;
                 8'd132: config_word=24'h530a30;
-                8'd133: config_word=24'h530b04;
+                8'd133: config_word=24'h530b18;
                 8'd134: config_word=24'h530c06;
                 8'd135: config_word=24'h548001;
                 8'd136: config_word=24'h548108;
@@ -215,10 +218,11 @@ module sccb_dual_master #(
                 8'd164: config_word=24'h3a1343;
                 8'd165: config_word=24'h3a1800;
                 8'd166: config_word=24'h3a19f8;
-                8'd167: config_word=24'h3a0f38;
-                8'd168: config_word=24'h3a1030;
+                // Tightened symmetric 2-luma AEC hysteresis (WPT=0x36/WPT2=0x38, BPT=0x32/BPT2=0x30).
+                8'd167: config_word=24'h3a0f36;
+                8'd168: config_word=24'h3a1032;
                 8'd169: config_word=24'h3a1b38;
-                8'd170: config_word=24'h3a1e2e;
+                8'd170: config_word=24'h3a1e30;
                 8'd171: config_word=24'h3a11ff;
                 8'd172: config_word=24'h3a1f00;
                 8'd173: config_word=24'h350300;
@@ -287,22 +291,25 @@ module sccb_dual_master #(
                 8'd235: config_word=24'h583a26;
                 8'd236: config_word=24'h583b28;
                 8'd237: config_word=24'h583c42;
-                8'd238: config_word=24'h583dce;
+                // Calibrated LENC BR offset: B_offset=0xC, R_offset=0xD (-63% radial chroma shading vs 0xCE).
+                8'd238: config_word=24'h583dcd;
                 // Shared manual WB starting point calibrated on the measured indoor rig.
-                // R=1.34375x (0x0560), G=1x (0x0400), B=1.015625x (0x0410); 0x0400 is unity.
+                // R=1.2890625x (0x0528), G=1x (0x0400), B=1.1298828x (0x0485); 0x0400 is unity.
                 8'd239: config_word=24'h340005;
-                8'd240: config_word=24'h340160;
+                8'd240: config_word=24'h340128;
                 8'd241: config_word=24'h340204;
                 8'd242: config_word=24'h340300;
                 8'd243: config_word=24'h340404;
-                8'd244: config_word=24'h340510;
+                8'd244: config_word=24'h340585;
+                // Enable manual CIP edge-MT control (bit[6]=1) using calibrated 0x5302/0x530B above.
+                8'd245: config_word=24'h530865;
                 // Stream on is the last transaction for both sensors.
-                8'd245: config_word=24'h300802;
+                8'd246: config_word=24'h300802;
                 default: config_word=0;
             endcase
         end
     endfunction
-    localparam LAST=245;
+    localparam LAST=246;
     reg [7:0] index;
     reg [31:0] pause_count;
     reg launch,waiting;
@@ -357,11 +364,11 @@ module sccb_dual_master #(
         if (!rst_ctrl_n) begin
             index<=0; pause_count<=RESET_DELAY; launch<=0; waiting<=0; cam_init_done<=0;
             wb_sync<=0; wb_seen<=0; wb_active<=0; wb_step<=0; wb_retry<=0;
-            wb_r_lat<=12'h560; wb_b_lat<=11'h410;
+            wb_r_lat<=12'h528; wb_b_lat<=11'h485;
             opt_raw_active<=0; opt_wb_active<=0; opt_pend_raw<=0; opt_pend_wb<=0;
             opt_raw_target<=2'b11; opt_pend_target<=2'b11;
             opt_raw_word<=24'd0; opt_pend_word<=24'd0;
-            opt_pend_wb_r<=12'h560; opt_pend_wb_b<=11'h410;
+            opt_pend_wb_r<=12'h528; opt_pend_wb_b<=11'h485;
             left_done_lat<=0; right_done_lat<=0; left_ok_lat<=0; right_ok_lat<=0;
             opt_sccb_done_pulse<=0; opt_sccb_l_ok<=1'b1; opt_sccb_r_ok<=1'b1; opt_sccb_last_word<=24'd0;
         end else begin

@@ -44,11 +44,11 @@ module veg_monitor #(
     input  wire [7:0]   opt_veg_y_max
 );
 
-    localparam integer CELL_W = (PANO_W >= 1024) ? 128 : ((PANO_W >= 384) ? 48 : ((PANO_W >= 192) ? 24 : 16));
+    localparam integer CELL_W = (PANO_W >= 1024) ? 112 : ((PANO_W >= 384) ? 48 : ((PANO_W >= 192) ? 24 : 16));
     localparam integer CELL_H = (PANO_H >= 480)  ? 128 : ((PANO_H >= 120) ? 32 : ((PANO_H >= 36)  ? 12 : 4));
     localparam integer GRID_X0 = (PANO_W - 6 * CELL_W) / 2;
     localparam integer GRID_Y0 = (PANO_H - 3 * CELL_H) / 2;
-    localparam integer INSET_X = (CELL_W >= 128) ? 8 : ((CELL_W >= 24) ? 2 : 0);
+    localparam integer INSET_X = (CELL_W >= 112) ? 8 : ((CELL_W >= 24) ? 2 : 0);
     localparam integer INSET_Y = (CELL_H >= 128) ? 8 : ((CELL_H >= 12) ? 2 : 0);
     localparam integer INNER_W = CELL_W - 2 * INSET_X;
     localparam integer INNER_H = CELL_H - 2 * INSET_Y;
@@ -109,18 +109,19 @@ module veg_monitor #(
     wire [7:0] pix_b = blend_rgb[7:0];
     wire [9:0] luma_sum = {2'b00, pix_r} + {1'b0, pix_g, 1'b0} + {2'b00, pix_b};
     wire [7:0] luma_y = luma_sum[9:2];
-    wire [7:0] eff_exg_thr = ((OPT_CTRL_EN != 0) && opt_veg_ovr_en) ? opt_veg_exg_thr : 8'd24;
+    wire [7:0] eff_exg_thr = ((OPT_CTRL_EN != 0) && opt_veg_ovr_en) ? opt_veg_exg_thr : 8'd36;
     wire [7:0] eff_y_min   = ((OPT_CTRL_EN != 0) && opt_veg_ovr_en) ? opt_veg_y_min   : 8'd28;
     wire [7:0] eff_y_max   = ((OPT_CTRL_EN != 0) && opt_veg_ovr_en) ? opt_veg_y_max   : 8'd235;
     wire [9:0] g2 = {1'b0, pix_g, 1'b0};
-    wire [9:0] rb24 = {2'b00, pix_r} + {2'b00, pix_b} + {2'b00, eff_exg_thr};
+    wire [9:0] rb_thr = {2'b00, pix_r} + {2'b00, pix_b} + {2'b00, eff_exg_thr};
+    wire [8:0] g_plus_28 = {1'b0, pix_g} + 9'd28;
 
     wire in_inner = in_gx && in_gy &&
                     (lx >= INSET_X) && (lx < CELL_W - INSET_X) &&
                     (ly >= INSET_Y) && (ly < CELL_H - INSET_Y);
     wire pix_v = blend_de && blend_in_pano && blend_valid_mask && in_inner &&
                  (luma_y >= eff_y_min) && (luma_y <= eff_y_max);
-    wire pix_k = pix_v && (g2 >= rb24) && (pix_g > pix_r) && (pix_g > pix_b);
+    wire pix_k = pix_v && (g2 >= rb_thr) && (g_plus_28 > {1'b0, pix_r}) && (pix_g > pix_b);
 
     reg       s1_v, s1_k, vs_s1, vs_s2;
     reg [4:0] s1_idx;

@@ -366,7 +366,7 @@ module audit_veg_osd(input wire start,output reg done=0);
 `else
     localparam integer PW_B=1024, PH_B=480;
 `endif
-    localparam integer CELL_WB=(PW_B>=1024) ? 128 : ((PW_B>=384) ? 48 : ((PW_B>=192) ? 24 : 16));
+    localparam integer CELL_WB=(PW_B>=1024) ? 112 : ((PW_B>=384) ? 48 : ((PW_B>=192) ? 24 : 16));
     localparam integer CELL_HB=(PH_B>=480)  ? 128 : ((PH_B>=120) ? 32 : ((PH_B>=36)  ? 12 : 4));
     localparam integer GX0_B=(PW_B-6*CELL_WB)/2, GY0_B=(PH_B-3*CELL_HB)/2;
     localparam integer BADGE_B=(CELL_WB>=64) && (CELL_HB>=32);

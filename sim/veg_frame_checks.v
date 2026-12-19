@@ -57,8 +57,8 @@ module veg_frame_checks(output reg done);
     .coord_u_l(ul),.coord_v_l(vl),.coord_valid_l(gl),.coord_u_r(ur),.coord_v_r(vr),.coord_valid_r(gr),
     .coord_vsync(wvs),.coord_de(wde),.coord_in_pano(wp),.coord_pano_x(wx),.coord_pano_y(wy),.coord_y(),.coord_x(),.coord_hsync());
   wire [15:0] grey=dark ? 16'd0 : 16'h5acb;
-  wire [15:0] a=(!dark && ul[15:4]<100) ? 16'h3bc7 : grey;
-  wire [15:0] b=(!dark && ul[15:4]<99) ? 16'h3bc7 : grey;
+  wire [15:0] a=(!dark && ul[15:4]<135) ? 16'h3bc7 : grey;
+  wire [15:0] b=(!dark && ul[15:4]<134) ? 16'h3bc7 : grey;
   wire [23:0] lrgb,rrgb,rgb; wire lv,rv,isyn,ide,ip;
   wire [10:0] ix; wire [9:0] iy;
   bilinear_interp left_eye(.clk_vout(clk),.rst_vout_n(rst_n),.nbr_p00(a),.nbr_p01(a),.nbr_p10(b),.nbr_p11(b),
@@ -85,7 +85,7 @@ module veg_frame_checks(output reg done);
     .view_mode(view),.scan_vsync(vs),.geometry_changed(changed),.auto_busy(busy),.disp_fresh_toggle(fresh),.base_confirm(req),
     .veg_cell_state(state),.veg_cell_cov(cov),.veg_cell_valid(valid),.veg_phase(phase),
     .veg_paused(paused),.veg_period(period_no),.veg_sample_idx(sample_no),.veg_red_cnt(red),.veg_gry_cnt(),.veg_yel_cnt(),
-    .opt_veg_ovr_en(1'b0),.opt_veg_exg_thr(8'd24),.opt_veg_y_min(8'd28),.opt_veg_y_max(8'd235));
+    .opt_veg_ovr_en(1'b0),.opt_veg_exg_thr(8'd36),.opt_veg_y_min(8'd28),.opt_veg_y_max(8'd235));
   task delay_n(input integer n); begin repeat(n) @(negedge clk); end endtask
   task clear_all; begin
     rst_n=0; key6=0; key7=0; key0_n=1; active=0; fresh=0; dark=0; vs=0; sof=0;
@@ -116,7 +116,7 @@ module veg_frame_checks(output reg done);
   end endtask
   integer k,raw_v;
   initial begin
-    w=$test$plusargs("VEG_FULL") ? 1024 : 256;
+    w=$test$plusargs("VEG_FULL") ? 1024 : 288;
     h=$test$plusargs("VEG_FULL") ? 480 : 168;
     $display("MODE x=%0d y=%0d panel_hz=1000 veg_sec_cyc=1000",w,h);
     clear_all;
@@ -139,11 +139,11 @@ module veg_frame_checks(output reg done);
         l00!==28'h000a8c0 || veg.base_valid[0]!==0) die("preset did not invalidate T0");
     repeat(3) begin
       repeat(10) frame; result_row;
-      if(phase!==3 || period_no!==0 || cov[6:0]!==14 || valid[0]!==1 ||
+      if(phase!==3 || period_no!==0 || cov[6:0]!==22 || valid[0]!==1 ||
          state[1:0]!==0 || red!==0) die("static scene produced an alert");
     end
     baseline; repeat(10) frame; result_row;
-    if(phase!==2 || veg.base_cov[0]!==14 || !veg.base_valid[0]) die("new T0 failed");
+    if(phase!==2 || veg.base_cov[0]!==22 || !veg.base_valid[0]) die("new T0 failed");
 
     // Cancelled probe, identical commit and unused overlap bits keep T0.
     pixels; busy=1; delay_n(4); busy=0; blank;
@@ -172,7 +172,7 @@ module veg_frame_checks(output reg done);
         next_mode;
         $display("VIEW active_view=%0d live_request=%0d before_slot=%0d A1_pixels=%0d paused=%0d",warp.frame_view,view,sample_no,raw_v,paused);
         blank;
-        if(sample_no!==2 || raw_v!=6272 || veg.sec_armed!==1) die("raw frame consumed");
+        if(sample_no!==2 || raw_v!=9856 || veg.sec_armed!==1) die("raw frame consumed");
         $display("VIEW after_slot=%0d",sample_no);
         repeat(7) frame;
         if(phase==1) frame;

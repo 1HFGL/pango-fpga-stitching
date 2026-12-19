@@ -215,7 +215,7 @@ module osd_overlay #(
     stitch_bcd8 diff_digits(clk_vout,rst_vout_n,blend_vsync,delta,delta_bcd);
 
     // 3x6 vegetation grid geometry matching veg_monitor.v
-    localparam integer CELL_W  = (PANO_W >= 1024) ? 128 : ((PANO_W >= 384) ? 48 : ((PANO_W >= 192) ? 24 : 16));
+    localparam integer CELL_W  = (PANO_W >= 1024) ? 112 : ((PANO_W >= 384) ? 48 : ((PANO_W >= 192) ? 24 : 16));
     localparam integer CELL_H  = (PANO_H >= 480)  ? 128 : ((PANO_H >= 120) ? 32 : ((PANO_H >= 36)  ? 12 : 4));
     localparam integer GRID_X0 = (PANO_W - 6 * CELL_W) / 2;
     localparam integer GRID_Y0 = (PANO_H - 3 * CELL_H) / 2;

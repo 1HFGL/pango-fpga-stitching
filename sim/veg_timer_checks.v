@@ -27,7 +27,7 @@ module veg_timer_checks #(parameter integer SCALE=384)(output reg done);
     .scan_vsync(vs),.geometry_changed(1'b0),.view_mode(2'b0),.auto_busy(1'b0),.disp_fresh_toggle(fresh),.base_confirm(req),
     .veg_phase(phase),.veg_period(pn),.veg_sample_idx(slot),.veg_cell_valid(valid),
     .veg_cell_state(),.veg_cell_cov(),.veg_paused(paused),.veg_red_cnt(),.veg_yel_cnt(),.veg_gry_cnt(),
-    .opt_veg_ovr_en(1'b0),.opt_veg_exg_thr(8'd24),.opt_veg_y_min(8'd28),.opt_veg_y_max(8'd235));
+    .opt_veg_ovr_en(1'b0),.opt_veg_exg_thr(8'd36),.opt_veg_y_min(8'd28),.opt_veg_y_max(8'd235));
   integer f,old_p,old_slot,prev_s,prev_p,j,k;
   reg [1:0] prev_phase;
   integer run_cycles=0, last_tick=0, ticks=0;

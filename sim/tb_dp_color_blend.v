@@ -128,8 +128,8 @@ module tb_dp_color_blend;
         end
     endtask
     integer tb_overshoot=0,tb_mid_hits=0,tb_diff_dp=0;
-    reg [11:0] prev_wb_r=12'h560;
-    reg [10:0] prev_wb_b=11'h410;
+    reg [11:0] prev_wb_r=12'h528;
+    reg [10:0] prev_wb_b=11'h485;
     reg prev_wb_tog=0;
     integer wb_same_edge_err=0;
     function [7:0] min8; input [7:0] a,b; begin min8=a<b ? a : b; end endfunction
@@ -272,7 +272,7 @@ module tb_dp_color_blend;
         end
         wb_trig=1; tick; wb_trig=0;
         blank; repeat(180) tick;
-        if(wb_tog!==1'b0 || wb_r!==12'h560 || wb_b!==11'h410) begin
+        if(wb_tog!==1'b0 || wb_r!==12'h528 || wb_b!==11'h485) begin
             $display("tb_dp_color_blend FAIL stale PENDING frame not skipped tog=%b wb=%h/%h",wb_tog,wb_r,wb_b); $finish;
         end
         // Post-commit live frame (moderate cool blue paper: R=116, G=128, B=150 -> passes 2:1 cone; gentle single-pass G/C update).
@@ -280,7 +280,7 @@ module tb_dp_color_blend;
             de=1; x=i; y=j; left=24'h748096; right=24'h748096; tick;
         end
         blank; repeat(180) tick;
-        if(wb_tog!==1'b1 || wb_r!==12'h5ee || wb_b!==11'h377) begin
+        if(wb_tog!==1'b1 || wb_r!==12'h5b0 || wb_b!==11'h3db) begin
             $display("tb_dp_color_blend FAIL gentle AWB servo tog=%b wb=%h/%h",wb_tog,wb_r,wb_b); $finish;
         end
         // Saturated red wall (R=200, G=110, B=60 -> R/B > 2.0): must be rejected by illuminant-cone guard.
@@ -290,12 +290,12 @@ module tb_dp_color_blend;
             de=1; x=i; y=j; left=24'hc86e3c; right=24'hc86e3c; tick;
         end
         blank; repeat(180) tick;
-        if(wb_tog!==1'b1 || wb_r!==12'h5ee || wb_b!==11'h377) begin
+        if(wb_tog!==1'b1 || wb_r!==12'h5b0 || wb_b!==11'h3db) begin
             $display("tb_dp_color_blend FAIL colored scene poisoned AWB tog=%b wb=%h/%h",wb_tog,wb_r,wb_b); $finish;
         end
-        // Independent WB reset via KEY7 preset switch (wb_rst toggle): restores factory 0x560/0x410 with 1-cycle CDC stagger.
+        // Independent WB reset via KEY7 preset switch (wb_rst toggle): restores factory 0x528/0x485 with 1-cycle CDC stagger.
         wb_rst=1; repeat(6) tick;
-        if(wb_tog!==1'b0 || wb_r!==12'h560 || wb_b!==11'h410 || wb_same_edge_err!=0) begin
+        if(wb_tog!==1'b0 || wb_r!==12'h528 || wb_b!==11'h485 || wb_same_edge_err!=0) begin
             $display("tb_dp_color_blend FAIL WB reset/stagger tog=%b wb=%h/%h err=%0d",wb_tog,wb_r,wb_b,wb_same_edge_err); $finish;
         end
         if(max_jump>5 || dp_ghost!=0 || tb_ghost!=0 || wide_ghost<100 || contaminated==0 || rows_tested!=4*H ||

@@ -49,7 +49,7 @@ module tb_veg_monitor;
         .veg_cell_state(f_state), .veg_cell_cov(f_cov), .veg_cell_valid(f_valid),
         .veg_phase(f_phase), .veg_paused(f_paused), .veg_period(f_period), .veg_sample_idx(f_samp),
         .veg_red_cnt(f_rcnt), .veg_yel_cnt(f_ycnt), .veg_gry_cnt(f_gcnt),
-        .opt_veg_ovr_en(1'b0), .opt_veg_exg_thr(8'd24), .opt_veg_y_min(8'd28), .opt_veg_y_max(8'd235)
+        .opt_veg_ovr_en(1'b0), .opt_veg_exg_thr(8'd36), .opt_veg_y_min(8'd28), .opt_veg_y_max(8'd235)
     );
 
     wire [23:0] f_osd_rgb, f_osd_l_rgb, f_osd_r_rgb;
@@ -109,7 +109,7 @@ module tb_veg_monitor;
         .veg_cell_state(s_state), .veg_cell_cov(s_cov), .veg_cell_valid(s_valid),
         .veg_phase(s_phase), .veg_paused(s_paused), .veg_period(s_period), .veg_sample_idx(s_samp),
         .veg_red_cnt(s_rcnt), .veg_yel_cnt(s_ycnt), .veg_gry_cnt(s_gcnt),
-        .opt_veg_ovr_en(1'b0), .opt_veg_exg_thr(8'd24), .opt_veg_y_min(8'd28), .opt_veg_y_max(8'd235)
+        .opt_veg_ovr_en(1'b0), .opt_veg_exg_thr(8'd36), .opt_veg_y_min(8'd28), .opt_veg_y_max(8'd235)
     );
 
     integer full_bar_hits = 0, full_border_hits = 0, full_badge_hits = 0;
@@ -162,31 +162,34 @@ module tb_veg_monitor;
                         else if (pattern == 3) f_vmask = (col >= 242 && col <= 922);
                         else if (pattern == 4) f_vmask = (col >= 101 && col <= 922);
 
-                        if (col >= 128 && col < 896 && py >= 48 && py < 432) begin
-                            cc = (col - 128) >> 7;
+                        if (col >= 176 && col < 848 && py >= 48 && py < 432) begin
+                            cc = (col - 176) / 112;
                             cr = (py - 48) >> 7;
-                            lx = col - 128 - (cc << 7);
+                            lx = col - 176 - cc * 112;
                             ly = py - 48 - (cr << 7);
-                            if (lx >= 8 && lx < 120 && ly >= 8 && ly < 120) begin
+                            if (lx >= 8 && lx < 104 && ly >= 8 && ly < 120) begin
                                 ilx = lx - 8;
                                 ily = ly - 8;
-                                p_idx = ily * 112 + ilx;
-                                bg = (p_idx < 7526) ? 24'h3c783c : 24'h5a5a5a; // default 60% valid
+                                p_idx = ily * 96 + ilx;
+                                bg = (p_idx < 6452) ? 24'h3c783c : 24'h5a5a5a; // default 60% valid (6452/10752)
                                 if (pattern == 0) begin
                                     if (cr == 0 && cc == 1) begin // A2 exact threshold boundary
                                         if (p_idx < 500)       bg = 24'h142018; // Y=27 (<28, invalid)
                                         else if (p_idx < 1000) bg = 24'hdcfce0; // Y=236 (>235, invalid)
-                                        else if (p_idx < 2000) bg = 24'h506461; // Y=94, 2G-R-B=23 (<24)
-                                        else if (p_idx < 3000) bg = 24'h6e6e28; // Y=92, 2G-R-B=70, G==R
-                                        else if (p_idx < 7772) bg = 24'h3c783c; // 4772 green
-                                        else                   bg = 24'h5a5a5a; // 4772 neutral -> K=4772, V=11544 => 41%
-                                    end else if (cr == 1 && cc == 3) begin // B4: V=11290 exact boundary
-                                        if (p_idx < 1254)      bg = 24'h141414; // Y=20 invalid
-                                        else if (p_idx < 8028) bg = 24'h3c783c; // 6774 green
-                                        else                   bg = 24'h5a5a5a; // 4516 grey -> 60%
-                                    end else if (cr == 1 && cc == 4) begin // B5: V=11289 (missing)
-                                        if (p_idx < 1255)      bg = 24'h141414;
-                                        else if (p_idx < 8029) bg = 24'h3c783c;
+                                        else if (p_idx < 1500) bg = 24'h506455; // Y=91, 2G-R-B=35 (<36, reject)
+                                        else if (p_idx < 2000) bg = 24'h3c7878; // Y=105, 2G-R-B=60, G==B (reject)
+                                        else if (p_idx < 3000) bg = 24'h8a6e28; // Y=99, 2G-R-B=42, G+28==R (reject)
+                                        else if (p_idx < 3500) bg = 24'h506454; // Y=91, 2G-R-B=36 (exact accept)
+                                        else if (p_idx < 4000) bg = 24'h896e28; // Y=99, 2G-R-B=43, G+28==R+1 (olive accept)
+                                        else if (p_idx < 7000) bg = 24'h3c783c; // 3000 green -> total K=4000
+                                        else                   bg = 24'h5a5a5a; // 3752 neutral -> K=4000, V=9752 => 41%
+                                    end else if (cr == 1 && cc == 3) begin // B4: V=9677 exact boundary
+                                        if (p_idx < 1075)      bg = 24'h141414; // Y=20 invalid
+                                        else if (p_idx < 6882) bg = 24'h3c783c; // 5807 green
+                                        else                   bg = 24'h5a5a5a; // 3870 grey -> 60%
+                                    end else if (cr == 1 && cc == 4) begin // B5: V=9676 (missing)
+                                        if (p_idx < 1076)      bg = 24'h141414;
+                                        else if (p_idx < 6883) bg = 24'h3c783c;
                                         else                   bg = 24'h5a5a5a;
                                     end else if (cr == 2 && cc == 5) begin // C6: mask off half cell
                                         if (ily < 60) f_vmask = 1'b0;
@@ -208,18 +211,18 @@ module tb_veg_monitor;
                         end
                         if (f_en_osd && f_view == `VIEW_PANO) begin
                             // Check A1 green border & B5 grey thick border + badge glyphs
-                            if (py == 48 && col == 128 && f_osd_rgb !== 24'h38ed88)
+                            if (py == 48 && col == 176 && f_osd_rgb !== 24'h38ed88)
                                 die("osd_full expected A1 green border");
-                            if (py == 48 && col == 128) full_border_hits = full_border_hits + 1;
-                            if (py == 178 && col == 642 && f_osd_rgb !== 24'h9098a0)
+                            if (py == 48 && col == 176) full_border_hits = full_border_hits + 1;
+                            if (py == 178 && col == 626 && f_osd_rgb !== 24'h9098a0)
                                 die("osd_full expected B5 thick grey border");
-                            if (py == 178 && col == 642) full_border_hits = full_border_hits + 1;
-                            // Inside A1 badge (col=132..187, py=52..67)
-                            if (py >= 52 && py <= 67 && col >= 132 && col <= 187 && f_osd_rgb == 24'hffffff) begin
+                            if (py == 178 && col == 626) full_border_hits = full_border_hits + 1;
+                            // Inside A1 badge (col=180..235, py=52..67)
+                            if (py >= 52 && py <= 67 && col >= 180 && col <= 235 && f_osd_rgb == 24'hffffff) begin
                                 saw_a1_fg = 1'b1; full_badge_hits = full_badge_hits + 1;
                             end
-                            // Inside B5 badge (col=644..699, py=180..195)
-                            if (py >= 180 && py <= 195 && col >= 644 && col <= 699 && f_osd_rgb == 24'hffffff) begin
+                            // Inside B5 badge (col=628..683, py=180..195)
+                            if (py >= 180 && py <= 195 && col >= 628 && col <= 683 && f_osd_rgb == 24'hffffff) begin
                                 saw_b5_fg = 1'b1; full_badge_hits = full_badge_hits + 1;
                             end
                         end else if (f_pano) begin
@@ -372,8 +375,8 @@ module tb_veg_monitor;
         if (f_paused !== 1'b0 || f_phase !== 2'd0) die("expected unpaused LIVE phase after fresh frame");
         if (f_valid[0] !== 1'b1 || get_cov(f_cov, 0) !== 7'd60) die("A1 exact 60% failed");
         if (f_valid[1] !== 1'b1 || get_cov(f_cov, 1) !== 7'd41) die("A2 Y/ExG threshold boundary failed");
-        if (f_valid[9] !== 1'b1 || get_cov(f_cov, 9) !== 7'd60) die("B4 V=11290 boundary failed");
-        if (f_valid[10] !== 1'b0 || get_state(f_state, 10) !== 2'd3) die("B5 V=11289 missing boundary failed");
+        if (f_valid[9] !== 1'b1 || get_cov(f_cov, 9) !== 7'd60) die("B4 V=9677 boundary failed");
+        if (f_valid[10] !== 1'b0 || get_state(f_state, 10) !== 2'd3) die("B5 V=9676 missing boundary failed");
         if (f_valid[17] !== 1'b0 || get_state(f_state, 17) !== 2'd3) die("C6 masked missing failed");
         if ({f_rcnt, f_ycnt, f_gcnt} !== {5'd0, 5'd0, 5'd2}) die("LIVE R/Y/G count mismatch");
 
@@ -527,7 +530,7 @@ module tb_veg_monitor;
         if (get_state(s_state, 14) !== 2'd2) die("C3 after missing must keep prior RED record when recovery fails");
 
         wait(frames_done && timer_done);
-        $display("tb_veg_monitor PASS full_1024x480_roi=112x112 min_valid=11290 single_15_pano_18=1 median10_8of10=1 sec2_states=all pause_gates=4 osd_bar_hits=%0d osd_border_hits=%0d osd_badge_hits=%0d",
+        $display("tb_veg_monitor PASS full_1024x480_roi=96x112 min_valid=9677 single_15_pano_18=1 median10_8of10=1 sec2_states=all pause_gates=4 osd_bar_hits=%0d osd_border_hits=%0d osd_badge_hits=%0d",
                  full_bar_hits, full_border_hits, full_badge_hits);
         $finish;
     end

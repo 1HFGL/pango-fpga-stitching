@@ -788,8 +788,8 @@ module model_ov5640 #(parameter W=272,H=40,EYE=0,
                     pre_width=({window[4],window[5]}-{window[0],window[1]}+1)/2-2*{window[16],window[17]};
                     pre_height=({window[6],window[7]}-{window[2],window[3]}+1)/2-2*{window[18],window[19]};
                     if(pre_width!==640 || pre_height!==480 || {window[20],window[21],timing20,timing21}!==32'h31314701 ||
-                       dim_x!=640 || dim_y!=480 || hts*vts!=800000 || {format_reg,mux,isp0,isp1,sde,misc}!==48'h6101a7a30440 ||
-                       awb!==8'h01 || {wb_gain[0],wb_gain[1],wb_gain[2],wb_gain[3],wb_gain[4],wb_gain[5]}!==48'h056004000410 ||
+                       dim_x!=640 || dim_y!=480 || hts*vts!=800000 || {format_reg,mux,isp0,isp1,sde,misc}!==48'h6101a7a70440 ||
+                       awb!==8'h01 || {wb_gain[0],wb_gain[1],wb_gain[2],wb_gain[3],wb_gain[4],wb_gain[5]}!==48'h052804000485 ||
                        lens_seen!=={62{1'b1}} || aec[1:0]!=0 || aec_ctrl00[2] ||
                        {step_mode[5],fast_high,fast_low}!==17'h0ff00) begin
                         $display("tb_full_system FAIL camera profile: pre-scale=%0dx%0d out=%0dx%0d WBmanual=%h ISP=%h/%h LENC=%h",pre_width,pre_height,dim_x,dim_y,awb,isp0,isp1,lens_seen); $finish;
@@ -1027,7 +1027,7 @@ module check_board_controls(input wire clk,rst_n,output reg bcd_done=0,bus_done=
         end
         sc_r_en=1'b1;
         wait(sc_done);
-        if(sc_r_writes!=246) begin $display("tb_full_system FAIL dual boot writes=%0d",sc_r_writes); $finish; end
+        if(sc_r_writes!=247) begin $display("tb_full_system FAIL dual boot writes=%0d",sc_r_writes); $finish; end
         // 2. Direct 7-register manual WB write (0x3406=01, 0x3400..0x3405, ZERO 0x3212 Group RAM writes).
         @(negedge clk); wb_tog_t=1'b1;
         wait(sc_dut.wb_active);
