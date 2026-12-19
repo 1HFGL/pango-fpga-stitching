@@ -423,16 +423,19 @@ def main():
         )
         cur_fp = vbg.fingerprint(ROOT)
         lab_sha = vbg.sha(ROOT / "pds_prj/diagnostics/mes50hp_lab_opt_cdc.fdc")
+        lab_hdmi_sha = vbg.sha(ROOT / "pds_prj/diagnostics/mes50hp_lab_hdmi_in.fdc")
         base_rec = dict(
             dev_fast=True, official_signoff=False, top=vbg.TOP, device=vbg.DEVICE, file=vbg.BIT,
             sbit=str(sbit), bytes=sbit.stat().st_size, sbit_sha256=vbg.sha(sbit),
-            lab_opt_ctrl=True, lab_cdc_sha256=lab_sha, timing_met=True, **cur_fp,
+            lab_opt_ctrl=True, lab_cdc_sha256=lab_sha, lab_hdmi_fdc_sha256=lab_hdmi_sha,
+            timing_met=True, **cur_fp,
         )
         vbg.verify_devfast(folder, base_rec, cur_fp, ROOT, expected_lab_opt_ctrl=True, require_timing_met=True)
         for label, bad_rec, kw in (
             ("wrong expected_lab", dict(base_rec), dict(expected_lab_opt_ctrl=False)),
             ("tampered lab flag with cdc hash", dict(base_rec, lab_opt_ctrl=False), {}),
-            ("tampered lab flag AND cleared cdc hash vs lab RTR", dict(base_rec, lab_opt_ctrl=False, lab_cdc_sha256=""), {}),
+            ("tampered lab flag AND cleared cdc/hdmi hashes vs lab RTR", dict(base_rec, lab_opt_ctrl=False, lab_cdc_sha256="", lab_hdmi_fdc_sha256=""), {}),
+            ("missing/stale lab_hdmi_fdc_sha256", dict(base_rec, lab_hdmi_fdc_sha256="0" * 64), {}),
             ("timing_met disagrees with rtr", dict(base_rec, timing_met=False), {}),
             ("require_timing_met on failed rtr", dict(base_rec, timing_met=False), dict(require_timing_met=True)),
         ):

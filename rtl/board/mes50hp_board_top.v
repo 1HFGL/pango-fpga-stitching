@@ -9,7 +9,8 @@ module mes50hp_board_top #(
     parameter [3:0]   SKIP_FRAMES = 4'd8,
     parameter integer ONE_SEC_CYC = 50_000_000,
     parameter integer VOUT_SEC_CYC = 49_200_000,
-    parameter integer OPT_CTRL_EN = 0
+    parameter integer OPT_CTRL_EN = 0,
+    parameter integer OPT_HDMI_RX = 0
 ) (
     // 板载系统时钟、复位与串口 (MES-HDMI-BASE V1.1: 外部 3.3V USB-TTL 接 J16.15/16)
     input  wire        clk_50m,
@@ -58,7 +59,20 @@ module mes50hp_board_top #(
     output wire [3:0] mem_dm,
     inout wire [3:0] mem_dqs,mem_dqs_n,
     inout wire [31:0] mem_dq
+    /* LAB_HDMI_IN_PORTS */
 );
+    /* LAB_HDMI_IN_DECLS_BEGIN */
+    wire       hdmi_rx_rst_n;
+    wire       hdmi_rx_scl;
+    wire       hdmi_rx_sda;
+    wire       hdmi_rx_pclk = 1'b0;
+    wire       hdmi_rx_de   = 1'b0;
+    wire [7:0] hdmi_rx_g    = 8'd0;
+    /* LAB_HDMI_IN_DECLS_END */
+    wire       ms7200_connected;
+    wire       ms7200_edid_done;
+    wire       ms7200_rx_locked;
+    wire [1:0] ms7200_clk_sts;
     wire ref50_global,phy_pll_reset,phy_ioclk_gate,shared_ioclk,shared_locked;
     // Diagnostic LED8 reports completion of the MS7210 acknowledged write sequence.
     wire clk_ddr_ui_in,ddr_calibrated,clk_ctrl,rst_ctrl_n,hdmi_configured,hdmi_reinit_pulse;
@@ -117,7 +131,8 @@ module mes50hp_board_top #(
     wire ui_rlast;
     top_dual_stitch #(.CAM_W(CAM_W),.CAM_H(CAM_H),.PANO_W(PANO_W),.PANO_H(PANO_H),
         .SKIP_FRAMES(SKIP_FRAMES),.ONE_SEC_CYC(ONE_SEC_CYC),.FLAT_PRESET(FLAT_PRESET),
-        .OSD_DEFAULT(OSD_DEFAULT),.VOUT_SEC_CYC(VOUT_SEC_CYC),.OPT_CTRL_EN(OPT_CTRL_EN)) core(
+        .OSD_DEFAULT(OSD_DEFAULT),.VOUT_SEC_CYC(VOUT_SEC_CYC),.OPT_CTRL_EN(OPT_CTRL_EN),
+        .OPT_HDMI_RX(OPT_HDMI_RX)) core(
         .clk_50m(ref50_global),.hdmi_configured(hdmi_configured),.hdmi_reinit_pulse(hdmi_reinit_pulse),
         .phy_pll_reset(phy_pll_reset),.phy_ioclk_gate(phy_ioclk_gate),
         .shared_ioclk(shared_ioclk),.shared_locked(shared_locked),
@@ -170,9 +185,37 @@ module mes50hp_board_top #(
         .ui_arready(ui_arready),
         .ui_rdata(ui_rdata),
         .ui_rvalid(ui_rvalid),
-        .ui_rlast(ui_rlast));
+        .ui_rlast(ui_rlast),
+        .opt_hdmi_pclk(hdmi_rx_pclk),
+        .opt_hdmi_de(hdmi_rx_de),
+        .opt_hdmi_g(hdmi_rx_g),
+        .opt_ms7200_connected(ms7200_connected),
+        .opt_ms7200_edid_done(ms7200_edid_done),
+        .opt_ms7200_rx_locked(ms7200_rx_locked),
+        .opt_ms7200_clk_sts(ms7200_clk_sts));
     mes50hp_ms7210_init hdmi_init(.clk(clk_ctrl),.rst_n(hdmi_rst_n),
         .scl(hdmi_i2c_scl),.sda(hdmi_i2c_sda),.configured(hdmi_configured));
+    generate if ((OPT_CTRL_EN != 0) && (OPT_HDMI_RX != 0)) begin : gen_lab_ms7200
+        assign hdmi_rx_rst_n = hdmi_rst_n;
+        opt_ms7200_init #(.CLK_FREQ(ONE_SEC_CYC)) u_ms7200_init (
+            .clk              (clk_ctrl),
+            .rst_n            (hdmi_rst_n),
+            .scl              (hdmi_rx_scl),
+            .sda              (hdmi_rx_sda),
+            .ms7200_connected (ms7200_connected),
+            .ms7200_edid_done (ms7200_edid_done),
+            .ms7200_rx_locked (ms7200_rx_locked),
+            .ms7200_clk_sts   (ms7200_clk_sts)
+        );
+    end else begin : gen_lab_ms7200_stub
+        assign hdmi_rx_rst_n    = 1'b1;
+        assign hdmi_rx_scl      = 1'b1;
+        assign hdmi_rx_sda      = 1'bz;
+        assign ms7200_connected = 1'b0;
+        assign ms7200_edid_done = 1'b0;
+        assign ms7200_rx_locked = 1'b0;
+        assign ms7200_clk_sts   = 2'd0;
+    end endgenerate
 `ifdef SIM
     assign ref50_global=clk_50m;
     assign phy_pll_reset=!sys_rst_n;

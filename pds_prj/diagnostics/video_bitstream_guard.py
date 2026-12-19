@@ -222,8 +222,12 @@ def verify_devfast(folder, rec, current, repo=None, expected_lab_opt_ctrl=None, 
         lab_cdc = repo_path / "pds_prj/diagnostics/mes50hp_lab_opt_cdc.fdc"
         require(lab_cdc.is_file() and str(rec.get("lab_cdc_sha256", "")).lower() == sha(lab_cdc),
                 "STALE: lab optical CDC FDC changed or missing")
+        lab_hdmi = repo_path / "pds_prj/diagnostics/mes50hp_lab_hdmi_in.fdc"
+        require(lab_hdmi.is_file() and str(rec.get("lab_hdmi_fdc_sha256", "")).lower() == sha(lab_hdmi),
+                "STALE: lab HDMI_IN1 FDC changed or missing")
     else:
         require(not rec.get("lab_cdc_sha256"), "Non-lab DevFast descriptor must not carry lab_cdc_sha256")
+        require(not rec.get("lab_hdmi_fdc_sha256"), "Non-lab DevFast descriptor must not carry lab_hdmi_fdc_sha256")
     rtr = folder / (TOP + ".rtr")
     if rtr.is_file():
         rtr_text = read_pds_text(rtr)

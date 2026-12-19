@@ -12,7 +12,7 @@ module opt_vout_bridge (
     input  wire         blend_vsync,
 
     // CDC #2 from opt_ctrl_hub (clk_ctrl)
-    input  wire [264:0] vout_mbox_data,
+    input  wire [296:0] vout_mbox_data,
     input  wire         vout_mbox_toggle,
 
     // Live clk_vout telemetry inputs
@@ -77,7 +77,7 @@ module opt_vout_bridge (
     // CDC #2 receiver
     (* ASYNC_REG = "TRUE" *) reg [1:0] mbox_tog_sync;
     reg         mbox_tog_seen;
-    reg [264:0] mbox_lat;
+    reg [296:0] mbox_lat;
     reg         prev_act_tog;
     reg         prev_wb_tog;
 
@@ -108,6 +108,9 @@ module opt_vout_bridge (
     wire [1:0]  m_hmi_blend     = mbox_lat[262:261];
     wire        m_hmi_color     = mbox_lat[263];
     wire        m_hmi_dp        = mbox_lat[264];
+    wire [31:0] m_hdmi_rx_diag  = mbox_lat[296:265];
+    wire        m_ms7200_edid   = m_hdmi_rx_diag[30];
+    wire        m_ms7200_locked = m_hdmi_rx_diag[29];
 
     wire        m_sccb_err      = m_sccb_stat[27];
     wire        m_sccb_busy     = m_sccb_stat[26];
@@ -145,7 +148,7 @@ module opt_vout_bridge (
             8'h00: telem_mux = {
                 auto_status, view_mode, blend_mode, en_color, en_dp, en_osd,
                 m_hmi_ovr_en, m_cam_sync_ok, m_drop_l, m_drop_r, m_sccb_err,
-                2'b00, stat_luma_diff, m_sync_lines
+                m_ms7200_edid, m_ms7200_locked, stat_luma_diff, m_sync_lines
             };
             8'h01: telem_mux = {3'b000, auto_dx, 5'b00000, auto_dy};
             8'h02: telem_mux = {auto_tilt, auto_shear};
@@ -172,6 +175,7 @@ module opt_vout_bridge (
             8'h21: telem_mux = {4'b0000, h_r_22};
             8'h22: telem_mux = {5'b00000, ov_x_end, 5'b00000, ov_x_start};
             8'h30: telem_mux = {m_sccb_busy, m_sccb_l_ok, m_sccb_r_ok, 5'b00000, m_sccb_word};
+            8'h31: telem_mux = m_hdmi_rx_diag;
             8'hFF: telem_mux = m_ping_data;
             default: telem_mux = 32'd0;
         endcase
@@ -200,7 +204,7 @@ module opt_vout_bridge (
         if (!rst_vout_n) begin
             mbox_tog_sync        <= 2'b00;
             mbox_tog_seen        <= 1'b0;
-            mbox_lat             <= 265'd0;
+            mbox_lat             <= 297'd0;
             prev_act_tog         <= 1'b0;
             prev_wb_tog          <= 1'b0;
             opt_auto_start       <= 1'b0;

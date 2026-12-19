@@ -31,6 +31,8 @@
                 (_file "../rtl/stitch/warp_coord_gen.v" (_format verilog) (_timespec "2026-11-21T20:15:01"))
                 (_file "../rtl/stitch/veg_monitor.v" (_format verilog) (_timespec "2026-12-14T14:40:00"))
                 (_file "../rtl/lab/opt_ctrl_rx.v" (_format verilog) (_timespec "2026-12-18T09:30:00"))
+                (_file "../rtl/lab/opt_hdmi_rx.v" (_format verilog) (_timespec "2026-12-19T17:15:00"))
+                (_file "../rtl/lab/opt_ms7200_init.v" (_format verilog) (_timespec "2026-12-19T17:15:00"))
                 (_file "../rtl/lab/opt_ctrl_hub.v" (_format verilog) (_timespec "2026-12-18T09:30:00"))
                 (_file "../rtl/lab/opt_vout_bridge.v" (_format verilog) (_timespec "2026-12-18T09:30:00"))
                 (_file "../rtl/top_dual_stitch.v" (_format verilog) (_timespec "2026-11-21T20:28:13"))

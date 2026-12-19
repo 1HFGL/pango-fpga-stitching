@@ -27,6 +27,8 @@
 ../rtl/display/hdmi_tx_packer.v
 ../rtl/display/board_hmi_ctrl.v
 ../rtl/lab/opt_ctrl_rx.v
+../rtl/lab/opt_hdmi_rx.v
+../rtl/lab/opt_ms7200_init.v
 ../rtl/lab/opt_ctrl_hub.v
 ../rtl/lab/opt_vout_bridge.v
 ../rtl/top_dual_stitch.v

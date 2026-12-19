@@ -8,14 +8,23 @@
 `timescale 1ns / 1ps
 
 module opt_ctrl_hub #(
-    parameter integer ONE_SEC_CYC = 50_000_000
+    parameter integer ONE_SEC_CYC = 50_000_000,
+    parameter integer OPT_HDMI_RX = 0
 ) (
     input  wire         clk_ctrl,
     input  wire         rst_ctrl_n,
 
-    // CDC #1 from opt_ctrl_rx (cam_l_pclk)
+    // CDC #1 from opt_ctrl_rx (cam_l_pclk) or opt_hdmi_rx (hdmi_rx_pclk)
     input  wire [45:0]  rx_pkt,
     input  wire         rx_toggle,
+
+    // HDMI_IN1 RX diagnostics (zero when OPT_HDMI_RX == 0)
+    input  wire         hdmi_rx_eof_toggle,
+    input  wire [11:0]  hdmi_rx_hact_width,
+    input  wire         ms7200_connected,
+    input  wire         ms7200_edid_done,
+    input  wire         ms7200_rx_locked,
+    input  wire [1:0]   ms7200_clk_sts,
 
     // Same-domain (clk_ctrl) status inputs
     input  wire         cam_init_done,
@@ -51,8 +60,8 @@ module opt_ctrl_hub #(
     output reg          opt_clr_err_pulse,
     output reg          opt_hdmi_reinit_pulse,
 
-    // CDC #2 to opt_vout_bridge (clk_vout): 265-bit held mailbox + staggered toggle
-    output reg  [264:0] vout_mbox_data,
+    // CDC #2 to opt_vout_bridge (clk_vout): 297-bit held mailbox + staggered toggle
+    output reg  [296:0] vout_mbox_data,
     output reg          vout_mbox_toggle
 );
 
@@ -70,6 +79,13 @@ module opt_ctrl_hub #(
     reg        rx_tog_seen;
     reg [45:0] rx_pkt_lat;
     reg        pkt_ready;
+
+    // HDMI_IN1 frame EOF & MS7200 status diagnostics (clk_ctrl domain)
+    (* ASYNC_REG = "TRUE" *) reg [1:0] rx_eof_sync;
+    reg        rx_eof_seen;
+    reg [7:0]  hdmi_rx_frames;
+    reg [11:0] rx_width_lat;
+    reg [4:0]  ms7200_stat_prev;
 
     // Decoded fields of rx_pkt_lat
     wire [5:0]  cmd_seq  = rx_pkt_lat[45:40];
@@ -132,7 +148,16 @@ module opt_ctrl_hub #(
     reg [3:0]  mbox_stagger;
     reg [25:0] refresh_cnt;
 
-    wire rx_new_pkt = cam_init_done && (rx_tog_sync[1] != rx_tog_seen);
+    wire rx_gate_ok = (OPT_HDMI_RX != 0) ? 1'b1 : cam_init_done;
+    wire rx_new_pkt = rx_gate_ok && (rx_tog_sync[1] != rx_tog_seen);
+
+    wire [4:0]  ms7200_stat_cur = {
+        ms7200_connected, ms7200_edid_done, ms7200_rx_locked, ms7200_clk_sts
+    };
+    wire [31:0] hdmi_rx_diag = {
+        ms7200_connected, ms7200_edid_done, ms7200_rx_locked, ms7200_clk_sts,
+        3'd0, hdmi_rx_frames, 4'd0, rx_width_lat
+    };
 
     wire [71:0] color_gain_flat = {
         color_ovr_gain[5], color_ovr_gain[4], color_ovr_gain[3],
@@ -159,12 +184,17 @@ module opt_ctrl_hub #(
             rx_tog_seen           <= 1'b0;
             rx_pkt_lat            <= 46'd0;
             pkt_ready             <= 1'b0;
+            rx_eof_sync           <= 2'b00;
+            rx_eof_seen           <= 1'b0;
+            hdmi_rx_frames        <= 8'd0;
+            rx_width_lat          <= 12'd0;
+            ms7200_stat_prev      <= 5'd0;
             opt_sccb_raw_req      <= 1'b0;
             opt_sccb_target       <= 2'b00;
             opt_sccb_word         <= 24'd0;
             opt_wb_req            <= 1'b0;
-            opt_wb_r_gain         <= 12'h560;
-            opt_wb_b_gain         <= 11'h410;
+            opt_wb_r_gain         <= 12'h528;
+            opt_wb_b_gain         <= 11'h485;
             opt_calib_valid       <= 1'b0;
             opt_calib_addr        <= 8'd0;
             opt_calib_data        <= 28'd0;
@@ -181,8 +211,8 @@ module opt_ctrl_hub #(
             sccb_is_wb            <= 1'b0;
             sccb_exp_target       <= 2'b11;
             pending_seq           <= 6'd0;
-            pending_wb_r          <= 12'h560;
-            pending_wb_b          <= 11'h410;
+            pending_wb_r          <= 12'h528;
+            pending_wb_b          <= 11'h485;
             telem_sel             <= 8'h00;
             rx_cnt                <= 8'd0;
             ping_data             <= 32'd0;
@@ -190,10 +220,10 @@ module opt_ctrl_hub #(
             vout_act_code         <= 3'd0;
             vout_act_tog          <= 1'b0;
             wb_sync_tog           <= 1'b0;
-            wb_sync_r             <= 12'h560;
-            wb_sync_b             <= 11'h410;
+            wb_sync_r             <= 12'h528;
+            wb_sync_b             <= 11'h485;
             veg_ovr_en            <= 1'b0;
-            veg_exg_thr           <= 8'd24;
+            veg_exg_thr           <= 8'd36;
             veg_y_min             <= 8'd28;
             veg_y_max             <= 8'd235;
             color_ovr_mask        <= 6'd0;
@@ -206,7 +236,7 @@ module opt_ctrl_hub #(
             mbox_dirty            <= 1'b1;
             mbox_stagger          <= 4'd0;
             refresh_cnt           <= 26'd0;
-            vout_mbox_data        <= 265'd0;
+            vout_mbox_data        <= 297'd0;
             vout_mbox_toggle      <= 1'b0;
         end else begin
             // Clear single-cycle pulses
@@ -216,15 +246,29 @@ module opt_ctrl_hub #(
             opt_clr_err_pulse     <= 1'b0;
             opt_hdmi_reinit_pulse <= 1'b0;
 
-            // CDC #1 receive (track toggle while !cam_init_done so rst_caml_n reset
-            // of u_opt_rx cannot inject a phantom zero-payload command)
+            // CDC #1 receive (in DVP mode track toggle while !cam_init_done so rst_caml_n
+            // reset of u_opt_rx cannot inject a phantom zero-payload command)
             rx_tog_sync <= {rx_tog_sync[0], rx_toggle};
-            if (!cam_init_done) begin
+            if (!rx_gate_ok) begin
                 rx_tog_seen <= rx_tog_sync[1];
             end else if (rx_tog_sync[1] != rx_tog_seen) begin
                 rx_tog_seen <= rx_tog_sync[1];
                 rx_pkt_lat  <= rx_pkt;
                 pkt_ready   <= 1'b1;
+            end
+
+            // HDMI_IN1 frame EOF toggle & MS7200 link status tracking
+            rx_eof_sync <= {rx_eof_sync[0], hdmi_rx_eof_toggle};
+            if (rx_eof_sync[1] != rx_eof_seen) begin
+                rx_eof_seen    <= rx_eof_sync[1];
+                hdmi_rx_frames <= hdmi_rx_frames + 8'd1;
+                rx_width_lat   <= hdmi_rx_hact_width;
+                if ((hdmi_rx_frames == 8'd0) || (rx_width_lat != hdmi_rx_hact_width))
+                    mbox_dirty <= 1'b1;
+            end
+            if (ms7200_stat_cur != ms7200_stat_prev) begin
+                ms7200_stat_prev <= ms7200_stat_cur;
+                mbox_dirty       <= 1'b1;
             end
 
             // Periodic telemetry refresh for clk_ctrl counters (FPS/sync)
@@ -349,7 +393,7 @@ module opt_ctrl_hub #(
                                     // Release all overrides back to hardware defaults
                                     opt_hmi_ovr_en <= 1'b0;
                                     veg_ovr_en     <= 1'b0;
-                                    veg_exg_thr    <= 8'd24;
+                                    veg_exg_thr    <= 8'd36;
                                     veg_y_min      <= 8'd28;
                                     veg_y_max      <= 8'd235;
                                     color_ovr_mask <= 6'd0;
@@ -497,8 +541,10 @@ module opt_ctrl_hub #(
             // hold vout_mbox_data stable for 2 cycles before toggle and 8 cycles = 160ns after toggle)
             if (mbox_stagger == 4'd0) begin
                 if (mbox_dirty && !(pkt_ready && !sccb_in_flight) &&
+                    !(rx_eof_sync[1] != rx_eof_seen) &&
                     !(sccb_in_flight && (sccb_done_pulse || !cam_init_done))) begin
                     vout_mbox_data <= {
+                        hdmi_rx_diag,      // [296:265] 32b
                         opt_hmi_dp,        // [264]      1b
                         opt_hmi_color,     // [263]      1b
                         opt_hmi_blend,     // [262:261]  2b

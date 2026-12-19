@@ -1,0 +1,74 @@
+# Lab-only MS7200 HDMI_IN1 digital command RX constraints (injected ONLY for -DevFast -LabOptCtrl).
+# Official signoff builds keep OPT_CTRL_EN=0 / OPT_HDMI_RX=0 (149 physical pins) and NEVER include this file.
+# Every pin below is triple-verified against:
+#   1. MES-HDMI-BASE-V1.1原理图.pdf (SHA-256 879fdf3f...) + MES50HP核心板原理图.pdf (SHA-256 fa375427...)
+#   2. Vendor MES-HDMI-BASE V1.1 hdmi_base.zip source/top.fdc
+#   3. Zero collision with pds_prj/reports/board_pin_audit.csv (all 149 production pins untouched).
+# All 13 pins sit in Bank 1 / Bank 2 (3.3 V LVCMOS33).
+
+# MS7200 HDMI_IN1 reset (HD_RX_RSTN via R61 0R -> HD_RX2_RSTN -> J1.16 <-> J2.15 -> B1_L31_P -> P21)
+define_attribute {p:hdmi_rx_rst_n} {PAP_IO_LOC} {P21}
+define_attribute {p:hdmi_rx_rst_n} {PAP_IO_VCCIO} {3.3}
+define_attribute {p:hdmi_rx_rst_n} {PAP_IO_STANDARD} {LVCMOS33}
+define_attribute {p:hdmi_rx_rst_n} {PAP_IO_DRIVE} {8}
+define_attribute {p:hdmi_rx_rst_n} {PAP_IO_SLEW} {SLOW}
+
+# MS7200 HDMI_IN1/IN2 shared I2C bus (U13 SA=HIGH -> 0xB2; R122/R123 10K pull-ups to A3V3; separate from MS7210 C19/A20)
+define_attribute {p:hdmi_rx_scl} {PAP_IO_LOC} {V19}
+define_attribute {p:hdmi_rx_scl} {PAP_IO_VCCIO} {3.3}
+define_attribute {p:hdmi_rx_scl} {PAP_IO_STANDARD} {LVCMOS33}
+define_attribute {p:hdmi_rx_scl} {PAP_IO_DRIVE} {8}
+define_attribute {p:hdmi_rx_scl} {PAP_IO_SLEW} {SLOW}
+define_attribute {p:hdmi_rx_sda} {PAP_IO_LOC} {V20}
+define_attribute {p:hdmi_rx_sda} {PAP_IO_VCCIO} {3.3}
+define_attribute {p:hdmi_rx_sda} {PAP_IO_STANDARD} {LVCMOS33}
+define_attribute {p:hdmi_rx_sda} {PAP_IO_DRIVE} {8}
+define_attribute {p:hdmi_rx_sda} {PAP_IO_SLEW} {SLOW}
+
+# MS7200 HDMI_IN1 DVO clock (HD_RX_PCLK -> J2.40 <-> J3.39 -> B2_L25_P -> AA12 dedicated GCLK) & DE (U13)
+define_attribute {p:hdmi_rx_pclk} {PAP_IO_LOC} {AA12}
+define_attribute {p:hdmi_rx_pclk} {PAP_IO_VCCIO} {3.3}
+define_attribute {p:hdmi_rx_pclk} {PAP_IO_STANDARD} {LVCMOS33}
+define_attribute {p:hdmi_rx_de} {PAP_IO_LOC} {U13}
+define_attribute {p:hdmi_rx_de} {PAP_IO_VCCIO} {3.3}
+define_attribute {p:hdmi_rx_de} {PAP_IO_STANDARD} {LVCMOS33}
+
+# MS7200 HDMI_IN1 D[15:8] = G[7:0] in RGB444 / Y[7:0] in YUV444 & 16B-YUV422 (Bank 2, 3.3 V LVCMOS33)
+define_attribute {p:hdmi_rx_g[0]} {PAP_IO_LOC} {Y17}
+define_attribute {p:hdmi_rx_g[0]} {PAP_IO_VCCIO} {3.3}
+define_attribute {p:hdmi_rx_g[0]} {PAP_IO_STANDARD} {LVCMOS33}
+define_attribute {p:hdmi_rx_g[1]} {PAP_IO_LOC} {V17}
+define_attribute {p:hdmi_rx_g[1]} {PAP_IO_VCCIO} {3.3}
+define_attribute {p:hdmi_rx_g[1]} {PAP_IO_STANDARD} {LVCMOS33}
+define_attribute {p:hdmi_rx_g[2]} {PAP_IO_LOC} {W18}
+define_attribute {p:hdmi_rx_g[2]} {PAP_IO_VCCIO} {3.3}
+define_attribute {p:hdmi_rx_g[2]} {PAP_IO_STANDARD} {LVCMOS33}
+define_attribute {p:hdmi_rx_g[3]} {PAP_IO_LOC} {AB19}
+define_attribute {p:hdmi_rx_g[3]} {PAP_IO_VCCIO} {3.3}
+define_attribute {p:hdmi_rx_g[3]} {PAP_IO_STANDARD} {LVCMOS33}
+define_attribute {p:hdmi_rx_g[4]} {PAP_IO_LOC} {AA18}
+define_attribute {p:hdmi_rx_g[4]} {PAP_IO_VCCIO} {3.3}
+define_attribute {p:hdmi_rx_g[4]} {PAP_IO_STANDARD} {LVCMOS33}
+define_attribute {p:hdmi_rx_g[5]} {PAP_IO_LOC} {AB18}
+define_attribute {p:hdmi_rx_g[5]} {PAP_IO_VCCIO} {3.3}
+define_attribute {p:hdmi_rx_g[5]} {PAP_IO_STANDARD} {LVCMOS33}
+define_attribute {p:hdmi_rx_g[6]} {PAP_IO_LOC} {Y18}
+define_attribute {p:hdmi_rx_g[6]} {PAP_IO_VCCIO} {3.3}
+define_attribute {p:hdmi_rx_g[6]} {PAP_IO_STANDARD} {LVCMOS33}
+define_attribute {p:hdmi_rx_g[7]} {PAP_IO_LOC} {W17}
+define_attribute {p:hdmi_rx_g[7]} {PAP_IO_VCCIO} {3.3}
+define_attribute {p:hdmi_rx_g[7]} {PAP_IO_STANDARD} {LVCMOS33}
+
+# 150 MHz worst-case TMDS/DVO pixel clock constraint (covers 720p60 74.25 MHz through 1080p60 148.5 MHz)
+create_clock -name {hdmi_rx_pclk} [get_ports {hdmi_rx_pclk}] -period {6.667} -waveform {0.000 3.333}
+
+# Isolate hdmi_rx_pclk as an independent asynchronous clock domain (CDC #1 constrained explicitly in mes50hp_lab_opt_cdc.fdc)
+set_clock_groups -asynchronous \
+    -group [get_clocks {hdmi_rx_pclk}] \
+    -group [get_clocks {clk_50m clk_ctrl clk_cam24 clk_ddr_ui ddr_ioclk0 ddr_ioclk1 ddr_ioclk2 ddr_gate_clk clk_vout hdmi_pclk clk_eth_tx clk_eth_tx90 cam_l_pclk cam_r_pclk}]
+
+# Slow open-drain I2C (100 kHz) and reset I/O
+set_false_path -to [get_ports {hdmi_rx_rst_n}]
+set_false_path -to [get_ports {hdmi_rx_scl}]
+set_false_path -from [get_ports {hdmi_rx_sda}]
+set_false_path -to [get_ports {hdmi_rx_sda}]

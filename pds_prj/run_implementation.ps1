@@ -229,11 +229,16 @@ if ($DevFast) {
     $curFp = Get-VideoFingerprint $Python $videoGuard $sourceRoot
     $devBitPath = Join-Path $devOutDir 'mes50hp_board_top.sbit'
     $devDescPath = Join-Path $devOutDir 'devfast_bitstream.json'
-    $effLabSeed = if ($PnRSeed -gt 0) { $PnRSeed } elseif ($LabOptCtrl) { 11 } else { 58 }
+    $effLabSeed = if ($PnRSeed -gt 0) { $PnRSeed } elseif ($LabOptCtrl) { 19 } else { 58 }
     $labCdcSrc = Join-Path $PSScriptRoot 'diagnostics/mes50hp_lab_opt_cdc.fdc'
+    $labHdmiSrc = Join-Path $PSScriptRoot 'diagnostics/mes50hp_lab_hdmi_in.fdc'
     $curLabCdcSha = if ($LabOptCtrl) {
         if (!(Test-Path -LiteralPath $labCdcSrc -PathType Leaf)) { throw "Missing $labCdcSrc" }
         Get-PdsSha256 $labCdcSrc
+    } else { '' }
+    $curLabHdmiSha = if ($LabOptCtrl) {
+        if (!(Test-Path -LiteralPath $labHdmiSrc -PathType Leaf)) { throw "Missing $labHdmiSrc" }
+        Get-PdsSha256 $labHdmiSrc
     } else { '' }
     if (!$Force -and (Test-Path -LiteralPath $devDescPath -PathType Leaf) -and (Test-Path -LiteralPath $devBitPath -PathType Leaf)) {
         try {
@@ -241,6 +246,7 @@ if ($DevFast) {
             if ([bool]$prevDesc.compressed -eq [bool]$Compress -and
                 [bool]$prevDesc.lab_opt_ctrl -eq [bool]$LabOptCtrl -and
                 [string]$prevDesc.lab_cdc_sha256 -eq $curLabCdcSha -and
+                [string]$prevDesc.lab_hdmi_fdc_sha256 -eq $curLabHdmiSha -and
                 [int]($prevDesc.pnr_seed) -eq $effLabSeed -and
                 (Invoke-GuardStatus $Python $videoGuard $sourceRoot $devOutDir -DevFast).ExitCode -eq 0) {
                 $totalSw.Stop()
@@ -257,16 +263,33 @@ if ($DevFast) {
     }
     $labTag = 'OPT=0'
     if ($LabOptCtrl) {
+        Sync-FileIfChanged $labHdmiSrc (Join-Path $project 'constraints/mes50hp_lab_hdmi_in.fdc')
         Sync-FileIfChanged $labCdcSrc (Join-Path $project 'constraints/mes50hp_lab_opt_cdc.fdc')
         $stagedBoard = Join-Path $stage 'rtl/board/mes50hp_board_top.v'
         $boardSrc = [IO.File]::ReadAllText($stagedBoard)
         $optRegex = 'parameter integer OPT_CTRL_EN\s*=\s*0'
+        $hdmiRegex = 'parameter integer OPT_HDMI_RX\s*=\s*0'
+        $portMarker = '/\*\s*LAB_HDMI_IN_PORTS\s*\*/'
+        $declBlock = '(?s)/\*\s*LAB_HDMI_IN_DECLS_BEGIN\s*\*/.*?/\*\s*LAB_HDMI_IN_DECLS_END\s*\*/'
         if ([regex]::Matches($boardSrc, $optRegex).Count -ne 1) {
             throw 'Cannot locate OPT_CTRL_EN = 0 default in staged mes50hp_board_top.v'
         }
+        if ([regex]::Matches($boardSrc, $hdmiRegex).Count -ne 1) {
+            throw 'Cannot locate OPT_HDMI_RX = 0 default in staged mes50hp_board_top.v'
+        }
+        if ([regex]::Matches($boardSrc, $portMarker).Count -ne 1) {
+            throw 'Cannot locate LAB_HDMI_IN_PORTS marker in staged mes50hp_board_top.v'
+        }
+        if ([regex]::Matches($boardSrc, $declBlock).Count -ne 1) {
+            throw 'Cannot locate LAB_HDMI_IN_DECLS_BEGIN..END block in staged mes50hp_board_top.v'
+        }
+        $hdmiPortDecl = ",`r`n    output wire        hdmi_rx_rst_n,`r`n    output wire        hdmi_rx_scl,`r`n    inout  wire        hdmi_rx_sda,`r`n    input  wire        hdmi_rx_pclk,`r`n    input  wire        hdmi_rx_de,`r`n    input  wire [7:0]  hdmi_rx_g"
         $boardPatched = [regex]::Replace($boardSrc, $optRegex, 'parameter integer OPT_CTRL_EN = 1')
+        $boardPatched = [regex]::Replace($boardPatched, $hdmiRegex, 'parameter integer OPT_HDMI_RX = 1')
+        $boardPatched = [regex]::Replace($boardPatched, $portMarker, $hdmiPortDecl)
+        $boardPatched = [regex]::Replace($boardPatched, $declBlock, '/* LAB_HDMI_IN_PORTS expanded to physical pins */')
         if ($boardPatched -ne $boardSrc) { [IO.File]::WriteAllText($stagedBoard, $boardPatched) }
-        $labTag = 'OPT=1|' + $curLabCdcSha
+        $labTag = 'OPT=1|HDMI=1|' + $curLabCdcSha + '|' + $curLabHdmiSha
     }
     $fastPnrCmd = "(_command cmd_pnr (_gci_state (_integer 0)) (_option mode (_string `"fast`")) (_option fix_hold_violation (_switch ON)) (_option fix_hold_violation_in_route (_switch ON)) (_option fix_hold_violation_threshold_for_clk_tree (_integer 150)) (_option refineplacement_iteration (_integer 10)) (_option gplace_seed (_integer $effLabSeed)))"
     # Keep the tuned performance PnR settings when -LabOptCtrl is enabled so the hardware bring-up bitstream meets DDR3 & video STA cleanly.
@@ -292,7 +315,9 @@ if ($DevFast) {
             if (!$devManifest.Contains($cdcEntry)) { throw 'Cannot locate mes50hp_cdc.fdc entry in mes50hp_stitch.pds' }
             $devManifest = $devManifest.Replace(
                 $cdcEntry,
-                $cdcEntry + "`r`n            (_file `"constraints/mes50hp_lab_opt_cdc.fdc`" (_format fdc) (_timespec `"2026-12-18T09:30:00`"))"
+                $cdcEntry +
+                "`r`n            (_file `"constraints/mes50hp_lab_hdmi_in.fdc`" (_format fdc) (_timespec `"2026-12-19T17:15:00`"))" +
+                "`r`n            (_file `"constraints/mes50hp_lab_opt_cdc.fdc`" (_format fdc) (_timespec `"2026-12-18T09:30:00`"))"
             )
         }
         [IO.File]::WriteAllText($manifestPath, $devManifest)
@@ -555,6 +580,7 @@ if ($DevFast) {
         timing_met = $met
         lab_opt_ctrl = [bool]$LabOptCtrl
         lab_cdc_sha256 = $curLabCdcSha
+        lab_hdmi_fdc_sha256 = $curLabHdmiSha
         pnr_seed = $effLabSeed
         compressed = [bool]$Compress
         rtl_sha256 = $curFp.rtl_sha256

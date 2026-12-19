@@ -20,7 +20,8 @@ module top_dual_stitch #(
     parameter integer FLAT_PRESET = 0,
     parameter [0:0]   OSD_DEFAULT = 1'b0,
     parameter integer VOUT_SEC_CYC = 49_200_000,
-    parameter integer OPT_CTRL_EN  = 0
+    parameter integer OPT_CTRL_EN  = 0,
+    parameter integer OPT_HDMI_RX  = 0
 ) (
     // 板载系统时钟、复位与串口
     input  wire        clk_50m,
@@ -89,7 +90,14 @@ module top_dual_stitch #(
     input wire ui_arready,
     input wire [255:0] ui_rdata,
     input wire ui_rvalid,
-    input wire ui_rlast
+    input wire ui_rlast,
+    input wire        opt_hdmi_pclk,
+    input wire        opt_hdmi_de,
+    input wire [7:0]  opt_hdmi_g,
+    input wire        opt_ms7200_connected,
+    input wire        opt_ms7200_edid_done,
+    input wire        opt_ms7200_rx_locked,
+    input wire [1:0]  opt_ms7200_clk_sts
 );
 
     assign uart_tx = 1'b1;
@@ -1071,27 +1079,51 @@ module top_dual_stitch #(
     generate if (OPT_CTRL_EN != 0) begin : gen_opt_ctrl
         wire [45:0]  opt_rx_pkt;
         wire         opt_rx_toggle;
-        wire [264:0] opt_vout_mbox_data;
+        wire         opt_rx_eof_toggle;
+        wire [11:0]  opt_rx_hact_width;
+        wire [296:0] opt_vout_mbox_data;
         wire         opt_vout_mbox_toggle;
 
-        opt_ctrl_rx u_opt_rx (
-            .clk_cam    (cam_l_pclk),
-            .rst_cam_n  (rst_caml_n),
-            .pix_valid  (rx_l_pix_valid),
-            .pix_rgb565 (rx_l_pix_rgb565),
-            .pix_col    (rx_l_pix_col),
-            .frame_eof  (rx_l_frame_eof),
-            .tx_pkt     (opt_rx_pkt),
-            .tx_toggle  (opt_rx_toggle)
-        );
+        if (OPT_HDMI_RX != 0) begin : gen_rx_src
+            opt_hdmi_rx u_opt_rx (
+                .clk_rx        (opt_hdmi_pclk),
+                .rst_async_n   (rst_ctrl_n),
+                .hdmi_de       (opt_hdmi_de),
+                .hdmi_g        (opt_hdmi_g),
+                .tx_pkt        (opt_rx_pkt),
+                .tx_toggle     (opt_rx_toggle),
+                .rx_eof_toggle (opt_rx_eof_toggle),
+                .rx_hact_width (opt_rx_hact_width)
+            );
+        end else begin : gen_rx_src
+            opt_ctrl_rx u_opt_rx (
+                .clk_cam    (cam_l_pclk),
+                .rst_cam_n  (rst_caml_n),
+                .pix_valid  (rx_l_pix_valid),
+                .pix_rgb565 (rx_l_pix_rgb565),
+                .pix_col    (rx_l_pix_col),
+                .frame_eof  (rx_l_frame_eof),
+                .tx_pkt     (opt_rx_pkt),
+                .tx_toggle  (opt_rx_toggle)
+            );
+            assign opt_rx_eof_toggle = 1'b0;
+            assign opt_rx_hact_width = 12'd0;
+        end
 
         opt_ctrl_hub #(
-            .ONE_SEC_CYC (ONE_SEC_CYC)
+            .ONE_SEC_CYC (ONE_SEC_CYC),
+            .OPT_HDMI_RX (OPT_HDMI_RX)
         ) u_opt_hub (
             .clk_ctrl             (clk_ctrl),
             .rst_ctrl_n           (rst_ctrl_n),
             .rx_pkt               (opt_rx_pkt),
             .rx_toggle            (opt_rx_toggle),
+            .hdmi_rx_eof_toggle   (opt_rx_eof_toggle),
+            .hdmi_rx_hact_width   (opt_rx_hact_width),
+            .ms7200_connected     (opt_ms7200_connected),
+            .ms7200_edid_done     (opt_ms7200_edid_done),
+            .ms7200_rx_locked     (opt_ms7200_rx_locked),
+            .ms7200_clk_sts       (opt_ms7200_clk_sts),
             .cam_init_done        (cam_init_done),
             .cam_sync_ok          (cam_sync_ok),
             .cam_drop_err_l       (cam_drop_err_l),

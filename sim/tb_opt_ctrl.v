@@ -10,6 +10,11 @@
 //            / sccb_dual_master / board_hmi_ctrl / color_equalizer / veg_monitor
 //            -> opt_vout_bridge -> osd_overlay -> real hdmi_rgb 64-bit B&W
 //            telemetry strip decode (magic, seq, status, telem_sel, data, crc8).
+//   Part C - Lab MS7200 HDMI_IN1 digital command RX (OPT_CTRL_EN=1, OPT_HDMI_RX=1):
+//            opt_ms7200_init I2C 0xB2 connect/256B EDID checksum/HPD/lock/relock +
+//            top_dual_stitch #(OPT_HDMI_RX=1) across 640x480, 1024x768, 1280x720
+//            (RGB Full & YCbCr Limited 16..235), and 1920x1080 @ 148.5 MHz +
+//            default VBLANK_EOF_CYC=4096 check & checkerboard false-trigger guard.
 //==============================================================================
 `timescale 1ns/1ps
 `include "stitch_params.vh"
@@ -597,6 +602,420 @@ module tb_opt_ctrl;
         end
     endtask
 
+    // =========================================================================
+    // PART C: MS7200 HDMI_IN1 I2C init + top_dual_stitch #(OPT_HDMI_RX=1)
+    // =========================================================================
+    reg        c_clk50    = 1'b0;
+    reg        c_rst_n    = 1'b0;
+    reg        c_rx_pclk  = 1'b0; // ~148.5 MHz (6.734 ns period)
+    reg        c_rx_de    = 1'b0;
+    reg [7:0]  c_rx_g     = 8'd0;
+    always #10    c_clk50   = ~c_clk50;
+    always #3.367 c_rx_pclk = ~c_rx_pclk;
+
+    // C-1: opt_ms7200_init + behavioral MS7200 (0xB2) I2C slave model
+    wire       c_ms_scl;
+    tri1       c_ms_sda;
+    wire       c_ms_conn, c_ms_edid, c_ms_lock;
+    wire [1:0] c_ms_clk_sts;
+
+    opt_ms7200_init #(
+        .CLK_FREQ (800_000)
+    ) u_c_ms7200 (
+        .clk              (c_clk50),
+        .rst_n            (c_rst_n),
+        .scl              (c_ms_scl),
+        .sda              (c_ms_sda),
+        .ms7200_connected (c_ms_conn),
+        .ms7200_edid_done (c_ms_edid),
+        .ms7200_rx_locked (c_ms_lock),
+        .ms7200_clk_sts   (c_ms_clk_sts)
+    );
+
+    reg        ms_sda_low = 1'b0;
+    assign     c_ms_sda = ms_sda_low ? 1'b0 : 1'bz;
+    reg [1:0]  ms_sim_clk_sts = 2'b00;
+    reg [7:0]  ms_reg_0003    = 8'h00;
+    reg [7:0]  ms_edid_ram [0:255];
+    reg        ms_hpd_asserted = 1'b0;
+    integer    ms_wr_count     = 0;
+    integer    ms_seting_count = 0;
+
+    // Behavioral I2C slave for 16-bit low-byte-first MS7200 @ 0xB2/0xB3
+    reg [7:0]  ms_b0, ms_b1, ms_b2, ms_b3, ms_rd_byte;
+    reg [15:0] ms_cur_addr;
+    integer    ms_k;
+    reg        ms_seen_restart;
+    always begin
+        @(negedge c_ms_sda);
+        if (c_ms_scl && c_rst_n) begin
+            ms_b0 = 8'd0;
+            for (ms_k = 0; ms_k < 8; ms_k = ms_k + 1) begin
+                @(posedge c_ms_scl); ms_b0 = {ms_b0[6:0], c_ms_sda};
+            end
+            if (ms_b0 == 8'hB2) begin
+                @(negedge c_ms_scl); ms_sda_low = 1'b1;
+                @(negedge c_ms_scl); ms_sda_low = 1'b0;
+                ms_b1 = 8'd0;
+                for (ms_k = 0; ms_k < 8; ms_k = ms_k + 1) begin
+                    @(posedge c_ms_scl); ms_b1 = {ms_b1[6:0], c_ms_sda};
+                end
+                @(negedge c_ms_scl); ms_sda_low = 1'b1;
+                @(negedge c_ms_scl); ms_sda_low = 1'b0;
+                ms_b2 = 8'd0;
+                for (ms_k = 0; ms_k < 8; ms_k = ms_k + 1) begin
+                    @(posedge c_ms_scl); ms_b2 = {ms_b2[6:0], c_ms_sda};
+                end
+                @(negedge c_ms_scl); ms_sda_low = 1'b1;
+                @(negedge c_ms_scl); ms_sda_low = 1'b0;
+                ms_cur_addr = {ms_b2, ms_b1};
+
+                // Detect Repeated START (SDA falls while SCL high) vs Write Data byte
+                ms_seen_restart = 1'b0;
+                @(posedge c_ms_scl);
+                ms_b3 = {7'd0, c_ms_sda};
+                fork : blk_det_rs
+                    begin
+                        @(negedge c_ms_sda);
+                        if (c_ms_scl) ms_seen_restart = 1'b1;
+                        disable blk_det_rs;
+                    end
+                    begin
+                        @(negedge c_ms_scl);
+                        disable blk_det_rs;
+                    end
+                join
+
+                if (ms_seen_restart) begin
+                    ms_b0 = 8'd0;
+                    for (ms_k = 0; ms_k < 8; ms_k = ms_k + 1) begin
+                        @(posedge c_ms_scl); ms_b0 = {ms_b0[6:0], c_ms_sda};
+                    end
+                    @(negedge c_ms_scl); ms_sda_low = (ms_b0 == 8'hB3);
+                    if (ms_cur_addr == 16'h0003)      ms_rd_byte = ms_reg_0003;
+                    else if (ms_cur_addr == 16'h209C) ms_rd_byte = 8'h3A;
+                    else if (ms_cur_addr == 16'h209D) ms_rd_byte = 8'h1D;
+                    else if (ms_cur_addr == 16'h209E) ms_rd_byte = {6'd0, ms_sim_clk_sts};
+                    else if (ms_cur_addr == 16'h209F) ms_rd_byte = 8'h00;
+                    else                              ms_rd_byte = 8'h00;
+                    for (ms_k = 7; ms_k >= 0; ms_k = ms_k - 1) begin
+                        @(negedge c_ms_scl); ms_sda_low = !ms_rd_byte[ms_k];
+                    end
+                    @(negedge c_ms_scl); ms_sda_low = 1'b0;
+                    @(posedge c_ms_scl);
+                end else begin
+                    for (ms_k = 1; ms_k < 8; ms_k = ms_k + 1) begin
+                        @(posedge c_ms_scl); ms_b3 = {ms_b3[6:0], c_ms_sda};
+                    end
+                    @(negedge c_ms_scl); ms_sda_low = 1'b1;
+                    @(negedge c_ms_scl); ms_sda_low = 1'b0;
+                    ms_wr_count = ms_wr_count + 1;
+                    if (ms_cur_addr == 16'h0003) ms_reg_0003 = ms_b3;
+                    if (ms_cur_addr[15:8] == 8'h0D) ms_edid_ram[ms_cur_addr[7:0]] = ms_b3;
+                    if (ms_cur_addr == 16'h2003 && ms_b3 == 8'h01) ms_hpd_asserted = 1'b1;
+                    if (ms_cur_addr == 16'h0215 && ms_b3 == 8'h00) ms_seting_count = ms_seting_count + 1;
+                end
+            end
+        end
+    end
+
+    // C-2: Standalone opt_hdmi_rx with default VBLANK_EOF_CYC=4096
+    wire [45:0] c_std_pkt;
+    wire        c_std_tog, c_std_eof_tog;
+    wire [11:0] c_std_w;
+    reg         c_std_de = 1'b0;
+    reg  [7:0]  c_std_g  = 8'd0;
+    opt_hdmi_rx u_c_hdmi_rx_std (
+        .clk_rx        (c_rx_pclk),
+        .rst_async_n   (c_rst_n),
+        .hdmi_de       (c_std_de),
+        .hdmi_g        (c_std_g),
+        .tx_pkt        (c_std_pkt),
+        .tx_toggle     (c_std_tog),
+        .rx_eof_toggle (c_std_eof_tog),
+        .rx_hact_width (c_std_w)
+    );
+
+    // C-3: Full top_dual_stitch #(OPT_CTRL_EN=1, OPT_HDMI_RX=1) closed-loop
+    wire        c_ddr_ui, c_ddr_cal, c_ctrl_clk, c_ctrl_rst, c_reinit;
+    wire [27:0] c_awaddr, c_araddr;
+    wire [3:0]  c_awlen, c_arlen;
+    wire        c_awvalid, c_awready, c_wready, c_wlast, c_arvalid, c_arready, c_rvalid, c_rlast;
+    wire [255:0] c_wdata, c_rdata;
+    wire [31:0] c_wstrb;
+    wire        c_lscl, c_rscl;
+    tri1        c_lsda, c_rsda;
+    wire        c_hpclk, c_hvs, c_hhs, c_hde;
+    wire [23:0] c_hrgb;
+    wire [7:0]  c_led;
+
+    stitch_ddr3_sim #(B_CW, B_CH) u_c_ddr (
+        .resetn(c_rst_n), .ddrphy_clkin(c_ddr_ui), .calibrated(c_ddr_cal),
+        .ui_awaddr(c_awaddr), .ui_awlen(c_awlen), .ui_awvalid(c_awvalid), .ui_awready(c_awready),
+        .ui_wdata(c_wdata), .ui_wstrb(c_wstrb), .ui_wready(c_wready), .ui_wlast(c_wlast),
+        .ui_araddr(c_araddr), .ui_arlen(c_arlen), .ui_arvalid(c_arvalid), .ui_arready(c_arready),
+        .ui_rdata(c_rdata), .ui_rvalid(c_rvalid), .ui_rlast(c_rlast)
+    );
+
+    top_dual_stitch #(
+        .CAM_W        (B_CW),
+        .CAM_H        (B_CH),
+        .PANO_W       (B_PW),
+        .PANO_H       (B_PH),
+        .SKIP_FRAMES  (4'd0),
+        .ONE_SEC_CYC  (1000),
+        .FLAT_PRESET  (1),
+        .OSD_DEFAULT  (1'b0),
+        .VOUT_SEC_CYC (1000),
+        .OPT_CTRL_EN  (1),
+        .OPT_HDMI_RX  (1)
+    ) u_c_core (
+        .clk_50m              (c_clk50),
+        .sys_rst_n            (c_rst_n),
+        .uart_rx              (1'b1),
+        .uart_tx              (),
+        .key_n                (4'b1111),
+        .sw                   (4'b0000),
+        .led                  (c_led),
+        .seg_sel              (),
+        .seg_data             (),
+        .cam_rst_n            (),
+        .cam_pwdn             (),
+        .cam_l_xclk           (),
+        .cam_l_pclk           (b_pclk),
+        .cam_l_vsync          (1'b0),
+        .cam_l_href           (1'b0),
+        .cam_l_data           (8'd0),
+        .cam_l_scl            (c_lscl),
+        .cam_l_sda            (c_lsda),
+        .cam_r_xclk           (),
+        .cam_r_pclk           (b_rpclk),
+        .cam_r_vsync          (1'b0),
+        .cam_r_href           (1'b0),
+        .cam_r_data           (8'd0),
+        .cam_r_scl            (c_rscl),
+        .cam_r_sda            (c_rsda),
+        .hdmi_pclk            (c_hpclk),
+        .hdmi_vsync           (c_hvs),
+        .hdmi_hsync           (c_hhs),
+        .hdmi_de              (c_hde),
+        .hdmi_rgb             (c_hrgb),
+        .eth_rst_n            (),
+        .eth_txc              (),
+        .eth_tx_ctl           (),
+        .eth_txd              (),
+        .hdmi_configured      (1'b1),
+        .hdmi_reinit_pulse    (c_reinit),
+        .phy_pll_reset        (!c_rst_n),
+        .phy_ioclk_gate       (c_rst_n),
+        .shared_ioclk         (),
+        .shared_locked        (),
+        .clk_ddr_ui_in        (c_ddr_ui),
+        .ddr_calibrated       (c_ddr_cal),
+        .clk_ctrl_out         (c_ctrl_clk),
+        .rst_ctrl_out         (c_ctrl_rst),
+        .ui_awaddr            (c_awaddr),
+        .ui_awlen             (c_awlen),
+        .ui_awvalid           (c_awvalid),
+        .ui_awready           (c_awready),
+        .ui_wdata             (c_wdata),
+        .ui_wstrb             (c_wstrb),
+        .ui_wready            (c_wready),
+        .ui_wlast             (c_wlast),
+        .ui_araddr            (c_araddr),
+        .ui_arlen             (c_arlen),
+        .ui_arvalid           (c_arvalid),
+        .ui_arready           (c_arready),
+        .ui_rdata             (c_rdata),
+        .ui_rvalid            (c_rvalid),
+        .ui_rlast             (c_rlast),
+        .opt_hdmi_pclk        (c_rx_pclk),
+        .opt_hdmi_de          (c_rx_de),
+        .opt_hdmi_g           (c_rx_g),
+        .opt_ms7200_connected (c_ms_conn),
+        .opt_ms7200_edid_done (c_ms_edid),
+        .opt_ms7200_rx_locked (c_ms_lock),
+        .opt_ms7200_clk_sts   (c_ms_clk_sts)
+    );
+
+    defparam u_c_core.u_sccb_dual.CLK_FREQ = 800000;
+    defparam u_c_core.u_vout_timing_gen.H_ACT  = B_PW;
+    defparam u_c_core.u_vout_timing_gen.H_SYNC = 12'd8;
+    defparam u_c_core.u_vout_timing_gen.H_BP   = 12'd16;
+    defparam u_c_core.u_vout_timing_gen.H_FP   = 12'd24;
+    defparam u_c_core.u_vout_timing_gen.V_ACT  = B_HACT;
+    defparam u_c_core.u_vout_timing_gen.V_SYNC = 12'd2;
+    defparam u_c_core.u_vout_timing_gen.V_BP   = 12'd3;
+    defparam u_c_core.u_vout_timing_gen.V_FP   = 12'd2;
+    defparam u_c_core.u_osd_overlay.BOTTOM_Y   = B_BOTY;
+    defparam u_c_core.gen_opt_ctrl.gen_rx_src.u_opt_rx.VBLANK_EOF_CYC = 64;
+
+    reg c_ack_l = 1'b0, c_ack_r = 1'b0;
+    assign c_lsda = c_ack_l ? 1'b0 : 1'bz;
+    assign c_rsda = c_ack_r ? 1'b0 : 1'bz;
+    integer c_sccb_l_wr = 0, c_sccb_r_wr = 0, c_sb_l, c_sb_r;
+    reg [31:0] c_l_sh = 0, c_r_sh = 0;
+    reg [23:0] c_sccb_l_last = 0, c_sccb_r_last = 0;
+
+    always begin
+        @(negedge c_lsda);
+        if (c_lscl && c_rst_n) begin
+            c_l_sh = 32'd0;
+            for (c_sb_l = 0; c_sb_l < 32; c_sb_l = c_sb_l + 1) begin
+                @(posedge c_lscl); c_l_sh = {c_l_sh[30:0], c_lsda};
+                if ((c_sb_l & 7) == 7) begin
+                    @(negedge c_lscl); c_ack_l = 1'b1;
+                    @(negedge c_lscl); c_ack_l = 1'b0;
+                end
+            end
+            c_sccb_l_wr = c_sccb_l_wr + 1;
+            c_sccb_l_last = c_l_sh[23:0];
+        end
+    end
+    always begin
+        @(negedge c_rsda);
+        if (c_rscl && c_rst_n) begin
+            c_r_sh = 32'd0;
+            for (c_sb_r = 0; c_sb_r < 32; c_sb_r = c_sb_r + 1) begin
+                @(posedge c_rscl); c_r_sh = {c_r_sh[30:0], c_rsda};
+                if ((c_sb_r & 7) == 7) begin
+                    @(negedge c_rscl); c_ack_r = 1'b1;
+                    @(negedge c_rscl); c_ack_r = 1'b0;
+                end
+            end
+            c_sccb_r_wr = c_sccb_r_wr + 1;
+            c_sccb_r_last = c_r_sh[23:0];
+        end
+    end
+
+    // Part C HDMI output telemetry sniffer
+    reg [11:0] cm_x = 0, cm_y = 0;
+    reg        cm_vs_d = 0, cm_de_d = 0, cm_al = 0;
+    reg [63:0] cm_shift = 0, cm_word = 0;
+    reg        cm_valid = 0;
+    integer    cm_frames = 0;
+    always @(posedge c_hpclk) begin
+        if (!c_rst_n) begin
+            cm_x <= 0; cm_y <= 0; cm_vs_d <= 0; cm_de_d <= 0;
+            cm_al <= 0; cm_shift <= 0; cm_word <= 0; cm_valid <= 0; cm_frames <= 0;
+        end else begin
+            cm_vs_d <= c_hvs;
+            cm_de_d <= c_hde;
+            if (c_hvs && !cm_vs_d) begin
+                cm_x <= 0; cm_y <= 0; cm_frames <= cm_frames + 1;
+            end else if (c_hde) begin
+                if (cm_y == (B_BOTY + 12'd40)) begin
+                    if (cm_x == 12'd122) cm_al <= (c_hrgb == 24'hFFFFFF);
+                    if (cm_x == 12'd902) begin
+                        cm_word  <= cm_shift;
+                        cm_valid <= cm_al && (c_hrgb == 24'h080C10) &&
+                                    (cm_shift[63:56] == 8'hA5) &&
+                                    (fn_crc8(cm_shift[63:8]) == cm_shift[7:0]);
+                    end
+                    if ((cm_x >= 12'd128) && (cm_x <= 12'd895) && (((cm_x - 12'd128) % 12) == 6))
+                        cm_shift <= {cm_shift[62:0], (c_hrgb == 24'hFFFFFF)};
+                end
+                cm_x <= cm_x + 12'd1;
+            end else if (cm_de_d && !c_hde) begin
+                cm_x <= 0; cm_y <= cm_y + 12'd1;
+            end
+        end
+    end
+
+    task wait_c_hdmi_frames;
+        input integer n;
+        integer sf;
+        begin
+            sf = cm_frames;
+            while (cm_frames < sf + n) @(posedge c_hpclk);
+        end
+    endtask
+
+    task drive_c_hdmi_frame;
+        input [63:0]  pkt;
+        input integer width;
+        input integer u_px;
+        input integer mode;    // 0=card, 1=blank white, 2=checkerboard
+        input         limited; // 0=RGB full (0/255), 1=YCbCr limited (16/235)
+        reg [65:0] sp [0:3];
+        integer r, c, sid, x0, dx, ui;
+        reg is_w;
+        reg [7:0] hi_v, lo_v;
+        begin
+            hi_v = limited ? 8'd235 : 8'd255;
+            lo_v = limited ? 8'd16  : 8'd0;
+            if (mode == 0) begin
+                sp[0] = strip_units(2'd0, pkt[63:48]);
+                sp[1] = strip_units(2'd1, pkt[47:32]);
+                sp[2] = strip_units(2'd2, pkt[31:16]);
+                sp[3] = strip_units(2'd3, pkt[15:0]);
+            end
+            x0 = (width - 66 * u_px) / 2;
+            for (r = 0; r < 20; r = r + 1) begin
+                sid = r / 5;
+                for (c = 0; c < width; c = c + 1) begin
+                    @(negedge c_rx_pclk);
+                    c_rx_de = 1'b1;
+                    if (mode == 1) begin
+                        is_w = 1'b1;
+                    end else if (mode == 2) begin
+                        is_w = (((c / 24) ^ (r / 4)) & 1) ? 1'b1 : 1'b0;
+                    end else if ((r % 5) < 4) begin
+                        dx = c - x0;
+                        if (dx >= 0 && dx < 66 * u_px) begin
+                            ui = dx / u_px;
+                            is_w = sp[sid][ui];
+                        end else begin
+                            is_w = 1'b1;
+                        end
+                    end else begin
+                        is_w = 1'b1;
+                    end
+                    c_rx_g = is_w ? hi_v : lo_v;
+                end
+                @(negedge c_rx_pclk);
+                c_rx_de = 1'b0;
+                c_rx_g  = 8'd0;
+                repeat (16) @(negedge c_rx_pclk);
+            end
+            repeat (140) @(negedge c_rx_pclk);
+        end
+    endtask
+
+    task send_c_hdmi_and_expect;
+        input         force_exec;
+        input [5:0]   seq;
+        input [7:0]   op_addr;
+        input [31:0]  data;
+        input integer width;
+        input integer u_px;
+        input         limited;
+        input [1:0]   exp_status;
+        reg [63:0] pkt;
+        integer tries;
+        begin
+            pkt = make_pkt(force_exec, seq, op_addr, data);
+            drive_c_hdmi_frame(pkt, width, u_px, 0, limited);
+            drive_c_hdmi_frame(pkt, width, u_px, 0, limited);
+            tries = 0;
+            while (tries < 10 && !(cm_valid && (cm_word[55:50] == seq))) begin
+                wait_c_hdmi_frames(1);
+                tries = tries + 1;
+            end
+            if (!cm_valid)
+                fail("Part C HDMI telemetry strip invalid or CRC8 mismatch");
+            if (cm_word[55:50] != seq) begin
+                $display("Part C expected seq=%0d got %0d raw=%h", seq, cm_word[55:50], cm_word);
+                fail("Part C HDMI telemetry seq mismatch");
+            end
+            if (cm_word[49:48] != exp_status) begin
+                $display("Part C seq=%0d op=%h expected status=%0d got %0d raw=%h",
+                         seq, op_addr, exp_status, cm_word[49:48], cm_word);
+                fail("Part C HDMI telemetry status mismatch");
+            end
+        end
+    endtask
+
     // -------------------------------------------------------------------------
     // Main test sequence
     // -------------------------------------------------------------------------
@@ -795,7 +1214,139 @@ module tb_opt_ctrl;
         if (dut.core.opt_hmi_ovr_en || dut.core.opt_veg_ovr_en || (dut.core.opt_color_ovr_mask != 6'd0))
             fail("B8 release_all did not restore defaults under bricked warp/VIEW_RIGHT");
 
-        $display("tb_opt_ctrl PASS rx_robust=u4..9,keystone,roll+-6,glare,cb_reject=0,edge_lock=OK closed_loop=ping,hmi,sccb,wb,color,veg,geom,unbrick");
+        // =====================================================================
+        // PART C: MS7200 HDMI_IN1 I2C init + top_dual_stitch #(OPT_HDMI_RX=1)
+        // =====================================================================
+        begin : part_c_block
+            integer ed_i, ed_sum0, ed_sum1, c_l_prev, c_r_prev, std_r, std_c, std_sid, std_dx, std_ui;
+            reg [63:0] std_pkt;
+            reg [65:0] std_sp [0:3];
+            reg        std_w_bit;
+
+            c_rst_n = 1'b0;
+            ms_sim_clk_sts = 2'b00;
+            repeat (30) @(negedge c_clk50);
+            c_rst_n = 1'b1;
+
+            // C1: Wait for MS7200 connect + 292-entry init/EDID + HPD + OV5640 init
+            while (!(c_ms_conn && c_ms_edid && u_c_core.cam_init_done && u_c_core.ddr_init_done))
+                @(posedge c_clk50);
+
+            if (!ms_hpd_asserted || ms_wr_count < 293)
+                fail("C1 MS7200 init/HPD write count incomplete");
+            if (c_ms_lock)
+                fail("C1 MS7200 must stay unlocked when 0x209E[1:0]==00");
+
+            // Verify 256-byte EDID checksums and 150 MHz TMDS cap
+            ed_sum0 = 0; ed_sum1 = 0;
+            for (ed_i = 0; ed_i < 128; ed_i = ed_i + 1) begin
+                ed_sum0 = ed_sum0 + ms_edid_ram[ed_i];
+                ed_sum1 = ed_sum1 + ms_edid_ram[128 + ed_i];
+            end
+            if (((ed_sum0 & 8'hFF) != 0) || ((ed_sum1 & 8'hFF) != 0))
+                fail("C1 MS7200 EDID Block0/Block1 checksum != 0");
+            if (ms_edid_ram[8'h00] != 8'h00 || ms_edid_ram[8'h01] != 8'hFF || ms_edid_ram[8'h8F] != 8'h1E)
+                fail("C1 MS7200 EDID header or 150 MHz Max TMDS mismatch");
+
+            // C2: Simulate cable plug-in (0x209E[1:0]=2'b10) -> SETING -> lock; unplug -> unlock; replug -> relock
+            ms_sim_clk_sts = 2'b10;
+            while (!c_ms_lock) @(posedge c_clk50);
+            if (ms_seting_count != 1 || c_ms_clk_sts != 2'b10)
+                fail("C2 MS7200 initial RXPLL lock failed");
+
+            ms_sim_clk_sts = 2'b00;
+            while (c_ms_lock) @(posedge c_clk50);
+
+            // Replug with 2'b11 (observed on real MS7200 720p60 lock) -> must also run SETING & lock!
+            ms_sim_clk_sts = 2'b11;
+            while (!c_ms_lock) @(posedge c_clk50);
+            if (ms_seting_count != 2 || c_ms_clk_sts != 2'b11)
+                fail("C2 MS7200 re-lock on clk_sts=2'b11 failed");
+
+            wait_c_hdmi_frames(2);
+
+            // C3: 640x480 RGB Full -> NOP_PING + slot 0x31 diagnostic width/flags check
+            send_c_hdmi_and_expect(1'b0, 6'd1, 8'h0F, 32'hA1B2_C3D4, 640, 8, 1'b0, 2'd1);
+            if (cm_word[47:40] != 8'hFF || cm_word[39:8] != 32'hA1B2_C3D4)
+                fail("C3 640x480 NOP_PING echo mismatch");
+            send_c_hdmi_and_expect(1'b0, 6'd2, 8'h60, 32'h0000_0031, 640, 8, 1'b0, 2'd1);
+            if (cm_word[39:35] != 5'b11111 || cm_word[19:8] != 12'd640) begin
+                $display("C3 slot 0x31 raw=%h", cm_word[39:8]);
+                fail("C3 slot 0x31 MS7200 flags or 640 width mismatch");
+            end
+
+            // C4: 1024x768 RGB Full -> SCCB_RAW_WR dual LENC probe (0x5000=0x27) + width=1024
+            c_l_prev = c_sccb_l_wr; c_r_prev = c_sccb_r_wr;
+            send_c_hdmi_and_expect(1'b0, 6'd3, 8'h40, 32'h0350_0027, 1024, 13, 1'b0, 2'd1);
+            if (c_sccb_l_wr != c_l_prev + 1 || c_sccb_r_wr != c_r_prev + 1 ||
+                c_sccb_l_last != 24'h500027 || c_sccb_r_last != 24'h500027)
+                fail("C4 1024x768 SCCB_RAW_WR dual write mismatch");
+            send_c_hdmi_and_expect(1'b0, 6'd4, 8'h60, 32'h0000_0031, 1024, 13, 1'b0, 2'd1);
+            if (cm_word[19:8] != 12'd1024)
+                fail("C4 slot 0x31 width 1024 mismatch");
+
+            // C5: 1280x720 YCbCr Limited (16..235) -> WB_MANUAL_SET (0x41) + slot 0x03 + width=1280
+            send_c_hdmi_and_expect(1'b0, 6'd5, 8'h41, (32'h480 << 12) | 32'h3E0, 1280, 17, 1'b1, 2'd1);
+            send_c_hdmi_and_expect(1'b0, 6'd6, 8'h60, 32'h0000_0003, 1280, 17, 1'b1, 2'd1);
+            if (cm_word[35:24] != 12'h480 || cm_word[18:8] != 11'h3E0)
+                fail("C5 1280x720 Limited WB_MANUAL_SET telemetry mismatch");
+            send_c_hdmi_and_expect(1'b0, 6'd7, 8'h60, 32'h0000_0031, 1280, 17, 1'b1, 2'd1);
+            if (cm_word[19:8] != 12'd1280)
+                fail("C5 slot 0x31 width 1280 mismatch");
+
+            // C6: 1920x1080 YCbCr Limited (16..235) @ 148.5 MHz -> COLOR_GAIN_OVR + slot 0x00[17:16]==2'b11 + width=1920
+            send_c_hdmi_and_expect(1'b0, 6'd8, 8'h51, (32'd640 << 4) | 32'h5, 1920, 25, 1'b1, 2'd1);
+            if (u_c_core.opt_color_ovr_mask != 6'b000010 || u_c_core.opt_color_ovr_gain[23:12] != 12'd640)
+                fail("C6 1920x1080 COLOR_GAIN_OVR mismatch");
+            send_c_hdmi_and_expect(1'b0, 6'd9, 8'h60, 32'h0000_0000, 1920, 25, 1'b1, 2'd1);
+            if (cm_word[25:24] != 2'b11)
+                fail("C6 slot 0x00 bits [17:16] must reflect ms7200_edid_done & ms7200_rx_locked");
+            send_c_hdmi_and_expect(1'b0, 6'd10, 8'h60, 32'h0000_0031, 1920, 25, 1'b1, 2'd1);
+            if (cm_word[19:8] != 12'd1920)
+                fail("C6 slot 0x31 width 1920 mismatch");
+
+            // C7: Checkerboard false-trigger guard & force=1 non-0x0F rejection
+            repeat (4) drive_c_hdmi_frame(64'd0, 1280, 17, 1, 1'b0);
+            repeat (3) drive_c_hdmi_frame(make_pkt(1'b1, 6'd10, 8'h31, 32'h0000_0005), 1280, 17, 0, 1'b0);
+            repeat (4) drive_c_hdmi_frame(64'd0, 1280, 17, 2, 1'b0);
+            wait_c_hdmi_frames(2);
+            if (cm_word[55:50] != 6'd10 || u_c_core.opt_preset_toggle != 1'b0)
+                fail("C7 HDMI_IN1 checkerboard or non-0x0F force=1 false trigger");
+
+            // C8: Default VBLANK_EOF_CYC=4096 standalone check (HBLANK=370 must NOT fire, VBLANK=4200 MUST fire)
+            std_pkt = make_pkt(1'b0, 6'd12, 8'h0F, 32'hDEAD_BEEF);
+            std_sp[0] = strip_units(2'd0, std_pkt[63:48]);
+            std_sp[1] = strip_units(2'd1, std_pkt[47:32]);
+            std_sp[2] = strip_units(2'd2, std_pkt[31:16]);
+            std_sp[3] = strip_units(2'd3, std_pkt[15:0]);
+            repeat (2) begin
+                for (std_r = 0; std_r < 16; std_r = std_r + 1) begin
+                    std_sid = std_r / 4;
+                    for (std_c = 0; std_c < 640; std_c = std_c + 1) begin
+                        @(negedge c_rx_pclk);
+                        c_std_de = 1'b1;
+                        std_dx = std_c - 56;
+                        if (std_dx >= 0 && std_dx < 528) begin
+                            std_ui = std_dx / 8;
+                            std_w_bit = std_sp[std_sid][std_ui];
+                        end else begin
+                            std_w_bit = 1'b1;
+                        end
+                        c_std_g = std_w_bit ? 8'd235 : 8'd16;
+                    end
+                    @(negedge c_rx_pclk);
+                    c_std_de = 1'b0;
+                    c_std_g  = 8'd0;
+                    repeat (370) @(negedge c_rx_pclk);
+                end
+                repeat (4200) @(negedge c_rx_pclk);
+            end
+            if (c_std_w != 12'd640 || c_std_pkt != std_pkt[61:16])
+                fail("C8 default VBLANK_EOF_CYC=4096 decode failed");
+            $display("tb_opt_ctrl: Part C MS7200 HDMI_IN1 checks done (edid_sum=0, relock=2, widths=640/1024/1280/1920, vblank4096=OK)");
+        end
+
+        $display("tb_opt_ctrl PASS rx_robust=u4..9,keystone,roll+-6,glare,cb_reject=0,edge_lock=OK closed_loop=ping,hmi,sccb,wb,color,veg,geom,unbrick hdmi_in1=ms7200,edid,relock,640..1920,limited,vblank4096");
         $finish;
     end
 
