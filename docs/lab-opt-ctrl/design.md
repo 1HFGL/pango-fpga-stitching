@@ -1,8 +1,8 @@
-# MES50HP 联调专用光学闭环控制与遥测系统设计文档
+# MES50HP 联调专用光学与 HDMI_IN1 闭环控制与遥测系统设计文档
 
-- **日期**：2026-12-18
-- **目标平台**：紫光同创 MES50HP V1.0（`PGL50H-6FBG484`）+ `MES-HDMI-BASE V1.1` 视频底板 + 双目 `OV5640` + `MS7210`
-- **基线参考**：`7D71F186`（`OPT_CTRL_EN = 0` 时与正式参赛基线行为零差异）
+- **日期**：2026-12-18（2026-12-19 扩展 MS7200 `HDMI_IN1` 数字接收与上位机闭环）
+- **目标平台**：紫光同创 MES50HP V1.0（`PGL50H-6FBG484`）+ `MES-HDMI-BASE V1.1` 视频底板 + 双目 `OV5640` + `MS7210`（联调可选 `MS7200` `HDMI_IN1`）
+- **基线参考**：正式核心模块 `OPT_CTRL_EN = 0`、`OPT_HDMI_RX = 0` 时与参赛基线行为零差异（最近公开正式签收位流为 `2026-12-14` 的 `7D71F186`）
 - **使用范围**：**仅限桌面/实验台联调阶段（`-DevFast -LabOptCtrl`）**，不进入最终参赛签收位流
 
 ---
@@ -178,38 +178,41 @@
 ## 7. RTL 架构、时钟域与 HDMI 回执条设计
 
 ### 7.1 模块拆分与时钟域边界
-新增 3 个联调专用模块置于 `rtl/lab/`（严格 Verilog-2001），并由顶层参数 `OPT_CTRL_EN`（默认 `0`）通过 `generate if (OPT_CTRL_EN != 0)` 条件例化：
+共 **5 个联调专用模块**置于 `rtl/lab/`（严格 Verilog-2001），并由顶层参数 `OPT_CTRL_EN`（默认 `0`）与 `OPT_HDMI_RX`（默认 `0`）通过 `generate` 条件例化。当 `OPT_HDMI_RX = 0` 时使用左目 DVP 光学解码（`opt_ctrl_rx.v`）；当 `OPT_HDMI_RX = 1` 时切换为板载 MS7200 `HDMI_IN1` 数字像素接收（`opt_hdmi_rx.v` + `opt_ms7200_init.v`）：
 
 ```text
-cam_l_pclk (48MHz)             clk_ctrl (50MHz)                   clk_vout (49.2MHz)
-┌─────────────────┐           ┌────────────────────┐             ┌──────────────────────┐
-│ u_dvp_l         │           │ u_opt_ctrl_hub     │             │ u_opt_vout_bridge    │
-│ rx_l_pix_* ─────┼──► u_opt_rx ──(CDC #1: 46b+tog)──► 命令分发: │ ◄──(CDC #2: 265b+tog)│
-└─────────────────┘           │  ├─► calib_param_reg (复用现有FIFO)│  ├─► board_hmi_ctrl  │
-                              │  ├─► board_hmi_ctrl (clk_ctrl脉冲) │  │    (模式覆写+动作)│
-                              │  ├─► sccb_dual_master (同域直连)  │  ├─► veg_monitor     │
-                              │  └─► 汇总状态/配置至 CDC #2       │  ├─► color_equalizer │
-                              └────────────────────┘             │  └─► osd_overlay     │
-                                                                 │      (底栏回执与遥测) │
-                                                                 └──────────────────────┘
+cam_l_pclk (48MHz) /           clk_ctrl (50MHz)                   clk_vout (49.2MHz)
+hdmi_rx_pclk (≤150MHz)         ┌────────────────────┐             ┌──────────────────────┐
+┌─────────────────────┐        │ u_opt_ctrl_hub     │             │ u_opt_vout_bridge    │
+│ u_opt_rx:           │(CDC#1) │  ├─► calib_param_reg (复用FIFO)  │ ◄──(CDC #2: 297b+tog)│
+│  opt_ctrl_rx (DVP)  ├───────►│  ├─► board_hmi_ctrl (clk_ctrl)   │  ├─► board_hmi_ctrl  │
+│  或 opt_hdmi_rx     │46b+tog │  ├─► sccb_dual_master (同域直连) │  │    (模式覆写+动作)│
+│  (+ opt_ms7200_init)│        │  └─► 汇总状态/配置至 CDC #2      │  ├─► veg_monitor     │
+└─────────────────────┘        └────────────────────┘             │  ├─► color_equalizer │
+                                                                  │  └─► osd_overlay     │
+                                                                  │      (底栏回执与遥测)│
+                                                                  └──────────────────────┘
 ```
 
-1. **`rtl/lab/opt_ctrl_rx.v`（`cam_l_pclk` 域）**：逐行自适应包络二值化、RLE、`4:1:2:1` 同步头、自适应 `u_q3` BMC 解码、CRC-4 行表决、帧末串行 CRC-16、2 帧一致与 `seq` 去重，向 `clk_ctrl` 输出交错翻转握手 `tx_pkt[45:0]`（`{seq[5:0], op_addr[7:0], data[31:0]}`）+ `tx_toggle`（`tx_pkt` 锁存后延迟 2 拍再翻转 `tx_toggle`）。
-2. **`rtl/lab/opt_ctrl_hub.v`（`clk_ctrl` 域）**：接收 `tx_pkt`（`!cam_init_done` 期间仅同步跟踪 `rx_toggle` 而不派发，防止 `rst_caml_n` 异步复位注入虚假零包）并解码 `op_addr`：
+1. **`rtl/lab/opt_ctrl_rx.v`（`cam_l_pclk` 域，光学通道）**：逐行自适应包络二值化、RLE、`4:1:2:1` 同步头、自适应 `u_q3` BMC 解码、CRC-4 行表决、帧末串行 CRC-16、2 帧一致与 `seq` 去重，向 `clk_ctrl` 输出交错翻转握手 `tx_pkt[45:0]`（`{seq[5:0], op_addr[7:0], data[31:0]}`）+ `tx_toggle`（`tx_pkt` 锁存后延迟 2 拍再翻转 `tx_toggle`）。
+2. **`rtl/lab/opt_hdmi_rx.v`（`hdmi_rx_pclk` 域，高达 `150 MHz`，`OPT_HDMI_RX = 1` 数字通道）**：直接对 MS7200 `HDMI_IN1` 输出的数字像素（`hdmi_rx_de`、`hdmi_rx_g[7:0]`）执行无 BRAM 流水化 4 条带 BMC 解码，适配 `640×480 .. 2560×1600` 分辨率（`u ∈ [3..48] px`）与极性无关 `VBLANK` 帧末检测，同样输出 4 拍交错 CDC #1 握手及 `rx_eof_toggle` / `rx_hact_width[11:0]` 诊断信号。
+3. **`rtl/lab/opt_ms7200_init.v`（`clk_ctrl` 域，`OPT_HDMI_RX = 1`）**：通过 `100 kHz` 开漏 I2C（地址 `0xB2`，与 MS7210 总线物理分离）完成 `0x0003=0x5A` 探测、厂商 PHY/DVO 初始化、256 字节 `720p60/1080p60` RGB444 EDID（最高 TMDS `150 MHz`）写入、HPD 拉高及 `0x209C..0x209F` RXPLL 锁相轮询，输出 `ms7200_connected`、`ms7200_edid_done`、`ms7200_rx_locked` 与 `ms7200_clk_sts[1:0]`。
+4. **`rtl/lab/opt_ctrl_hub.v`（`clk_ctrl` 域）**：接收 `tx_pkt`（`OPT_HDMI_RX == 0` 且 `!cam_init_done` 期间仅同步跟踪 `rx_toggle` 而不派发，防止 `rst_caml_n` 异步复位注入虚假零包；`OPT_HDMI_RX != 0` 时直接放行）并解码 `op_addr`：
    - 几何命令（`0x00..0x21`, `0xFE`, `0xFF`）驱动 `calib_param_reg` 新增的光学命令口（复用其现有 `stitch_afifo`，无新增跨时钟域，且 `OPT_CTRL_EN != 0` 时光学写优先于 UART/rollback）；
    - SCCB 命令（`0x40`, `0x41`）在同域驱动 `sccb_dual_master`（附 1 级 pending 缓冲，确保即便与片上 AWB 撞拍也不丢指令）；
    - `clk_ctrl` 侧清错与 MS7210 重初始化单拍脉冲直接送给 `board_hmi_ctrl`；
-   - HMI 模式覆写位（`view/blend/color/dp/osd`）与其余面向 `clk_vout` 的配置、一次性动作码、SCCB 完成状态与回执元数据打包为单一保持型 265-bit 总线 `vout_mbox_data[264:0]` + 延迟 2 拍翻转、翻转后保持 8 拍（160 ns）冷却期的 `vout_mbox_toggle` 跨入 `clk_vout`。
-3. **`rtl/lab/opt_vout_bridge.v`（`clk_vout` 域）**：同步 `vout_mbox_toggle` 锁存配置，产生 `clk_vout` 侧单拍动作脉冲，按 `telem_sel` 实时多路选择 `clk_vout` 域内已有的只读信号（`h_l/h_r`、`ov_x`、`auto_*`、`wb_*`、`veg_*`、`stat_luma_diff`、`sccb_status`、`ping_data`），拼装 64-bit 遥测帧（含 `CRC-8`）并在每帧 `blend_vsync` 原子锁存送入 `osd_overlay`。
+   - HMI 模式覆写位（`view/blend/color/dp/osd`）、其余面向 `clk_vout` 的配置、一次性动作码、SCCB 完成状态、回执元数据及 32-bit `hdmi_rx_diag`（`[296:265]`）打包为单一保持型 **297-bit** 总线 `vout_mbox_data[296:0]` + 延迟 2 拍翻转、翻转后保持 8 拍（160 ns）冷却期的 `vout_mbox_toggle` 跨入 `clk_vout`。
+5. **`rtl/lab/opt_vout_bridge.v`（`clk_vout` 域）**：同步 `vout_mbox_toggle` 锁存配置，产生 `clk_vout` 侧单拍动作脉冲，按 `telem_sel` 实时多路选择 `clk_vout` 域内已有的只读信号（`h_l/h_r`、`ov_x`、`auto_*`、`wb_*`、`veg_*`、`stat_luma_diff`、`sccb_status`、`hdmi_rx_diag`、`ping_data`），拼装 64-bit 遥测帧（含 `CRC-8`）并在每帧 `blend_vsync` 原子锁存送入 `osd_overlay`。
 
-**CDC 约束隔离**：
-- 仅在 `pds_prj/diagnostics/mes50hp_lab_opt_cdc.fdc` 中声明上述 **2 条**交错握手 CDC 的 `set_max_delay -datapath_only 16.000` 与 `set_max_skew 8.000`（以及 1 条仅用于联调位流的 DDR PHY `ddrphy_reset_ctrl.cnt[0]` 布局锚定 `PAP_LOC` 约束）。
-- 官方签收构建（`OPT_CTRL_EN = 0`）不加载该 FDC，且 `rtl/lab/` 模块不被综合例化，保证 `audit_gray_paths.py` 的 94-bit Gray / 7 组 CDC 审计 100% 原样通过。
+**CDC 与联调引脚约束隔离**：
+- `pds_prj/diagnostics/mes50hp_lab_opt_cdc.fdc`：声明上述 **2 条**交错握手 CDC（含 `rx_hact_width` / `rx_eof_toggle` 诊断同步）的 `set_max_delay -datapath_only 16.000` 与 `set_max_skew 8.000`（以及 1 条仅用于联调位流的 DDR PHY 布局锚定约束）。
+- `pds_prj/diagnostics/mes50hp_lab_hdmi_in.fdc`：声明 `MS7200 HDMI_IN1` 的 **13 个 Bank 1/2 3.3V LVCMOS33 联调引脚**（`hdmi_rx_rst_n=P21`、`hdmi_rx_scl=V19`、`hdmi_rx_sda=V20`、`hdmi_rx_pclk=AA12`、`hdmi_rx_de=U13` 与 `hdmi_rx_g[7:0]`），与生产 149 路锁脚零冲突。
+- 官方签收构建（`OPT_CTRL_EN = 0`、`OPT_HDMI_RX = 0`）不加载上述两份 FDC，且 `rtl/lab/` 全部 5 个模块均不被综合例化，保证正式构建保持 149 路物理锁脚与 `audit_gray_paths.py` 的 94-bit Gray / 7 组 CDC 审计原样通过。
 
 ### 7.2 遥测回读槽位定义（`TELEM_SELECT 0x60`）
 | `telem_sel` | `telem_data[31:0]` 含义 |
 |---|---|
-| `0x00`（默认） | `{auto_status[1:0], view[1:0], blend[1:0], en_color, en_dp, en_osd, hmi_ovr, cam_sync_ok, cam_drop_l, cam_drop_r, sccb_err, 2'b0, stat_luma_diff[7:0], cam_sync_line_err[7:0]}` |
+| `0x00`（默认） | `{auto_status[1:0], view[1:0], blend[1:0], en_color, en_dp, en_osd, hmi_ovr, cam_sync_ok, cam_drop_l, cam_drop_r, sccb_err, ms7200_edid_done, ms7200_rx_locked, stat_luma_diff[7:0], cam_sync_line_err[7:0]}`（注：位 `[17:16]` 在 `OPT_HDMI_RX = 1` 时反馈 MS7200 EDID 与 RXPLL 锁定状态） |
 | `0x01` | `{3'b0, auto_dx[12:0], 5'b0, auto_dy[10:0]}` |
 | `0x02` | `{auto_tilt[15:0], auto_shear[15:0]}` |
 | `0x03` | `{4'b0, wb_r_gain[11:0], 5'b0, wb_b_gain[10:0]}` |
@@ -219,6 +222,7 @@ cam_l_pclk (48MHz)             clk_ctrl (50MHz)                   clk_vout (49.2
 | `0x19..0x21` | `{4'b0, h_r_00..h_r_22[27:0]}`（右目当前活动矩阵 9 系数） |
 | `0x22` | `{5'b0, ov_x_end[10:0], 5'b0, ov_x_start[10:0]}` |
 | `0x30` | `{sccb_busy, sccb_l_ok, sccb_r_ok, 5'b0, sccb_last_word[23:0]}` |
+| `0x31` | `{ms7200_connected, ms7200_edid_done, ms7200_rx_locked, ms7200_clk_sts[1:0], 3'b0, hdmi_rx_frames[7:0], 4'b0, rx_hact_width[11:0]}`（MS7200 / `HDMI_IN1` 链路与接收帧诊断） |
 | `0xFF` | `ping_data[31:0]`（由 `NOP_PING` 自动选择） |
 
 ### 7.3 HDMI 底栏回执与机器遥测条（`osd_overlay.v`，仅 `OPT_CTRL_EN != 0` 生效）
@@ -243,7 +247,7 @@ cam_l_pclk (48MHz)             clk_ctrl (50MHz)                   clk_vout (49.2
 ### 8.1 构建与烧录隔离（`dev_fast_flow.ps1` & `pds_prj/run_implementation.ps1`）
 - 新增 `-LabOptCtrl` 开关，**强制限定只能与 `-DevFast` 联用**（与现有 `-Compress` 限制一致，官方签收命令拒绝 `-LabOptCtrl`）：
   - 独立暂存目录 `%TEMP%\mes50hp_devfast_lab`（不覆盖常规 `mes50hp_devfast` 缓存）；
-  - 仅在暂存目录内将 `mes50hp_board_top.v` 默认参数 `OPT_CTRL_EN` 置为 `1`（或注入 `define`）并在暂存 `mes50hp_stitch.pds` 中加入 `mes50hp_lab_opt_cdc.fdc`；
+  - 仅在暂存目录内将 `mes50hp_board_top.v` 默认参数 `OPT_CTRL_EN`（及 `OPT_HDMI_RX`）置为 `1`、填入 `HDMI_IN1` 端口占位符，并在暂存 `mes50hp_stitch.pds` 中加入 `mes50hp_lab_opt_cdc.fdc` 与 `mes50hp_lab_hdmi_in.fdc`；默认 `-LabOptCtrl` PnR 种子为 **`19`**（可通过 `-PnRSeed` 覆盖）；
   - 仓库工作区源码中 `OPT_CTRL_EN` 默认值永远保持 `0`；
   - 烧录命令：`.\dev_fast_flow.ps1 -Action build-flash -LabOptCtrl`（先 `-DryRun` 核对后确认烧录 SRAM）。
 - **指纹与旧签收说明**：向 `rtl/` 添加文件及向既有模块增加 `OPT_CTRL_EN` 参数接口后，仓库当前 `build_inputs_sha256` 会变化（原有 `7D71F186` 签收状态会标记为 stale）；联调全部收尾后只需运行一次常规 `scripts\verify_and_rebuild_video_base.ps1`（默认 `OPT_CTRL_EN = 0`），即可产出新的正式无光学联调逻辑的参赛签收位流。
@@ -264,6 +268,11 @@ cam_l_pclk (48MHz)             clk_ctrl (50MHz)                   clk_vout (49.2
    - `read`：按槽位列表依次查询 `TELEM_SELECT`，输出全量片上寄存器/遥测 JSON；
    - `push-calib <calib.json>`：先过 `uart_push_params.py` 32 行滑窗门禁，再先发 `0xFE` 清空残留 staging，按回执步进下发 20 个几何词 + `COMMIT`，最后完整回读 `0x10..0x22` 校验 live 寄存器与目标一致（中途任一步失败/超时均先 `PING` 重同步序号再发并验证 `0xFE` 回滚）；
    - `capture-pair`：自动光学切 `VIEW 1` 抓 `640×480` 左原图 → 切 `VIEW 2` 抓 `640×480` 右原图 → 切回 `VIEW 0` 抓全景图，一键形成“抓原图 → 离线算标定/分析 → 光学回写 FPGA → 复拍验效”全自动闭环。
+4. **桌面上位机 GUI 集成（`scripts/pc_host_gui.py`，`0026831`）**：
+   - 新增 **“光学闭环”** 主页签（实时遥测与 Ping、HMI 接管 `0x30`、一键板载动作 `0x31`、WB/SCCB/VEG 联调与全槽位回读），与“接缝质检 / 标定 & 刷参 / 诊断日志”并列；
+   - 支持 `--opt-monitor -1`（自动优先选择外接 `HDMI_IN1` 副屏弹出编码卡）、`--opt-scale`、`--show-osd`（默认显示 `1024×600` 含 OSD 全画面）；
+   - 默认开启 **18 格植被状态变化自动事件抓拍**（可通过 `--no-auto-event-shot` 关闭）；
+   - 提供 **无感取帧 IPC**（默认轮询 `<capture-dir>/_snap_req.json`，可通过 `--snap-req-path` 自定义），在不关闭 GUI 且不中断采集流的情况下导出最新 `1024×600` PNG 与 `.meta.json`；另提供 `--run-opt-test` / `--screenshot-path` 用于自动化实机自测与窗口截图。
 
 ---
 

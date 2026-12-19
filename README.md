@@ -2,7 +2,17 @@
 
 基于紫光同创 **MES50HP V1.0（PGL50H-6FBG484）**、**MES-HDMI-BASE V1.1** 视频底板、双目 **OV5640** 与 **MS7210** 的纯 FPGA 60 fps 双目实时拼接与植被恢复监测系统。HDMI 输出 `1024×600@60Hz`，有效全景区 `1024×480`，支持脱机片上自标定、1D 动态规划最佳拼接缝、流式双频段融合、一次触发灰世界白平衡，以及基于超绿指数 `ExG` 的 3×6 分区（`A1..C6`）植被覆盖率实时监测与补植定位。
 
-## 2026-12-14 植被监测修复与时序优化 · 7D71F186
+## 2026-12-19 最新源码基线（RTL 实板调优 · 联调闭环 · 上位机升级）
+
+- **RTL 实板调优固化（`bb46f0c`）**：
+  - OV5640（247 项 SCCB 序列）：出厂共享手动白平衡更新为 **`R=0x528 / G=0x400 / B=0x485`**；开启 UV 平均（`0x5001=0xA7`）、手动 CIP 抗光晕（`0x5302/06/07=0x00`、`0x530B=0x18`、`0x5308=0x65`）、对称 2-luma AEC 滞回（`0x3A0F=0x36 / 0x3A10=0x32 / 0x3A1B=0x38 / 0x3A1E=0x30`）与 LENC BR 偏置标定（`0x583D=0xCD`）。
+  - `veg_monitor` 18 格橄榄绿调优：居中网格 `x=176..847, y=48..431`（每格 `112×128`，内缩 `8 px` 统计区 `96×112 = 10,752 px`，90% 有效门限 `V ≥ 9,677`），超绿判定 `2G-R-B ≥ 36 && G+28 > R && G > B`。
+  - `hdmi_tx_packer`：添加 `(* PAP_IO_REGISTER = 1 *)` 打包输出寄存器入 IOL。
+- **实验室闭环控制（`dc64e50..7d49258`，仅 `-DevFast -LabOptCtrl`）**：`rtl/lab/` 含 5 个联调专用模块（左目 DVP 光学解码 + MS7200 `HDMI_IN1` 150 MHz 数字命令接收、100 kHz I2C 初始化与 720p60/1080p60 EDID、297-bit 跨域邮箱及槽 `0x31` 链路诊断），配套 `sim/tb_opt_ctrl.v` 与 `sim/check_opt_ctrl.py`。正式构建默认 `OPT_CTRL_EN = 0`、`OPT_HDMI_RX = 0`（零例化、保持 149 物理锁脚）。
+- **上位机升级（`0026831`）**：`scripts/pc_host_gui.py` 新增 **“光学闭环”** 主页签、`--opt-monitor -1` 自动优先外接 `HDMI_IN1`、`--show-osd`、18 格植被状态变化自动事件抓拍（默认开启）与 `_snap_req.json` 无感取帧 IPC。
+- **正式签收位流提示**：仓库公开签收目录 `pds_prj/reports/board/ddr_routed/production/` 仍停留在下方 `2026-12-14` 的 `7D71F186` 版本，因此当前 `video_bitstream_guard.py status --repo .` 返回 `bitstream_stale=true`；待下次执行 `scripts/verify_and_rebuild_video_base.ps1 -FullHdl`（`OPT_CTRL_EN=0`）并经 `export_public_evidence.py` 刷新公开正式签收位流。
+
+## 最近公开正式签收位流（2026-12-14 · 7D71F186）
 
 [下载 SRAM 位流](pds_prj/reports/board/ddr_routed/production/mes50hp_board_top.sbit) · [本版验证和上板步骤](docs/veg-monitor/README.md) · [PDS 签收摘要](pds_prj/reports/board/ddr_routed/production/summary.json) · [I/O 时序摘要](pds_prj/reports/board/ddr_routed/production/highspeed_io/summary.json)
 
@@ -34,9 +44,9 @@
 
 ## 核心文档与入口
 
-- **[系统设计报告（参赛完整版）](docs/系统设计报告.md)** · [植被监测修复与时序验证](docs/veg-monitor/README.md) · [验证报告](docs/验证报告.md) · [视频底板联调结果](docs/video_base_validation_results.md)
-- [实板联调与验收手册](docs/实板联调与验收测试手册.md) · [视频底板复测与采集](docs/video_base_verification.md) · [上位机脚本说明](scripts/README.md) · [历史在线标定验收报告](docs/online-calib/验收报告.md)
-- [系统实现与交付指南](docs/实现与交付指南.md) · [接口契约与命名字典](docs/接口契约与命名字典.md) · [交互式工程架构图](docs/工程架构图.html)
+- **[文档总导航](docs/README.md)** · **[系统设计报告（参赛完整版）](docs/系统设计报告.md)** · [植被监测修复与时序验证（7D71F186）](docs/veg-monitor/README.md) · [验证报告](docs/验证报告.md) · [视频底板联调结果](docs/video_base_validation_results.md)
+- [实板联调与验收手册](docs/实板联调与验收测试手册.md) · [视频底板复测与采集](docs/video_base_verification.md) · [实验室光学与 HDMI_IN1 闭环设计](docs/lab-opt-ctrl/design.md) · [上位机脚本说明](scripts/README.md)
+- [系统实现与交付指南](docs/实现与交付指南.md) · [接口契约与命名字典](docs/接口契约与命名字典.md) · [交互式工程架构图](docs/工程架构图.html) · [历史在线标定验收报告](docs/online-calib/验收报告.md)
 - [PDS 工程](pds_prj/mes50hp_stitch.pds) · [官方冷重建与签收](scripts/verify_and_rebuild_video_base.ps1) · [149 锁脚审计](pds_prj/reports/board_pin_audit.csv) · [标定图集](docs/calibration_chart/) · [植被测试图集](docs/veg-monitor/test_scenes/)
 
 ## 模块目录速查
@@ -45,8 +55,9 @@
 |---|---|---|
 | **采集与帧存** | `rtl/clk_rst/`、`rtl/capture/`、`rtl/ddr3_hub/`、`rtl/net/`、`pds_prj/` | `sys_clk_rst`、`sccb_dual_master`、`dvp_rx_channel`、`cam_sync_mon`、`ddr3_frame_hub`、`eth_udp_tx` |
 | **标定与监测** | `rtl/stitch/`、`scripts/` | `auto_calib_engine`（`160×60` Census + `4-px` 梯度）、`auto_calib_geometry`、`calib_param_reg`、`warp_coord_gen`、`strip_cache_4b`、`bilinear_interp`、`veg_monitor`（3×6 分区 ExG 植被恢复监测） |
-| **融合与显示** | `rtl/blend/`、`rtl/display/` | `color_equalizer`、`dp_seam_finder`、`alpha_blender`（含 `BLEND 3` 双频段）、`vout_timing_gen`、`osd_overlay`、`hdmi_tx_packer`、`board_hmi_ctrl` |
-| **文档与素材** | `docs/`、`sim/`、`delivery/`、`vendor_ref/`（本地忽略） | 技术手册与验证记录、A3 / 40×30 cm / A4 标定板（`docs/calibration_chart/`）、1080p 航拍生态测试图（`docs/veg-monitor/test_scenes/`）、本地硬件资料压缩包（`vendor_ref/`） |
+| **融合与显示** | `rtl/blend/`、`rtl/display/` | `color_equalizer`、`dp_seam_finder`、`alpha_blender`（含 `BLEND 3` 双频段）、`vout_timing_gen`、`osd_overlay`、`hdmi_tx_packer`（IOL 打包）、`board_hmi_ctrl` |
+| **联调隔离** | `rtl/lab/`（默认不例化） | `opt_ctrl_rx`、`opt_hdmi_rx`、`opt_ms7200_init`、`opt_ctrl_hub`、`opt_vout_bridge`（仅 `-DevFast -LabOptCtrl` 启用） |
+| **文档与素材** | `docs/`、`sim/`、`delivery/`、`vendor_ref/`（本地忽略） | [文档总导航](docs/README.md)、A3 / 40×30 cm / A4 标定板（`docs/calibration_chart/`）、1080p 航拍生态测试图（`docs/veg-monitor/test_scenes/`）、本地硬件资料压缩包（`vendor_ref/`） |
 
 ## 常用验证与烧录命令
 

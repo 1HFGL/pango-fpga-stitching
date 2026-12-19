@@ -1,5 +1,7 @@
 # 植被监测修复与时序验证
 
+> **版本归档提示**：本页保留 `2026-12-14` `7D71F186` 签收版的实测记录与时序数据。`2026-12-19`（`bb46f0c`）后续已将 3×6 网格收敛为 `112×128`（内缩 `96×112`、`V ≥ 9,677`）与橄榄绿阈值 `2G-R-B ≥ 36 && G+28 > R && G > B`，并固化 OV5640 ISP/WB 与 IOL HDMI 打包；最新工程总览见 [系统设计报告](../系统设计报告.md) 与 [仓库首页 README](../../README.md)。
+
 2026 年 12 月 14 日，MES50HP + MES-HDMI-BASE V1.1。以 [主分支 68665d7](https://github.com/1HFGL/pango-fpga-stitching/commit/68665d7df9b9efb84ce5b6c12c41890b403b188b) 的独立冷重建为对照。
 
 [当前位流](../../pds_prj/reports/board/ddr_routed/production/mes50hp_board_top.sbit) · [构建指纹](../../pds_prj/reports/board/ddr_routed/production/bitstream.json) · [回归摘要](regression.json) · [图像用例](image-regression.csv) · [1080p 桌面测试图](test_scenes/)

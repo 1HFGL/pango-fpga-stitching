@@ -1,15 +1,18 @@
 # MES-HDMI-BASE V1.1 视频底板复测与采集
 
-当前 `main` 已统一至 `7D71F186` 植被监测与时序优化基线。复测命令、原生工具版本、STA 签收与待完成的实板验证项见[植被监测修复与时序验证](veg-monitor/README.md)与[验证报告](验证报告.md)（历史 `2026-12-11` 自标定验收记录保留于[旧版验收报告](online-calib/验收报告.md)）。
+当前 `main` 已推进至 **`2026-12-19`** 基线（最近公开正式签收位流仍为 `2026-12-14` 的 `7D71F186`，待重跑正式冷重建刷新）。复测命令、原生工具版本、STA 签收与待完成的实板验证项见[植被监测修复与时序验证](veg-monitor/README.md)与[验证报告](验证报告.md)（历史 `2026-12-11` 自标定验收记录保留于[旧版验收报告](online-calib/验收报告.md)）。
 
 - **推荐免改板联调链路**：开发板 `HDMI-OUT` 经 **USB HDMI 采集卡（UVC）** 接入主机抓图与量化评测；片上标定直接长按 `KEY7` 触发，固件迭代通过 JTAG 烧录 **SRAM**（`scripts/flash_board.ps1` / `dev_fast_flow.ps1`），无需焊接或飞线。
+- **可选实验室闭环控制（`-DevFast -LabOptCtrl`）**：支持通过 `scripts/pc_host_gui.py`（内置“光学闭环”页签、`--opt-monitor -1` 自动优先外接 `HDMI_IN1`、`--show-osd`、18 格自动事件抓拍与 `_snap_req.json` 无感取帧 IPC）或 `scripts/opt_ctrl_bridge.py` 远程下发指令与回读遥测，详见[实验室闭环控制设计](lab-opt-ctrl/design.md)。
 - **可选 UART 通道说明**：RTL 保留了 `calib_param_reg` 的 `AA55` 串口热更新协议（约束于 `J16.15/16`），但双目子板直插 `J16` 且板卡不可焊接时不可外接杜邦线，仅在具备分线转接条件或离线仿真时使用。
 
 ## 采集、标定和评分导出
 
 ```powershell
-python -B scripts/pc_host_gui.py --source capture --capture-index 0 --capture-fourcc YUY2 --capture-min-fps 25 --auto-capture
+python -B scripts/pc_host_gui.py --source capture --capture-index 0 --capture-fourcc YUY2 --capture-min-fps 25 --auto-capture --show-osd --opt-monitor -1
 ```
+
+> 说明：`pc_host_gui.py` 默认开启 18 格植被状态变化自动事件抓拍（可加 `--no-auto-event-shot` 关闭），并支持通过 `<capture-dir>/_snap_req.json`（或 `--snap-req-path`）无感抓取最新 `1024×600` PNG 与 `.meta.json` 而不中断采集。
 
 日志同时显示实际协商到的 FOURCC、分辨率、FPS 和后端。驱动报告的 FPS 和采集线程测到的到帧频率含义不同；屏幕的独立更新率和端到端光学延迟需单独测。自动视口使用 FPGA 的上下 OSD 栏定位。若采集卡偏置或加了不对称黑边，可用 `--capture-viewport x,y,w,h` 指定**原始 UVC 像素**中的完整 1024×600 光栅边界。`full` 表示整幅传输完整光栅，`active` 用于已经裁成 1024×480 的有效带。
 

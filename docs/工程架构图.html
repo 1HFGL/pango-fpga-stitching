@@ -535,7 +535,7 @@
           <span class="badge badge-accent">2026 华南理工 · 紫光同创杯</span>
           <span class="badge">盘古50 (PGL50H) · MES-HDMI-BASE V1.1 视频底板</span>
           <span class="badge">MS7210 HDMI 1024×600@60.096Hz (有效全景 1024×480)</span>
-          <span class="badge">24 个可综合 RTL 模块 · 7D71F186 签收基线</span>
+          <span class="badge">29 个可综合 RTL 模块（24 核心 + 5 联调隔离）· 2026-12-19 基线</span>
         </div>
         <h1>双目植被恢复监测与实时拼接系统 · 可视化工程架构</h1>
         <p class="subtitle">
@@ -958,18 +958,20 @@
     <section id="tab-roadmap" class="roadmap-grid hidden">
       <div class="card">
         <div class="card-title-row">
-          <h3>当前仓库真实工程结构（24 个可综合 RTL 模块）</h3>
+          <h3>当前仓库真实工程结构（29 个可综合 RTL：24 核心 + 5 联调隔离）</h3>
           <span class="muted mono">紫光同创/</span>
         </div>
         <pre class="tree mono">紫光同创/
-├── README.md                            # 7D71F186 签收摘要与按键速查
+├── README.md                            # 2026-12-19 基线摘要、7D71F186 签收与按键速查
 ├── 00_打开说明.md                       # 工程打开、指纹核验与签收入口
 ├── 赛题要求.md                          # 赛题指标与百分制评分标准
-├── dev_fast_flow.ps1 / .bat             # DevFast 快速仿真/增量编译/SRAM 烧录
+├── dev_fast_flow.ps1 / .bat             # DevFast 快速仿真/增量编译/-LabOptCtrl/SRAM 烧录
 ├── docs/
+│   ├── README.md                        # 文档总导航
 │   ├── 系统设计报告.md                  # 完整参赛系统设计报告（含 DDR3 带宽）
-│   ├── 验证报告.md                      # ModelSim 12/12 + PDS 8角 STA 签收汇总
-│   ├── veg-monitor/README.md            # 7D71F186 植被监测修复与时序验证
+│   ├── 验证报告.md                      # 静态门禁、ModelSim 回归与 STA 签收汇总
+│   ├── lab-opt-ctrl/design.md           # 实验室光学与 MS7200 HDMI_IN1 闭环设计
+│   ├── veg-monitor/README.md            # 7D71F186 植被监测修复与时序验证（历史签收）
 │   ├── 实现与交付指南.md                # 硬件基线、算法分工与验证流程
 │   ├── 实板联调与验收测试手册.md        # 实板按键操作与现场验收步骤
 │   ├── 接口契约与命名字典.md            # 冻结跨模块边界与定点规格
@@ -1000,34 +1002,35 @@
 │   │   ├── strip_cache_4b.v / bilinear_interp.v # 32行 4-Bank + 双线性插值
 │   │   └── veg_monitor.v                # [提高5] 3×6 ExG 植被监测与 REBASE
 │   ├── blend/     color_equalizer.v / dp_seam_finder.v / alpha_blender.v
-│   └── display/   vout_timing_gen.v / osd_overlay.v / hdmi_tx_packer.v / board_hmi_ctrl.v
-├── sim/                                 # 12 个 ModelSim 测试台 + 25 项 Python 核验
-└── scripts/                             # HDMI 采集、离线标定、黄金模型与烧录脚本</pre>
+│   ├── display/   vout_timing_gen.v / osd_overlay.v / hdmi_tx_packer.v / board_hmi_ctrl.v
+│   └── lab/       opt_ctrl_rx / opt_hdmi_rx / opt_ms7200_init / opt_ctrl_hub / opt_vout_bridge (默认隔离)
+├── sim/                                 # 12 正式 + 1 联调测试台 + Python 核验套件
+└── scripts/                             # HDMI 采集、光学桥接、上位机 GUI、标定与烧录脚本</pre>
       </div>
 
       <div class="stack">
         <div class="card">
           <div class="card-title-row">
-            <h3>项目交付里程碑与当前状态（7D71F186）</h3>
-            <span class="muted">仿真与 PDS 签收已闭环，待实板终验</span>
+            <h3>项目交付里程碑与当前状态（2026-12-19 基线）</h3>
+            <span class="muted">RTL 已固化调优，待重跑 OPT_CTRL_EN=0 正式签收与终验</span>
           </div>
 
           <div class="milestone">
             <div class="milestone-head">
-              <span class="milestone-title">阶段 1（已完成）· 24 模块 Verilog-2001 实现与 12/12 仿真回归</span>
+              <span class="milestone-title">阶段 1（已通过）· 29 模块 Verilog-2001 静态检查与仿真回归</span>
               <span class="badge badge-accent">PASS</span>
             </div>
-            <p>全部 24 个可综合 RTL 通过 <code>vlog -vlog01compat -pedanticerrors -lint</code> 零告警编译；ModelSim 12/12 <code>FULL(lossless)</code> 回归（含 37 组自标定用例与 <code>-VegFull</code> 全分辨率植被监测）与 25/25 Python 核验全通过。</p>
-            <div class="milestone-gate mono">验证摘要：runtime_divmod=0 · 149 物理锁脚审计通过 · 37 组自标定回归 100% PASS。</div>
+            <p>全部 29 个可综合 RTL（24 核心量产 + 5 <code>rtl/lab/</code> 联调隔离，<code>OPT_CTRL_EN=0</code> 时零例化）通过 <code>check_rtl.py</code> 与 <code>vlog -vlog01compat -pedanticerrors -lint</code>；<code>7D71F186</code> 历史签收含 ModelSim 12/12 与 25/25 Python 核验，<code>2026-12-19</code> 新增 <code>check_camera_profile.py</code>（247 项 / <code>0528/0400/0485</code>）与 <code>check_opt_ctrl.py</code> 全通过。</p>
+            <div class="milestone-gate mono">验证摘要：rtl=29 · runtime_divmod=0 · 149 物理锁脚审计通过 · 37 组自标定回归 100% PASS。</div>
           </div>
 
           <div class="milestone">
             <div class="milestone-head">
-              <span class="milestone-title">阶段 2（已完成）· PDS 2022.2-SP6.7.1 八角 STA 与高速 I/O 签收</span>
-              <span class="badge badge-accent">PASS · 7D71F186</span>
+              <span class="milestone-title">阶段 2（历史签收）· PDS 2022.2-SP6.7.1 八角 STA 与高速 I/O 签收（7D71F186）</span>
+              <span class="badge badge-accent">历史 PASS · 待刷新</span>
             </div>
-            <p>基于 <code>gplace_seed=3</code> 独立冷重建，慢/快角 8 项检查全部 <code>All Constraints Met.</code>：<code>Slow_Setup +0.480 ns</code>、<code>clk_vout +3.401 ns (59.09 MHz)</code>、高速 I/O <code>188/188</code>、SDF 反标 CDC 与 10 组 Gray FIFO 全过。</p>
-            <div class="milestone-gate mono">位流指纹：7D71F18679EA4C97DAD6DDFA79A3059EE2F8E107A7049F1EF00A6E055D57F739 (LUT 25,347 / DRM 80.5 / APM 66)。</div>
+            <p><code>2026-12-14</code> 基于 <code>gplace_seed=3</code> 独立冷重建，慢/快角 8 项检查全部 <code>All Constraints Met.</code>：<code>Slow_Setup +0.480 ns</code>、<code>clk_vout +3.401 ns (59.09 MHz)</code>、高速 I/O <code>188/188</code>。因 <code>2026-12-19</code> RTL 调优合入，当前 <code>bitstream_stale=true</code>，待下次冻结重跑 <code>verify_and_rebuild_video_base.ps1 -FullHdl</code> 刷新。</p>
+            <div class="milestone-gate mono">公开位流指纹：7D71F18679EA4C97DAD6DDFA79A3059EE2F8E107A7049F1EF00A6E055D57F739 (LUT 25,347 / DRM 80.5 / APM 66)。</div>
           </div>
 
           <div class="milestone">
@@ -1041,11 +1044,11 @@
 
           <div class="milestone">
             <div class="milestone-head">
-              <span class="milestone-title">阶段 4（当前待执行）· 7D71F186 上板终验、实拍量化取证与 3 分钟视频</span>
+              <span class="milestone-title">阶段 4（当前待执行）· 正式位流重建、实板终验取证与 3 分钟视频</span>
               <span class="badge" style="color:var(--warning); font-weight:700;">当前检查点</span>
             </div>
-            <p>将 <code>7D71F186</code> 烧录至 SRAM（不改写借用板卡 Flash），通过 USB HDMI 采集卡完成上电/反复复位核查、行对齐误差、接缝灰阶跳变、±2EV 亮色补偿对比、毫秒秒表实拍延迟与真实绿植/育苗板 <code>ExG</code> 告警恢复录像。</p>
-            <div class="milestone-gate mono">验收闭环：将实测数据填入 docs/系统设计报告.md 第 7 章占位表并录制 ≤3 min 演示视频。</div>
+            <p>实验台已用 <code>-DevFast -LabOptCtrl</code> 完成 ISP/WB 与 18 格状态机联调；下一步需重跑 <code>OPT_CTRL_EN=0</code> 正式冷签收刷新 <code>7D71F186</code>，烧录 SRAM 完成行对齐、接缝跳变、±2EV 对比、毫秒秒表延迟与绿植恢复录像。</p>
+            <div class="milestone-gate mono">验收闭环：将实测数据填入 docs/系统设计报告.md 第 6 章占位表并录制 ≤3 min 演示视频。</div>
           </div>
         </div>
 
@@ -1228,7 +1231,7 @@
         clk: 'clk_vout (49.20MHz)',
         iface: 'IN : blend_*, view_mode, geometry_changed, auto_busy, disp_fresh_toggle, base_confirm\nOUT: veg_cell_state[35:0], veg_cell_cov[125:0], veg_cell_valid[17:0], veg_phase[1:0], veg_paused, veg_red/yel/gry_cnt',
         points: [
-          '在 1024×480 全景区居中划分 3×6 网格 A1..C6（每格 128×128，内缩 8 px 为 112×112），基于超绿指数 ExG (2G-R-B ≥ 24 && G>R && G>B) 统计覆盖率。',
+          '在 1024×480 全景区居中划分 3×6 网格 A1..C6（x=176..847, y=48..431，每格 112×128，内缩 8 px 为 96×112，90% 有效门限 V≥9,677），基于超绿指数 ExG (2G-R-B ≥ 36 && G+28>R && G>B) 统计覆盖率。',
           '49.2 MHz 相位累加器驱动无漂移 10 s 演示周期（稳态 601 帧 ≈ 10.00064 s），10 次采样至少 8 次有效取中位数，单口 512×8 RAM 仅占 0.5 DRM18K。',
           '支持三阶告警（绿正常 / 黄观察 / 红优先补植 / 灰缺测）与连续 2 期恢复解除；换预设、自标定或串口改参触发 geometry_changed 后自动进入 REBASE 防误报。'
         ],
@@ -1267,7 +1270,7 @@
         clk: 'clk_ctrl (50.00MHz)',
         iface: 'IN : clk_ctrl, rst_ctrl_n, cam_rst_n_sync, wb_req_toggle, wb_r/b_gain, hdmi_reinit_pulse\nOUT: cam_l/r_scl/sda, cam_init_done, hdmi_i2c_scl/sda, hdmi_configured',
         points: [
-          '200 kHz 双路并行 SCCB 严格双目 ACK 启动，配置双 OV5640 输出 640×480@60fps RGB565 与出厂中性手动 WB（R=0x560/G=0x400/B=0x410）。',
+          '200 kHz 双路并行 SCCB 严格双目 ACK 启动（247 项），配置双 OV5640 输出 640×480@60fps RGB565 与已固化中性手动 WB（R=0x528/G=0x400/B=0x485，含 UV 平均、手动 CIP 抗光晕与 LENC 0x583D=0xCD）。',
           '接收 color_equalizer 的单次灰世界 AWB 请求，经交错 CDC 直写 0x3406=0x01 与 0x3400..0x3405（禁用与内部 AEC 冲突的 0x3212 Group 0）。',
           '独立初始化 MS7210（49 笔写全部 ACK 后置位 hdmi_configured），长按 KEY2 ≥ 2.5 s 释放可强制拉低 hdmi_rst_n 1 ms 热重连屏幕。'
         ],
@@ -1503,7 +1506,7 @@
 
       let advice = '';
       if (isSignedOff) {
-        advice = '<strong>★ 7D71F186 PDS 实测签收（gplace_seed=3）：</strong>LUT <strong>25,347 / 42,800 (59.2%)</strong>、FF <strong>19,348</strong>、DRM <strong>80.5 / 134 (60.1%)</strong>（含双目行缓存 40 + 4 相位缩略图 15 + DP 6.5 + 植被样本 RAM 0.5）、APM <strong>66 / 84 (78.6%)</strong>、PLL <strong>4 / 5</strong>、I/O <strong>149</strong>。八角 STA 与 188 项高速 I/O 零违例。';
+        advice = '<strong>★ 7D71F186 历史签收实测（gplace_seed=3，2026-12-19 RTL 更新待刷新）：</strong>LUT <strong>25,347 / 42,800 (59.2%)</strong>、FF <strong>19,348</strong>、DRM <strong>80.5 / 134 (60.1%)</strong>（含双目行缓存 40 + 4 相位缩略图 15 + DP 6.5 + 植被样本 RAM 0.5）、APM <strong>66 / 84 (78.6%)</strong>、PLL <strong>4 / 5</strong>、I/O <strong>149</strong>。八角 STA 与 188 项高速 I/O 零违例。';
       } else if (chipKey === 'pgl50h' && resKey === 'hd30_opt') {
         advice = '<strong>盘古50 紧凑 720p 理论估算：</strong>将装调倾角压在 ±1.5° 内（20 行滑动窗）+ DP 2×2 降采样，需额外重做约束与时序收敛。';
       } else if (chipKey === 'pg2l100h') {
